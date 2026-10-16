@@ -6,7 +6,7 @@ from django.contrib.auth.models import Group
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 
 from faculty.models import Faculty
@@ -276,3 +276,81 @@ class DjangoAdminAccessTests(TestCase):
             f"{reverse('admin:login')}?next={reverse('admin:faculty_faculty_changelist')}",
             fetch_redirect_response=False,
         )
+
+
+class PasswordChangeTests(TestCase):
+    NEW_PASSWORD = "brand-New-pass-77"
+    CHANGE_URL = reverse("accounts:password_change")
+
+    def setUp(self):
+        self.user = make_user("faculty1", roles.FACULTY, faculty=make_faculty("Taylor Morgan"))
+        self.client.login(username="faculty1", password=PASSWORD)
+
+    def change(self, old=PASSWORD, new1=NEW_PASSWORD, new2=NEW_PASSWORD, client=None):
+        return (client or self.client).post(self.CHANGE_URL, {
+            "old_password": old, "new_password1": new1, "new_password2": new2,
+        })
+
+    def test_anonymous_is_sent_to_login(self):
+        self.client.logout()
+        self.assertRedirects(
+            self.client.get(self.CHANGE_URL), f"{LOGIN_URL}?next={self.CHANGE_URL}",
+            fetch_redirect_response=False,
+        )
+
+    def test_every_dashboard_links_to_change_password(self):
+        self.assertContains(self.client.get(FACULTY_URL), self.CHANGE_URL)
+
+    def test_change_password_success(self):
+        response = self.change()
+        self.assertRedirects(
+            response, reverse("accounts:password_change_done"), fetch_redirect_response=False
+        )
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(self.NEW_PASSWORD))
+        self.assertFalse(self.user.check_password(PASSWORD))
+        # Current session stays signed in.
+        self.assertEqual(self.client.get(FACULTY_URL).status_code, 200)
+
+    def test_new_password_works_for_login_and_old_one_does_not(self):
+        self.change()
+        self.client.post(LOGOUT_URL)
+        self.assertFalse(self.client.login(username="faculty1", password=PASSWORD))
+        self.assertTrue(self.client.login(username="faculty1", password=self.NEW_PASSWORD))
+
+    def test_wrong_old_password_is_rejected(self):
+        response = self.change(old="not-my-password")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Your old password was entered incorrectly")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(PASSWORD))
+
+    def test_mismatched_new_passwords_are_rejected(self):
+        response = self.change(new2="something-Else-99")
+        self.assertContains(response, "The two password fields")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(PASSWORD))
+
+    def test_weak_new_password_is_rejected(self):
+        for weak in ("12345678", "password", "short"):
+            with self.subTest(weak=weak):
+                response = self.change(new1=weak, new2=weak)
+                self.assertEqual(response.status_code, 200)
+                self.user.refresh_from_db()
+                self.assertTrue(self.user.check_password(PASSWORD))
+
+    def test_other_sessions_are_signed_out(self):
+        other = Client()
+        other.login(username="faculty1", password=PASSWORD)
+        self.assertEqual(other.get(FACULTY_URL).status_code, 200)
+        self.change()
+        self.assertRedirects(
+            other.get(FACULTY_URL), f"{LOGIN_URL}?next={FACULTY_URL}", fetch_redirect_response=False
+        )
+
+    def test_change_requires_post_with_csrf(self):
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.login(username="faculty1", password=PASSWORD)
+        self.assertEqual(self.change(client=csrf_client).status_code, 403)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(PASSWORD))

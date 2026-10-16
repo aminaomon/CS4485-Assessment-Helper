@@ -19,6 +19,7 @@
     {% if user.is_authenticated %}
       <span>
         {{ user.get_username }}
+        <a href="{% url 'accounts:password_change' %}">Change password</a>
         <form method="post" action="{% url 'accounts:logout' %}" style="display:inline">
           {% csrf_token %}<button type="submit">Log out</button>
         </form>

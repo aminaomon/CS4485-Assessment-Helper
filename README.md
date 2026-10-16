@@ -102,6 +102,10 @@ python manage.py test
 accounts: `demo.faculty`, `demo.faculty2`, `demo.committee`, `demo.admin` and
 `demo.unlinked`. Sign in at <http://127.0.0.1:8000/accounts/login/>.
 
+Accounts are created by an Administrator in `/admin/` (there is no public sign-up).
+The admin gives the person a temporary password, and they change it with the
+**Change password** link in the page header.
+
 `seed_foundation` can run before or after the login seed. It creates two
 fictional semesters, two courses, four sections (including one co-taught
 section), five teaching links, eight recurring meetings and two evaluation
