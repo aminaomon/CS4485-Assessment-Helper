@@ -1,4 +1,4 @@
-"""Local development foundation; auth and domain schema are pending agreement."""
+"""PostgreSQL development settings and Django authentication."""
 import os
 from pathlib import Path
 

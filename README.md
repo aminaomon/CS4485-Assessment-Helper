@@ -2,8 +2,9 @@
 
 UT Dallas CS project — Faculty Supervisor: Prof. Priya Narayanasami.
 A system for faculty evaluations, teaching history, and observation workflows.
-Implemented so far: the Django foundation, authentication with role-based dashboards,
-and the account-to-Faculty link.
+Implemented so far: authentication and role dashboards, account-to-Faculty links,
+the PostgreSQL teaching/evaluation schema, a reviewed provider import service,
+fictional seed data, and faculty-owned teaching history on the dashboard.
 
 ## Setup
 
@@ -74,12 +75,24 @@ Stop it with `docker compose down`.
 ```text
 python manage.py migrate
 python manage.py seed_demo_users
+python manage.py seed_foundation
 python manage.py test
 ```
 
 `seed_demo_users` asks for one password and uses it for all the fictional
 accounts: `demo.faculty`, `demo.faculty2`, `demo.committee`, `demo.admin` and
 `demo.unlinked`. Sign in at <http://127.0.0.1:8000/accounts/login/>.
+
+`seed_foundation` can run before or after the login seed. It creates two
+fictional semesters, two courses, four sections (including one co-taught
+section), five teaching links, eight recurring meetings and two evaluation
+cycles. Running it again preserves the same records. Semester windows and
+due dates in this dataset are fictional demo values.
+
+The faculty dashboard queries PostgreSQL for the signed-in account's own
+teaching assignments and evaluation cycles. Unlinked accounts remain denied.
+See [the database guide and demo](docs/WEEK6_DATABASE.md) for the model map,
+provider contract, checks and remaining policy questions.
 
 **Auth decision (from ER Figure A3):** Django's built-in `auth.User` is the
 Account, and Django Groups are the roles (Faculty, Assessment Committee,
