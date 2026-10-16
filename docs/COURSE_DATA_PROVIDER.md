@@ -71,7 +71,13 @@ handling isolated from the rest of the application.
 
 ## Integration handoff
 
-Yash can map the provider records into `Semester`, `Course`, `Section`,
-`SectionMeeting`, and `TeachingAssignment` models after the ER design is
-approved. The provider intentionally does not create models or migrations,
-avoiding conflicts with the database-model sprint work.
+The database integration is implemented in
+[courses/importing.py](../courses/importing.py). It consumes the existing
+provider records and writes Course, Section, SectionMeeting and
+TeachingAssignment through explicit saved Faculty/semester/catalog mappings.
+The provider itself still performs no database writes or network calls.
+
+Start with the [team handoff's runnable fixture import](TEAM_HANDOFF.md#aastha-provider-to-database-handoff)
+for the exact arguments, mapping responsibilities, seed-versus-import choice
+and transaction/conflict behavior. Real exports require reviewed identities,
+term dates and timezone; the fictional development path is already available.

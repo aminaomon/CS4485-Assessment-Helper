@@ -1,18 +1,35 @@
 # Assessment Helper
 
-UT Dallas CS project — Faculty Supervisor: Prof. Priya Narayanasami.
+UT Dallas CS project. Faculty Supervisor: Prof. Priya Narayanasami.
 A system for faculty evaluations, teaching history, and observation workflows.
 Implemented so far: authentication and role dashboards, account-to-Faculty links,
 the PostgreSQL teaching/evaluation schema, a reviewed provider import service,
 fictional seed data, and faculty-owned teaching history on the dashboard.
 
+## Start here
+
+| What you need | Where to start |
+| --- | --- |
+| Understand the foundation and each teammate's next step | [Team handoff](docs/TEAM_HANDOFF.md) |
+| Aastha: connect provider records to the database | [Runnable fixture import and mappings](docs/TEAM_HANDOFF.md#aastha-provider-to-database-handoff) |
+| Set up a local checkout | [Setup below](#setup) and [Python environment](VENV_SETUP.md) |
+| Update an existing branch without losing work | [Updating your checkout](docs/TEAM_HANDOFF.md#update-your-checkout) |
+| Inspect tables, validation and the demo | [Database guide](docs/WEEK6_DATABASE.md) |
+| See the provider's input/output contract | [Course data provider](docs/COURSE_DATA_PROVIDER.md) |
+
+The existing provider, Faculty model and account links are already integrated.
+Use the team handoff for current integration steps; the original
+[foundation brief](ZED_HANDOFF.md) describes the earlier assignment.
+
 ## Setup
 
 Requires Python 3.10–3.14 and local PostgreSQL 14+. Dependencies include Django
-5.2 LTS. The foundation was checked with Python 3.14.4.
+5.2 LTS. The complete 89-test foundation was verified with Python 3.12,
+Django 5.2.18 and PostgreSQL 16.15. Use Python 3.12 to match that setup.
 
 1. Follow [VENV_SETUP.md](VENV_SETUP.md) to create your Python environment.
-2. Copy `.env.example` to `.env`:
+2. On a new setup, copy `.env.example` to `.env`. Keep your existing `.env`
+   when updating a configured checkout:
 
    ```powershell
    # Windows PowerShell
@@ -42,6 +59,8 @@ Requires Python 3.10–3.14 and local PostgreSQL 14+. Dependencies include Djang
    CREATE ROLE assessment_helper LOGIN;
    \password assessment_helper
    CREATE DATABASE assessment_helper OWNER assessment_helper;
+   -- Local development only: Django tests create a separate test database.
+   ALTER ROLE assessment_helper CREATEDB;
    \q
    ```
 
@@ -91,8 +110,9 @@ due dates in this dataset are fictional demo values.
 
 The faculty dashboard queries PostgreSQL for the signed-in account's own
 teaching assignments and evaluation cycles. Unlinked accounts remain denied.
-See [the database guide and demo](docs/WEEK6_DATABASE.md) for the model map,
-provider contract, checks and remaining policy questions.
+Use [the team handoff](docs/TEAM_HANDOFF.md) for provider integration, teammate
+entry points and the difference between seeding and importing. The
+[database guide](docs/WEEK6_DATABASE.md) explains constraints and demo checks.
 
 **Auth decision (from ER Figure A3):** Django's built-in `auth.User` is the
 Account, and Django Groups are the roles (Faculty, Assessment Committee,
@@ -109,13 +129,17 @@ domain migrations, and Hadi owns the `accounts` migrations.
 | `faculty/`, `courses/`, `evaluations/` | Yash: models and migrations |
 | `observations/` | Observation workflow after team agreement |
 
-Aastha owns mock course data, Amina the frontend, and Hannah workflow requirements.
-See [Hadi's handoff](docs_Hadi_Yash/README_HADI.md),
-[Yash's handoff](docs_Hadi_Yash/README_YASH.md), and the
-[original brief](ZED_HANDOFF.md) for details.
+Aastha owns provider adapters and source mapping, Amina the frontend, and
+Hannah workflow requirements. The [team handoff](docs/TEAM_HANDOFF.md#where-each-teammate-continues)
+links these areas to the actual files, existing interfaces and remaining work.
 
 ## Common setup problems
 
 - Missing environment variable: fill the named value in root `.env`.
 - `psql` missing or connection refused: install/start PostgreSQL and check host/port.
 - Role/database missing or login failed: check your local database and `POSTGRES_*` values.
+- Tests cannot create their database: grant `CREATEDB` to your local development
+  role as shown above. The test runner uses a separate database.
+- A provider import reports a mapping or schedule conflict: use the
+  [mapping checklist and conflict rules](docs/TEAM_HANDOFF.md#mapping-checklist)
+  before retrying.
