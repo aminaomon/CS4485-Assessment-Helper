@@ -83,8 +83,18 @@ DATABASES = {
     }
 }
 
-# Do not set AUTH_USER_MODEL or run initial migrations until Hadi and Yash
-# confirm the user model, role storage, and faculty/account link ownership.
+# Auth decision (ER Figure A3): Django's built-in auth.User is the Account,
+# Groups are the Faculty / Assessment Committee / Administrator roles, and
+# accounts.FacultyAccountLink maps an account to one Faculty record. No custom
+# AUTH_USER_MODEL.
+LOGIN_URL = "accounts:login"
+LOGIN_REDIRECT_URL = "accounts:dashboard"
+LOGOUT_REDIRECT_URL = "accounts:login"
+SESSION_COOKIE_AGE = 8 * 60 * 60  # one working day
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},

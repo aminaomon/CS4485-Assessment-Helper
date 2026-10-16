@@ -30,9 +30,12 @@ duplicate account/role tables. If migrations already exist when you start,
 inspect them before proposing user-model changes. Record the agreed decision
 here, in [Yash's handoff](README_YASH.md), and in the root README.
 
-**Written decision: pending.** No custom `AUTH_USER_MODEL` is configured and no
-initial migrations have been run. Django's default user infrastructure is
-installed for bootstrapping; this does not settle the team's schema strategy.
+**Written decision (follows ER Figure A3):** use the built-in `auth.User` with
+no custom `AUTH_USER_MODEL`. The roles are Django Groups named `Faculty`,
+`Assessment Committee` and `Administrator`; migration
+`accounts/0002_create_role_groups` creates them. `accounts.FacultyAccountLink`
+uses the account as its primary key and has a unique `faculty`, which gives a
+1:0..1 link in both directions.
 
 ## Your actual implementation tasks
 
@@ -89,7 +92,19 @@ running migrations. `/admin/` is not usable before auth tables/accounts exist.
 - Hadi + Amina: route names and dashboards.
 - Hadi + Giuseppe: settings changes and auth app registration.
 
-**Current implementation status:** App scaffold and Django's standard auth/session
-middleware are configured. Login/logout pages, role storage, protected dashboards,
-custom users, account/faculty links, auth tests and fictional users are not
-implemented. PostgreSQL service/credentials are external prerequisites.
+**Current implementation status:** Implemented on branch `hadi/auth-roles`:
+
+| Piece | Where |
+| --- | --- |
+| Login / logout (POST-only), 8-hour sessions, Django password hashing | `accounts/urls.py`, `config/settings.py` |
+| Role constants and lookup | `accounts/roles.py` |
+| `@role_required(...)` server-side guard (anonymous users go to login; wrong role gets 403) | `accounts/decorators.py` |
+| `/` sends each user to the dashboard for their highest role | `accounts/views.py` |
+| Placeholder dashboards and 403 page (Amina can restyle these) | `accounts/templates/` |
+| `FacultyAccountLink` and `get_faculty_for_user()` (no name or email guessing; a missing link shows a safe 403 page) | `accounts/models.py`, `accounts/faculty_link.py` |
+| Fictional demo users | `python manage.py seed_demo_users` |
+| Administrator group gets Django-admin permissions for `auth`, `accounts`, `faculty`, `courses` after every `migrate` (Administrator users also need **Staff status**) | `accounts/permissions.py`, `accounts/apps.py` |
+| 30 tests covering auth, roles, links and admin access | `accounts/tests.py` |
+
+`faculty.Faculty` was added with only the ER Figure A1 fields, because the link
+depends on it. Yash owns it from here.
