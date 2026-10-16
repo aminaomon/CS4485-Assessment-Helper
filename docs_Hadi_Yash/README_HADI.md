@@ -97,6 +97,7 @@ running migrations. `/admin/` is not usable before auth tables/accounts exist.
 | Piece | Where |
 | --- | --- |
 | Login / logout (POST-only), 8-hour sessions, Django password hashing | `accounts/urls.py`, `config/settings.py` |
+| Change password at `/accounts/password/change/` (header link; needs the old password, applies Django's password rules, signs out the account's other sessions) | `accounts/urls.py`, `accounts/templates/accounts/password_change_*.html` |
 | Role constants and lookup | `accounts/roles.py` |
 | `@role_required(...)` server-side guard (anonymous users go to login; wrong role gets 403) | `accounts/decorators.py` |
 | `/` sends each user to the dashboard for their highest role | `accounts/views.py` |
@@ -104,7 +105,7 @@ running migrations. `/admin/` is not usable before auth tables/accounts exist.
 | `FacultyAccountLink` and `get_faculty_for_user()` (no name or email guessing; a missing link shows a safe 403 page) | `accounts/models.py`, `accounts/faculty_link.py` |
 | Fictional demo users | `python manage.py seed_demo_users` |
 | Administrator group gets Django-admin permissions for `auth`, `accounts`, `faculty`, `courses` after every `migrate` (Administrator users also need **Staff status**) | `accounts/permissions.py`, `accounts/apps.py` |
-| 30 tests covering auth, roles, links and admin access | `accounts/tests.py` |
+| 39 tests covering auth, roles, links, admin access and password change | `accounts/tests.py` |
 
 `faculty.Faculty` was added with only the ER Figure A1 fields, because the link
 depends on it. Yash owns it from here.
