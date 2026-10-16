@@ -105,8 +105,6 @@ values, duplicate rejection, import rollback/freshness, stable identities and
 seed order. A portability repair replaces `/dev/null` with `StringIO` in two
 existing authentication tests so those checks also run on Windows.
 
-AI assistance was used for implementation, testing and documentation.
-
 ## Remaining policy work
 
 The Foundation schema does not resolve the conflicting school/department and
