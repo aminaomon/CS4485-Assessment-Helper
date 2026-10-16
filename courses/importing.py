@@ -75,7 +75,7 @@ def import_course_data(
 
     ``catalog_ids`` explicitly maps each provider CourseRecord.source_id to a
     stable catalog ID in ``source_provider``. This lets the caller deliberately
-    combine term-specific CourseBook IDs without pretending they are Nebula IDs.
+    combine term-specific CourseBook IDs into a reviewed catalog identity.
     Faculty mappings are explicit saved Faculty objects, never display-name
     lookups. Missing rows never delete accepted data. Changed catalog identity,
     instructor sets or schedules require reconciliation before a refresh.

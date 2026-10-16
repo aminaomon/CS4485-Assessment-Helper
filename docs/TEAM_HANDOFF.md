@@ -213,7 +213,7 @@ provider that returns the intended subset if you need a bounded batch.
 | Input | Database destination / responsibility |
 | --- | --- |
 | CourseRecord.term, such as 26f | Map to an existing Semester with reviewed start/end dates. The label alone does not supply those dates. |
-| CourseRecord.source_id, such as cs.3300.26f | Map explicitly to a stable catalog ID within source_provider. Term-specific IDs may share one catalog ID only after review. These generated IDs are not Nebula IDs. |
+| CourseRecord.source_id, such as cs.3300.26f | Map explicitly to a stable catalog ID within source_provider. Term-specific IDs may share one catalog ID only after review. Preserve the distinction between provider IDs and local database keys. |
 | CourseRecord.course_prefix/course_number/title/school | Become Course.subject_prefix/course_number/title/school. The importer normalizes prefix case. Course level remains unknown unless separately reviewed. |
 | SectionRecord.section_address | Stored as Section.source_id in the supplied provider namespace; distinct from the local Section primary key. |
 | SectionRecord.section and mapped course/semester | Identify the offered section; section numbers stay text. |
@@ -257,17 +257,23 @@ The adapter skips non-dictionary rows and treats a missing report_data key
 as an empty dataset; a zero-count result does not prove the input was valid
 or complete.
 
-Use the fictional fixture while live access is pending. Keep real CourseBook
-exports in the ignored data/coursebook_exports directory. A future approved
-Nebula adapter should return the same neutral records and provide reviewed
-identity/term mappings; it should not require callers to understand Nebula
-response keys.
+The team's planned course-data source is scraping. Keep collection/page
+parsing separate from the provider and database importer. Reuse the current
+JSON provider when the scraper emits its documented CourseBook-format payload;
+otherwise add an adapter returning the same neutral records. Review the
+scraper's identity, term and schedule mappings before accepting its data.
+See the [scraper output contract](COURSE_DATA_PROVIDER.md#scraper-output-integration).
+
+Use the fictional fixture while collection/output integration is completed.
+Keep real exports in the ignored data/coursebook_exports directory. The
+database foundation does not include a live scraper or claim its output has
+been validated.
 
 ## Where each teammate continues
 
 | Teammate / area | Existing entry point and next seam |
 | --- | --- |
-| Aastha: providers | courses/providers and courses/importing.py. Review source mappings with Yash, then add an approved provider using the same records. |
+| Aastha: scraping and providers | Connect scraper output through courses/providers to courses/importing.py. Reuse the JSON adapter when its input shape matches; otherwise normalize to the same records. Review source mappings with Yash. |
 | Yash: domain schema | faculty/models.py, courses/models.py, evaluations/models.py. Extend with new migrations; keep applied migrations and Faculty.id/account links intact. Call full_clean() in new direct ORM writers, since save()/bulk updates do not run it automatically. |
 | Hadi: authentication | accounts roles, decorators and faculty_link.py. Built-in auth.User/Groups and accounts.FacultyAccountLink already exist; use get_faculty_for_user() for account identity. |
 | Giuseppe: backend setup | Root manage.py and config/settings.py. Keep the five existing app boundaries, PostgreSQL environment configuration and migration dependencies consistent. |

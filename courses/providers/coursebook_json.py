@@ -1,8 +1,8 @@
 """Local JSON adapter for CourseBook-format exports and fictional fixtures.
 
-The adapter performs no network requests. It lets the team develop against a
-stable provider interface while Nebula access and the final provider decision
-remain pending.
+The adapter performs no network requests. It normalizes CourseBook-format
+JSON for the database importer. Scraper output with another shape needs an
+adapter returning the same provider records.
 """
 
 from __future__ import annotations

@@ -29,6 +29,8 @@ batch. It does not guess faculty identity or delete absent source rows.
 
 Read the [team handoff](../docs/TEAM_HANDOFF.md) for teammate entry points and
 the runnable provider-import example. [WEEK6_DATABASE.md](../docs/WEEK6_DATABASE.md)
-covers the demo and verification details. Live Nebula access, matching policy, observation forms/signing and
-surveys remain separate work. The current schema stores evaluation cycles;
-it does not decide when a faculty member must be evaluated.
+covers the demo and verification details. Aastha's planned scraper feeds the
+existing provider/import boundary; its output needs reviewed source mappings.
+Matching policy, observation forms/signing and surveys remain separate work.
+The current schema stores evaluation cycles. It does not decide when a faculty
+member must be evaluated.

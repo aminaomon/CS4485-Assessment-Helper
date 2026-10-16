@@ -39,9 +39,9 @@ without ORM or network calls. The new `import_course_data()` service takes:
 - A confirmed timezone when meeting clock times are known.
 
 CourseBook's generated `cs.3300.26f` identifies a course in a term. The caller
-must deliberately map term-specific IDs to one catalog identity; it is not
-a Nebula ID. The fictional seed uses namespace `mock_coursebook` and explicit
-IDs `demo-cs3300` and `demo-cs4400`. Faculty department/rank are kept from the
+must deliberately map term-specific IDs to one catalog identity, separate
+from local database keys. The fictional seed uses namespace `mock_coursebook`
+and explicit IDs `demo-cs3300` and `demo-cs4400`. Faculty department/rank are kept from the
 reviewed Faculty record, not inferred from a provider department string.
 Course school is separate metadata. Missing modality is not treated as Lecture.
 
@@ -111,7 +111,11 @@ The Foundation schema does not resolve the conflicting school/department and
 two-year-history wording, evaluation frequency, first-evaluation/promotion
 policy, observer selection, signatures or survey scope. Those decisions do
 not block the fictional foundation demo. Matching, observation forms and
-surveys remain in their later sprints. Live Nebula access is still pending.
+surveys remain in their later sprints. The team's course-data plan is scraping;
+the collection workflow and its output mapping remain separate from this
+foundation. The existing schema/import boundary can accept normalized provider
+records without a migration solely for the source choice. See the
+[scraper output contract](COURSE_DATA_PROVIDER.md#scraper-output-integration).
 
 Sources: [October 13 work assignments](https://docs.google.com/document/d/1Rr22xlQYRREcz-w46xUkNBfzKvIdanph0FUHAkTZ8U8/edit),
 [shared ER diagrams](https://drive.google.com/file/d/1FdnAT4XRpuq5NnPggTeBg1S7pPDXH7ka/view),

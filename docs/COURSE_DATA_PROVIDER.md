@@ -2,9 +2,11 @@
 
 ## Purpose
 
-This module gives Assessment Helper a stable backend interface for courses,
-sections, and faculty teaching history while the Nebula API is unavailable. It
-does not make network requests and it does not change Django models or
+The team plans to collect course data through scraping. This module gives
+Assessment Helper a stable backend interface for courses, sections and
+faculty teaching history. The existing adapter reads local CourseBook-format
+JSON; collection and parsing of source pages are separate from database import.
+The adapter makes no network requests and does not change Django models or
 migrations owned by Yash.
 
 ## Current provider
@@ -61,13 +63,30 @@ sections = provider.get_sections(term="26f", course_prefix="CS")
 The committed fixture in `courses/fixtures/` is entirely fictional and is the
 source for tests and demos.
 
-## Future Nebula adapter
+## Scraper output integration
 
-When access is approved, add a `NebulaCourseDataProvider` that returns the same
-`CourseRecord`, `SectionRecord`, and `TeachingHistoryRecord` types. Django views
-and service code should depend on those types rather than on Nebula response
-keys. This keeps provider-specific credentials, request logic, and error
-handling isolated from the rest of the application.
+Aastha's collection workflow should feed the existing boundary:
+
+```text
+Course-page scraping -> local collected data -> provider records -> database importer
+```
+
+If the scraper produces the `report_data` shape and fields documented above,
+reuse `CourseBookJSONProvider`. If its output differs, normalize it in a
+provider adapter returning the existing `CourseRecord`, `SectionRecord` and
+`TeachingHistoryRecord` types. Raw HTML or arbitrary JSON cannot be passed
+directly to the current importer. Keep page fetching and parsing out of the
+Django views and `courses.importing`.
+
+Before importing, review stable course/section identities, term mappings,
+instructor-to-Faculty mappings and schedule/timezone values with Yash. Keep
+the provider namespace and catalog mappings stable across repeated scrapes.
+Keep unknown optional values unknown; required fields and mapping validation
+still apply. Additional scraped fields need an agreed model mapping.
+
+The scraper and its final output format are not implemented by this database
+foundation. Use the fictional fixture to develop and test the import path
+while collection/output integration is completed.
 
 ## Integration handoff
 

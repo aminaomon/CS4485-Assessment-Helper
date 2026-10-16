@@ -1,5 +1,10 @@
 # Assessment Helper — Zed Implementation Handoff
 
+This is the original foundation assignment. The current implementation and
+teammate steps are in [the team handoff](docs/TEAM_HANDOFF.md). The course-data
+plan is scraping; the earlier API plan is superseded. This historical brief
+does not describe the current completion state of authentication or models.
+
 **Owner:** Giuseppe Galiazzi (Django/backend foundation)  
 **Sprint:** Week 6, October 12–16, 2026  
 **Target date:** Friday, October 16, 2026  
@@ -22,7 +27,12 @@ From *Assessment Helper — Week 6 Work Assignments* (Oct. 12–16):
 - **Amina:** Frontend shell, dashboards, navigation, integration.
 - **Hannah:** Faculty workflow requirements and acceptance criteria.
 
-From the shared Week 5 report and ER diagram notes: course data can use mock fixtures until live Nebula or approved CourseBook access is arranged; authentication and ER design must coordinate on the faculty-to-user linkage. The ER document refers to Django's account infrastructure and describes separate account/role links; **confirm the final modeling approach with Hadi and Yash rather than inventing schema now**.
+The current course-data plan uses scraping, with fictional fixtures available
+while collection/output integration is completed. See the
+[provider contract](docs/COURSE_DATA_PROVIDER.md#scraper-output-integration).
+The original Week 5 notes also required authentication and ER design to
+coordinate on faculty-to-user linkage; that integration is now documented in
+the current team handoff.
 
 Reference material:
 - Week 5 report: https://docs.google.com/document/d/1bQs8Y4yCezxPRy-VHZLSEY6YMLklldRK4MslQsRbDzk/edit
@@ -132,7 +142,7 @@ The project's ER notes refer to Django authentication and user-to-faculty links 
 
 - Yash's real business models, model migrations, constraints, fictional seed data.
 - Hadi's finished login/logout implementation, custom auth model, roles, role permissions, protected dashboard flows.
-- Aastha's live Nebula integration or unauthorized automated CourseBook scraping.
+- Aastha's course-data scraping, parsing and provider-output integration.
 - Amina's dashboard implementation or a React rewrite.
 - Surveys, observer matching algorithms, signed observation forms, deployment infrastructure, CI/CD or production hosting.
 
