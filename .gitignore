@@ -13,3 +13,7 @@ htmlcov/
 staticfiles/
 media/
 .DS_Store
+
+# CourseBook exports are local source material. Do not commit exports that may
+# contain real faculty names or other provider-supplied information.
+data/coursebook_exports/

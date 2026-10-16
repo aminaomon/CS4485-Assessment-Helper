@@ -1,0 +1,57 @@
+{
+  "report_title": "Assessment Helper Mock CourseBook Export",
+  "report_subtitle": "Fictional development fixture",
+  "report_data": [
+    {
+      "section_address": "cs3300.001.26f",
+      "course_prefix": "cs",
+      "course_number": "3300",
+      "section": "001",
+      "class_number": "90001",
+      "title": "Software Engineering Foundations",
+      "instructors": "Taylor Morgan",
+      "term": "26f",
+      "days": "Tuesday, Thursday",
+      "times_12h": "10:00 AM - 11:15 AM",
+      "location": "ECSW 1.315",
+      "activity_type": "Lecture",
+      "enrolled_status": "Open",
+      "school": "ecs",
+      "dept": "computer_science"
+    },
+    {
+      "section_address": "cs3300.002.26f",
+      "course_prefix": "cs",
+      "course_number": "3300",
+      "section": "002",
+      "class_number": "90002",
+      "title": "Software Engineering Foundations",
+      "instructors": "Jordan Lee",
+      "term": "26f",
+      "days": "Monday, Wednesday",
+      "times_12h": "1:00 PM - 2:15 PM",
+      "location": "ECSS 2.201",
+      "activity_type": "Lecture",
+      "enrolled_status": "Open",
+      "school": "ecs",
+      "dept": "computer_science"
+    },
+    {
+      "section_address": "cs4400.001.26s",
+      "course_prefix": "cs",
+      "course_number": "4400",
+      "section": "001",
+      "class_number": "80001",
+      "title": "Data Systems",
+      "instructors": "Taylor Morgan",
+      "term": "26s",
+      "days": "Tuesday, Thursday",
+      "times_12h": "3:00 PM - 4:15 PM",
+      "location": "ECSN 2.110",
+      "activity_type": "Lecture",
+      "enrolled_status": "Closed",
+      "school": "ecs",
+      "dept": "computer_science"
+    }
+  ]
+}
