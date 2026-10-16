@@ -20,6 +20,7 @@ The current repository reads local JSON; live collection is separate work.
 | Set up a local checkout | [Setup below](#setup) and [Python environment](VENV_SETUP.md) |
 | Update an existing branch without losing work | [Updating your checkout](docs/TEAM_HANDOFF.md#update-your-checkout) |
 | Inspect tables, validation and the demo | [Database guide](docs/WEEK6_DATABASE.md) |
+| Present the Week 6 browser and rollback demo | [Live demo](docs/LIVE_DEMO.md) |
 | See the provider's input/output contract | [Course data provider](docs/COURSE_DATA_PROVIDER.md) |
 
 The existing provider, Faculty model and account links are already integrated.
