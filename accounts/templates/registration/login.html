@@ -1,0 +1,13 @@
+{% extends "accounts/base.html" %}
+{% block title %}Sign in · Assessment Helper{% endblock %}
+{% block content %}
+<h1>Sign in</h1>
+{% if form.errors %}<p class="error">Your username and password didn't match. Please try again.</p>{% endif %}
+<form method="post" action="{% url 'accounts:login' %}">
+  {% csrf_token %}
+  <p>{{ form.username.label_tag }} {{ form.username }}</p>
+  <p>{{ form.password.label_tag }} {{ form.password }}</p>
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit">Sign in</button>
+</form>
+{% endblock %}

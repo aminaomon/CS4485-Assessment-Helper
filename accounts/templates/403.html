@@ -1,0 +1,7 @@
+{% extends "accounts/base.html" %}
+{% block title %}Access denied · Assessment Helper{% endblock %}
+{% block content %}
+<h1>Access denied</h1>
+<p class="error">Your account doesn't have permission to view this page.</p>
+{% if user.is_authenticated %}<p><a href="{% url 'accounts:dashboard' %}">Go to your dashboard</a></p>{% endif %}
+{% endblock %}
