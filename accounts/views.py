@@ -3,6 +3,9 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect, render
 
+from courses.models import TeachingAssignment
+from evaluations.models import EvaluationCycle
+
 from . import roles
 from .decorators import role_required
 from .faculty_link import FacultyLinkError, get_faculty_for_user
@@ -36,7 +39,16 @@ def faculty_dashboard(request):
         )
     return render(
         request, "accounts/faculty_dashboard.html",
-        {"faculty": faculty, "nav": _nav(request.user)},
+        {
+            "faculty": faculty, "nav": _nav(request.user),
+            "teaching_assignments": TeachingAssignment.objects.filter(faculty=faculty)
+            .select_related("section__course", "section__semester")
+            .prefetch_related("section__meetings")
+            .order_by("-section__semester__starts_on", "section__course__subject_prefix",
+                      "section__course__course_number", "section__number"),
+            "evaluation_cycles": EvaluationCycle.objects.filter(faculty=faculty)
+            .select_related("semester").order_by("-semester__starts_on"),
+        },
     )
 
 

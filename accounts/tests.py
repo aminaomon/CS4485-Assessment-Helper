@@ -1,4 +1,5 @@
 import datetime
+from io import StringIO
 
 from django.contrib.auth import SESSION_KEY, get_user_model
 from django.contrib.auth.models import Group
@@ -223,7 +224,7 @@ class FacultyAccountLinkTests(TestCase):
 class SeedDemoUsersTests(TestCase):
     def test_seed_is_idempotent_and_links_correctly(self):
         for _ in range(2):
-            call_command("seed_demo_users", password=PASSWORD, stdout=open("/dev/null", "w"))
+            call_command("seed_demo_users", password=PASSWORD, stdout=StringIO())
         self.assertEqual(User.objects.filter(username__startswith="demo.").count(), 5)
         self.assertEqual(
             get_faculty_for_user(User.objects.get(username="demo.faculty")).display_name,
@@ -237,7 +238,7 @@ class SeedDemoUsersTests(TestCase):
             get_faculty_for_user(User.objects.get(username="demo.unlinked"))
 
     def test_three_demo_users_reach_their_dashboards(self):
-        call_command("seed_demo_users", password=PASSWORD, stdout=open("/dev/null", "w"))
+        call_command("seed_demo_users", password=PASSWORD, stdout=StringIO())
         for username, url in (
             ("demo.faculty", FACULTY_URL),
             ("demo.committee", COMMITTEE_URL),

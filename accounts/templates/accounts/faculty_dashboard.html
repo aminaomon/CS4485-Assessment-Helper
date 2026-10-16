@@ -7,6 +7,26 @@
   <dt>Department</dt><dd>{{ faculty.department }}</dd>
   <dt>School</dt><dd>{{ faculty.school|default:"—" }}</dd>
   <dt>Rank</dt><dd>{{ faculty.rank }}</dd>
-  <dt>Last completed evaluation</dt><dd>{{ faculty.last_completed_evaluation }}</dd>
+  <dt>Last completed evaluation</dt><dd>{{ faculty.last_completed_evaluation|default:"Unknown" }}</dd>
 </dl>
+<h2>Teaching history</h2>
+{% for assignment in teaching_assignments %}
+<article>
+  <h3>{{ assignment.section.course.subject_prefix }} {{ assignment.section.course.course_number }}.{{ assignment.section.number }}</h3>
+  <p>{{ assignment.section.course.title }} ({{ assignment.section.semester.code }})</p>
+  <ul>
+  {% for meeting in assignment.section.meetings.all %}
+    <li>{{ meeting.get_weekday_display }}:
+      {% if meeting.start_time %}{{ meeting.start_time|time:"g:i A" }} to {{ meeting.end_time|time:"g:i A" }} {{ meeting.timezone|default:"(timezone unknown)" }}{% else %}Time unknown{% endif %}
+    </li>
+  {% empty %}<li>Schedule unknown</li>{% endfor %}
+  </ul>
+</article>
+{% empty %}<p>No teaching records have been linked to your profile.</p>{% endfor %}
+<h2>Evaluation cycles</h2>
+<ul>
+{% for cycle in evaluation_cycles %}
+  <li>{{ cycle.semester.code }}: {{ cycle.get_status_display }}; due {{ cycle.due_date|default:"Unknown" }}</li>
+{% empty %}<li>No evaluation cycles have been recorded.</li>{% endfor %}
+</ul>
 {% endblock %}

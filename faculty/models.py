@@ -8,7 +8,7 @@ class Faculty(models.Model):
     department = models.CharField(max_length=200)
     school = models.CharField(max_length=200, blank=True, null=True)
     rank = models.CharField(max_length=100)
-    last_completed_evaluation = models.DateField()
+    last_completed_evaluation = models.DateField(null=True, blank=True)
 
     class Meta:
         db_table = "faculty"
