@@ -1,0 +1,12 @@
+{% extends "accounts/base.html" %}
+{% block title %}Faculty dashboard · Assessment Helper{% endblock %}
+{% block content %}
+<h1>Faculty dashboard</h1>
+<dl>
+  <dt>Name</dt><dd>{{ faculty.display_name }}</dd>
+  <dt>Department</dt><dd>{{ faculty.department }}</dd>
+  <dt>School</dt><dd>{{ faculty.school|default:"—" }}</dd>
+  <dt>Rank</dt><dd>{{ faculty.rank }}</dd>
+  <dt>Last completed evaluation</dt><dd>{{ faculty.last_completed_evaluation }}</dd>
+</dl>
+{% endblock %}

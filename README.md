@@ -2,7 +2,8 @@
 
 UT Dallas CS project — Faculty Supervisor: Prof. Priya Narayanasami.
 A system for faculty evaluations, teaching history, and observation workflows.
-Currently, only the Django foundation and empty apps are implemented.
+Implemented so far: the Django foundation, authentication with role-based dashboards,
+and the account-to-Faculty link.
 
 ## Setup
 
@@ -59,16 +60,32 @@ python manage.py runserver
 
 The database check should print `(1,)`. Visit <http://127.0.0.1:8000/health/>
 for `{"status": "ok"}`. Stop the server with Ctrl+C. `/health/` checks the web
-process; `SELECT 1` checks PostgreSQL. No frontend is mounted at `/` yet.
+process; `SELECT 1` checks PostgreSQL. `/` redirects to the login page or to your role's dashboard.
 
-## Before migrations
+### PostgreSQL with Docker (optional)
 
-**Hadi and Yash must agree on the user model, role storage, and faculty/account
-links before anyone runs initial migrations.** Unapplied-migration warnings are
-expected until then. No custom user model or domain models exist yet.
+Instead of installing PostgreSQL in step 4, fill in `.env` and run
+`docker compose up -d --wait db`. This starts PostgreSQL 16 on
+`127.0.0.1:${POSTGRES_PORT}` and uses the `POSTGRES_*` values from `.env`.
+Stop it with `docker compose down`.
 
-After agreement, Yash owns domain migrations: `makemigrations` generates the
-migration files and `migrate` applies them. Coordinate auth migrations with Hadi.
+## Migrations, demo users and tests
+
+```text
+python manage.py migrate
+python manage.py seed_demo_users
+python manage.py test
+```
+
+`seed_demo_users` asks for one password and uses it for all the fictional
+accounts: `demo.faculty`, `demo.faculty2`, `demo.committee`, `demo.admin` and
+`demo.unlinked`. Sign in at <http://127.0.0.1:8000/accounts/login/>.
+
+**Auth decision (from ER Figure A3):** Django's built-in `auth.User` is the
+Account, and Django Groups are the roles (Faculty, Assessment Committee,
+Administrator). `accounts.FacultyAccountLink` links one account to exactly one
+`faculty.Faculty` record. There is no custom `AUTH_USER_MODEL`. Yash owns the
+domain migrations, and Hadi owns the `accounts` migrations.
 
 ## Where to work
 

@@ -1,10 +1,11 @@
-"""Project routes. Hadi can mount accounts.urls here when auth is ready."""
+"""Project routes. accounts.urls owns login/logout and the role dashboards."""
 from django.contrib import admin
-from django.urls import path
+from django.urls import include, path
 
 from .views import health
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("health/", health, name="health"),
+    path("", include("accounts.urls")),
 ]

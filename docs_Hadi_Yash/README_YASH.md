@@ -59,11 +59,12 @@ registrations to `admin.py`, and behavior tests to `tests.py`. Each app has
 
 Coordinate with **Hadi and Giuseppe** on built-in Django `auth.User` vs custom `AUTH_USER_MODEL` before the first auth migration. Confirm who owns `FacultyAccountLink`/account role joins. Changing a user model after initial migrations is risky. If migrations already exist, inspect the existing user model and preserve it.
 
-**Written decision: pending.** Confirm the user model, the owner/app for each
-account or faculty link, and whether Faculty / Assessment Committee /
-Administrator roles use Groups, new tables, or both. Record the outcome here,
-in [Hadi's handoff](README_HADI.md), and in the root README. No custom user model
-is configured and no auth/domain migrations have been applied by this setup.
+**Written decision:** use the built-in `auth.User`. The roles are Django
+Groups. `FacultyAccountLink` lives in `accounts` (Hadi's app). Hadi also added
+`faculty.Faculty` with exactly the Figure A1 fields, plus
+`faculty/migrations/0001_initial.py`, because the link needs it. Build on that
+migration rather than replacing it. Record the outcome here,
+in [Hadi's handoff](README_HADI.md), and in the root README. 
 Use `settings.AUTH_USER_MODEL` for approved user relationships rather than
 hardcoding imports of a user implementation.
 

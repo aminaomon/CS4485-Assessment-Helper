@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Assessment Helper{% endblock %}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; color: #1f2933; }
+    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #d9e2ec; padding-bottom: .75rem; margin-bottom: 1.5rem; }
+    nav a { margin-right: 1rem; }
+    .error { color: #b42318; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; }
+    dt { font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Assessment Helper</strong>
+    {% if user.is_authenticated %}
+      <span>
+        {{ user.get_username }}
+        <form method="post" action="{% url 'accounts:logout' %}" style="display:inline">
+          {% csrf_token %}<button type="submit">Log out</button>
+        </form>
+      </span>
+    {% endif %}
+  </header>
+  {% if nav %}
+    <nav>{% for role, url in nav %}<a href="{% url url %}">{{ role }}</a>{% endfor %}</nav>
+  {% endif %}
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>
