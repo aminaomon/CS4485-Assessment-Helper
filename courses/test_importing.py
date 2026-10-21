@@ -1,6 +1,6 @@
 """Import boundary tests using fictional records and explicit identity mappings."""
 
-from datetime import date
+from datetime import date, time
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase
@@ -150,6 +150,28 @@ class ReviewedCourseImportTests(TestCase):
         self.assertFalse(TeachingAssignment.objects.exists())
         self.assertEqual(Section.objects.get().class_number, "90001")
 
+    def test_catalog_import_supports_reviewed_multi_interval_schedules(self):
+        result = self.import_catalog_rows([
+            self.row(
+                days="Friday, Tuesday",
+                times_12h="1:00 PM - 3:15 PM; 1:00 PM - 2:15 PM",
+            )
+        ])
+
+        self.assertEqual(result.meetings, 2)
+        self.assertEqual(
+            set(SectionMeeting.objects.values_list("weekday", "start_time", "end_time")),
+            {("friday", time(13), time(15, 15)), ("tuesday", time(13), time(14, 15))},
+        )
+
+    def test_catalog_import_supports_multiple_intervals_on_one_weekday(self):
+        result = self.import_catalog_rows([
+            self.row(days="Friday", times_12h="2:00 PM - 4:00 PM; 2:00 PM - 4:45 PM")
+        ])
+
+        self.assertEqual(result.meetings, 2)
+        self.assertEqual(SectionMeeting.objects.filter(weekday="friday").count(), 2)
+
     def test_duplicate_source_section_is_rejected_before_any_write(self):
         with self.assertRaises(ValidationError):
             self.import_rows([self.row(), self.row(section="002")])
@@ -273,6 +295,12 @@ class ReviewedCourseImportTests(TestCase):
 
         self.assertEqual(result.meetings, 0)
         self.assertEqual(Section.objects.count(), 1)
+        self.assertFalse(SectionMeeting.objects.exists())
+
+    def test_tbd_time_range_without_days_is_treated_as_unknown(self):
+        result = self.import_catalog_rows([self.row(days="", times_12h="TBD - TBD")], timezone_name=None)
+
+        self.assertEqual(result.meetings, 0)
         self.assertFalse(SectionMeeting.objects.exists())
 
     def test_known_weekdays_with_unknown_times_preserve_null_times_and_timezone(self):

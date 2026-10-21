@@ -30,14 +30,19 @@ def _schedule(record, timezone_name):
     days = record.days.strip().lower()
     times = record.times.strip()
     unknown = {"", "tba", "tbd", "arranged"}
+    time_tokens = tuple(
+        token.strip().lower()
+        for token in times.replace("\u2013", "-").replace("\u2014", "-").replace(";", "-").split("-")
+    )
+    unknown_time = bool(time_tokens) and all(token in unknown for token in time_tokens)
     if days in unknown:
-        if times.lower() not in unknown:
+        if not unknown_time:
             raise ValidationError("Known meeting times need explicit weekdays.")
         return ()
-    weekdays = tuple(sorted(set(day.strip() for day in days.split(","))))
+    weekdays = tuple(dict.fromkeys(day.strip() for day in days.split(",")))
     if not set(weekdays) <= set(SectionMeeting.Weekday.values):
         raise ValidationError("Use reviewed full weekday names separated by commas.")
-    if times.lower() in unknown:
+    if unknown_time:
         return tuple((day, None, None, None) for day in weekdays)
     if not timezone_name:
         raise ValidationError("Known meeting times need an explicit source timezone.")
@@ -45,23 +50,34 @@ def _schedule(record, timezone_name):
         ZoneInfo(timezone_name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise ValidationError("Unknown meeting timezone.") from exc
-    parts = times.replace("\u2013", "-").replace("\u2014", "-").split("-")
-    if len(parts) != 2:
-        raise ValidationError("Meeting times must contain one start/end interval.")
-    clock_times = []
-    for part in parts:
-        for pattern in ("%I:%M %p", "%H:%M"):
-            try:
-                clock_times.append(datetime.strptime(part.strip().upper(), pattern).time())
-                break
-            except ValueError:
-                continue
-        else:
-            raise ValidationError("Unsupported meeting time; review the source value.")
-    start, end = clock_times
-    if start >= end:
-        raise ValidationError("Meeting start must precede its end on the same day.")
-    return tuple((day, start, end, timezone_name) for day in weekdays)
+    intervals = []
+    for interval in times.split(";"):
+        parts = interval.replace("\u2013", "-").replace("\u2014", "-").split("-")
+        if len(parts) != 2:
+            raise ValidationError("Each meeting time must contain one start/end interval.")
+        clock_times = []
+        for part in parts:
+            for pattern in ("%I:%M %p", "%H:%M"):
+                try:
+                    clock_times.append(datetime.strptime(part.strip().upper(), pattern).time())
+                    break
+                except ValueError:
+                    continue
+            else:
+                raise ValidationError("Unsupported meeting time; review the source value.")
+        start, end = clock_times
+        if start >= end:
+            raise ValidationError("Meeting start must precede its end on the same day.")
+        intervals.append((start, end))
+    if len(intervals) == 1:
+        assignments = ((day, *intervals[0]) for day in weekdays)
+    elif len(weekdays) == 1:
+        assignments = ((weekdays[0], start, end) for start, end in intervals)
+    elif len(intervals) == len(weekdays):
+        assignments = ((day, start, end) for day, (start, end) in zip(weekdays, intervals))
+    else:
+        raise ValidationError("Meeting intervals must match the listed weekdays, or use one weekday.")
+    return tuple((day, start, end, timezone_name) for day, start, end in assignments)
 
 
 def _persist(model, lookup, values):

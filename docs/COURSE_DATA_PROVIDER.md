@@ -79,7 +79,9 @@ python manage.py import_coursebook_catalog --term 26f \
 
 If the counts and source data look correct, repeat without `--dry-run`. A later
 reviewed import can add `TeachingAssignment` records through the full provider
-import workflow.
+import workflow. The importer supports one interval for all listed weekdays,
+one interval per listed weekday in source order, and multiple intervals for a
+single weekday; ambiguous combinations are rejected for review.
 
 ## Nebula provider
 
