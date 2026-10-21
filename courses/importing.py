@@ -103,7 +103,7 @@ def import_course_data(
         metadata = (
             record.course.course_prefix.strip().upper(),
             record.course.course_number.strip(), record.course.title.strip(),
-            record.course.school.strip() or None,
+            record.course.department.strip() or None, record.course.school.strip() or None,
         )
         if catalog_id in course_metadata and course_metadata[catalog_id] != metadata:
             raise ValidationError("Conflicting metadata for one mapped catalog course.")
@@ -121,14 +121,14 @@ def import_course_data(
 
     checked_at = timezone.now()
     courses = {}
-    for catalog_id, (prefix, number, title, school) in course_metadata.items():
+    for catalog_id, (prefix, number, title, department, school) in course_metadata.items():
         accepted = Course.objects.filter(source_provider=source_provider, source_id=catalog_id).first()
         if accepted and (accepted.subject_prefix != prefix or accepted.course_number != number):
             raise ValidationError("An accepted catalog identity cannot be relabeled.")
         courses[catalog_id] = _persist(
             Course, {"source_provider": source_provider, "source_id": catalog_id},
             dict(subject_prefix=prefix, course_number=number, title=title,
-                 school=school, source_checked_at=checked_at),
+                 department=department, school=school, source_checked_at=checked_at),
         )
     assignment_count = meeting_count = 0
     for record, semester, catalog_id, instructors, schedule in prepared:
@@ -144,7 +144,11 @@ def import_course_data(
             Section,
             {"source_provider": source_provider, "source_id": record.section_address.strip()},
             dict(course=courses[catalog_id], semester=semester,
-                 number=record.section.strip(), source_checked_at=checked_at),
+                 number=record.section.strip(), class_number=record.class_number.strip() or None,
+                 location=record.location.strip() or None, modality=record.modality.strip() or None,
+                 activity_type=record.activity_type.strip() or None,
+                 enrollment_status=record.enrollment_status.strip() or None,
+                 source_checked_at=checked_at),
         )
         existing = set(SectionMeeting.objects.filter(section=section).values_list(
             "weekday", "start_time", "end_time", "timezone",

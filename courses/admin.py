@@ -11,15 +11,15 @@ class SemesterAdmin(admin.ModelAdmin):
 
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
-    list_display = ("subject_prefix", "course_number", "title", "course_level", "source_provider")
+    list_display = ("subject_prefix", "course_number", "title", "department", "course_level", "source_provider")
     search_fields = ("subject_prefix", "course_number", "title", "source_id")
     list_filter = ("subject_prefix", "school", "source_provider")
 
 
 @admin.register(Section)
 class SectionAdmin(admin.ModelAdmin):
-    list_display = ("course", "number", "semester", "source_provider")
-    list_filter = ("semester", "course__subject_prefix", "source_provider")
+    list_display = ("course", "number", "class_number", "semester", "modality", "source_provider")
+    list_filter = ("semester", "course__subject_prefix", "modality", "source_provider")
     search_fields = ("number", "source_id", "course__subject_prefix", "course__course_number")
     autocomplete_fields = ("course", "semester")
     list_select_related = ("course", "semester")

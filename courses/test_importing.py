@@ -116,6 +116,23 @@ class ReviewedCourseImportTests(TestCase):
         )
         self.assertEqual(Section.objects.count(), 1)
 
+    def test_import_persists_supported_course_and_section_metadata(self):
+        self.import_rows([
+            self.row(
+                class_number="90001", location="ECSW 1.315", modality="In Person",
+                activity_type="Lecture", enrollment_status="Open", dept="Computer Science",
+            )
+        ])
+
+        course = Course.objects.get()
+        section = Section.objects.get()
+        self.assertEqual(course.department, "Computer Science")
+        self.assertEqual(section.class_number, "90001")
+        self.assertEqual(section.location, "ECSW 1.315")
+        self.assertEqual(section.modality, "In Person")
+        self.assertEqual(section.activity_type, "Lecture")
+        self.assertEqual(section.enrollment_status, "Open")
+
     def test_duplicate_source_section_is_rejected_before_any_write(self):
         with self.assertRaises(ValidationError):
             self.import_rows([self.row(), self.row(section="002")])

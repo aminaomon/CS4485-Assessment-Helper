@@ -38,12 +38,12 @@ It exposes three provider-neutral operations:
 | `get_sections(term=..., course_prefix=..., course_number=...)` | Section records filtered by course metadata |
 | `get_faculty_teaching_history(name)` | Section-level history for an instructor name |
 
-Only required workflow metadata is exposed: term, course identity, section,
-instructor name, department/school, meeting details, source identifier, and
-enrollment status. The current export's `activity_type` (for example, Lecture)
-is kept separate from `modality`; a modality is left blank unless a future
-approved source provides one. Textbooks, syllabi, assistants, and student
-information are not surfaced.
+The database importer persists term, course identity, section, class number,
+instructor mapping, department/school, meeting details, location, modality,
+activity type, enrollment status, source identifiers, and source-check time.
+The current export's `activity_type` (for example, Lecture) is kept separate
+from `modality`; a modality is left blank unless an approved source provides
+one. Textbooks, syllabi, assistants, and student information are not surfaced.
 
 ## Using the supplied export locally
 
