@@ -105,6 +105,16 @@ python manage.py seed_foundation
 python manage.py test
 ```
 
+After pulling an updated `main` branch, run migrations before starting the app
+or tests. This project includes course-data migrations in addition to the
+authentication and evaluation schema:
+
+```text
+git pull origin main
+python manage.py migrate
+python manage.py test
+```
+
 `seed_demo_users` asks for one password and uses it for all the fictional
 accounts: `demo.faculty`, `demo.faculty2`, `demo.committee`, `demo.admin` and
 `demo.unlinked`. Sign in at <http://127.0.0.1:8000/accounts/login/>.
@@ -124,6 +134,29 @@ teaching assignments and evaluation cycles. Unlinked accounts remain denied.
 Use [the team handoff](docs/TEAM_HANDOFF.md) for provider integration, teammate
 entry points and the difference between seeding and importing. The
 [database guide](docs/WEEK6_DATABASE.md) explains constraints and demo checks.
+
+## CourseBook catalog import
+
+An approved local CourseBook-format JSON export can now populate PostgreSQL
+without relying on live Nebula access. The importer writes courses, sections,
+class numbers, departments, locations, modalities, enrollment status, source
+identifiers, and recurring meeting rows. Keep real exports outside Git, for
+example under the ignored `data/coursebook_exports/` directory.
+
+Always validate a new export first:
+
+```text
+python manage.py import_coursebook_catalog --term 26f \
+  --input data/coursebook_exports/coursebook-26f.json --dry-run
+```
+
+If validation succeeds, repeat the same command without `--dry-run` to save
+the catalog. The verified 26f CourseBook export used during development
+contains 71 courses, 228 sections, and 416 meeting rows. Imports intentionally
+do not create real Faculty records or teaching assignments from display names;
+those links require reviewed Faculty identities. See the
+[Course Data Provider guide](docs/COURSE_DATA_PROVIDER.md) for field mappings,
+schedule handling, and the later reviewed-instructor workflow.
 
 **Auth decision (from ER Figure A3):** Django's built-in `auth.User` is the
 Account, and Django Groups are the roles (Faculty, Assessment Committee,
