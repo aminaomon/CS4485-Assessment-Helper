@@ -2,6 +2,7 @@
 
 from .base import CourseDataProvider, CourseRecord, SectionRecord, TeachingHistoryRecord
 from .coursebook_json import CourseBookJSONProvider
+from .nebula import NebulaAPIError, NebulaCourseDataProvider
 
 __all__ = [
     "CourseDataProvider",
@@ -9,4 +10,6 @@ __all__ = [
     "SectionRecord",
     "TeachingHistoryRecord",
     "CourseBookJSONProvider",
+    "NebulaAPIError",
+    "NebulaCourseDataProvider",
 ]

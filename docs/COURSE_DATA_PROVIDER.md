@@ -2,11 +2,11 @@
 
 ## Purpose
 
-The team plans to collect course data through scraping. This module gives
-Assessment Helper a stable backend interface for courses, sections and
-faculty teaching history. The existing adapter reads local CourseBook-format
-JSON; collection and parsing of source pages are separate from database import.
-The adapter makes no network requests and does not change Django models or
+This module gives Assessment Helper a stable backend interface for courses,
+sections, and faculty teaching history. It supports a local CourseBook-format
+JSON adapter for development/scraper output and a backend-only Nebula adapter
+for approved production use. Collection and parsing of source pages remain
+separate from database import; neither adapter changes Django models or
 migrations owned by Yash.
 
 ## Current provider
@@ -61,7 +61,30 @@ sections = provider.get_sections(term="26f", course_prefix="CS")
 ```
 
 The committed fixture in `courses/fixtures/` is entirely fictional and is the
-source for tests and demos.
+source for local development tests and demos.
+
+## Nebula provider
+
+`NebulaCourseDataProvider` sends requests to `https://api.utdnebula.com` with
+the provisioned key in the `x-api-key` request header. The key is read from
+`NEBULA_API_KEY` only on the Django backend; it must never be committed, logged,
+returned to a browser, or pasted into chat. Set it in your local `.env` after
+rotating any key that was exposed.
+
+```text
+COURSE_DATA_PROVIDER=nebula
+NEBULA_API_BASE_URL=https://api.utdnebula.com
+NEBULA_API_KEY=your-new-private-key
+NEBULA_COURSE_PATH=/course
+NEBULA_SECTION_PATH=/section
+```
+
+The API's published README confirms the base URL and `x-api-key` header. The
+route paths and response fields must be rechecked in production Swagger before
+the first authenticated request; the defaults are configuration values, not an
+assumption that an old endpoint map is still current. The adapter accepts common
+list response envelopes (`data`, `results`, or `items`) and maps provider fields
+to the same internal record types used by the mock provider.
 
 ## Scraper output integration
 

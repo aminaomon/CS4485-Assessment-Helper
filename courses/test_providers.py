@@ -2,6 +2,7 @@ from pathlib import Path
 import unittest
 
 from courses.providers import CourseBookJSONProvider
+from courses.providers.nebula import NebulaAPIClient, NebulaCourseDataProvider
 
 
 class CourseBookJSONProviderTests(unittest.TestCase):
@@ -38,3 +39,40 @@ class CourseBookJSONProviderTests(unittest.TestCase):
 
     def test_ignores_empty_instructor_name(self):
         self.assertEqual(self.provider.get_faculty_teaching_history(""), ())
+
+
+class NebulaCourseDataProviderTests(unittest.TestCase):
+    def setUp(self):
+        self.responses = {
+            "/course": {"data": [{"id": "course-1", "subject_prefix": "CS", "course_number": "4485", "title": "Assessment Project", "department": "computer_science", "school": "ecs", "term": "26f"}]},
+            "/section": {"data": [{"id": "section-1", "section": "001", "class_number": "90001", "instructors": [{"name": "Taylor Morgan"}], "term": "26f", "days": "Tuesday", "times": "10:00 - 11:15", "location": "ECSW 1.315", "course": {"id": "course-1", "subject_prefix": "CS", "course_number": "4485", "title": "Assessment Project", "department": "computer_science", "school": "ecs"}}]},
+        }
+
+        class FakeClient:
+            def __init__(self, responses):
+                self.responses = responses
+                self.calls = []
+
+            def get_json(self, path, query=None):
+                self.calls.append((path, query))
+                return self.responses[path]
+
+        self.client = FakeClient(self.responses)
+        self.provider = NebulaCourseDataProvider(self.client)
+
+    def test_maps_nebula_courses_to_internal_records(self):
+        courses = self.provider.get_courses(term="26f")
+
+        self.assertEqual(len(courses), 1)
+        self.assertEqual(courses[0].code, "CS 4485")
+        self.assertEqual(self.client.calls[0], ("/course", {"term": "26f"}))
+
+    def test_maps_nebula_sections_and_teaching_history(self):
+        sections = self.provider.get_sections(term="26f", course_prefix="CS")
+
+        self.assertEqual(sections[0].instructor_names, ("Taylor Morgan",))
+        self.assertEqual(sections[0].course.code, "CS 4485")
+
+        history = self.provider.get_faculty_teaching_history("taylor morgan")
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0].section, "001")
