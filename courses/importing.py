@@ -19,6 +19,13 @@ class ImportResult:
     meetings: int
 
 
+@dataclass(frozen=True)
+class CatalogImportResult:
+    courses: int
+    sections: int
+    meetings: int
+
+
 def _schedule(record, timezone_name):
     days = record.days.strip().lower()
     times = record.times.strip()
@@ -64,6 +71,90 @@ def _persist(model, lookup, values):
     obj.full_clean()
     obj.save()
     return obj
+
+
+@transaction.atomic
+def import_course_catalog(provider, *, semesters, source_provider, timezone_name=None):
+    """Import reviewed course/section data without inventing Faculty records.
+
+    This is the appropriate first step for a CourseBook export that contains
+    display names but no verified stable Faculty identities. The full
+    ``import_course_data`` path can later add reviewed teaching assignments.
+    """
+    if not source_provider or not source_provider.strip():
+        raise ValidationError("A source provider namespace is required.")
+    source_provider = source_provider.strip()
+    records = tuple(provider.get_sections())
+    section_ids = set()
+    course_metadata = {}
+    prepared = []
+    for record in records:
+        section_id = record.section_address.strip()
+        if not section_id or section_id in section_ids:
+            raise ValidationError("Each section needs a distinct, nonempty source ID.")
+        section_ids.add(section_id)
+        semester = semesters.get(record.course.term)
+        if not isinstance(semester, Semester) or not semester.pk:
+            raise ValidationError(f"Review semester mapping for {record.course.term!r}.")
+        semester.full_clean()
+        course_id = record.course.source_id.strip()
+        if not course_id:
+            raise ValidationError("Each course needs a distinct, nonempty source ID.")
+        metadata = (
+            record.course.course_prefix.strip().upper(), record.course.course_number.strip(),
+            record.course.title.strip(), record.course.department.strip() or None,
+            record.course.school.strip() or None,
+        )
+        if course_id in course_metadata and course_metadata[course_id] != metadata:
+            raise ValidationError("Conflicting metadata for one source course.")
+        course_metadata[course_id] = metadata
+        prepared.append((record, semester, course_id, _schedule(record, timezone_name)))
+
+    checked_at = timezone.now()
+    courses = {}
+    for course_id, (prefix, number, title, department, school) in course_metadata.items():
+        accepted = Course.objects.filter(source_provider=source_provider, source_id=course_id).first()
+        if accepted and (accepted.subject_prefix != prefix or accepted.course_number != number):
+            raise ValidationError("An accepted course identity cannot be relabeled.")
+        courses[course_id] = _persist(
+            Course, {"source_provider": source_provider, "source_id": course_id},
+            dict(subject_prefix=prefix, course_number=number, title=title,
+                 department=department, school=school, source_checked_at=checked_at),
+        )
+
+    meeting_count = 0
+    for record, semester, course_id, schedule in prepared:
+        section = Section.objects.filter(
+            source_provider=source_provider, source_id=record.section_address.strip(),
+        ).first()
+        if section and (
+            section.course_id != courses[course_id].pk or section.semester_id != semester.pk
+            or section.number != record.section.strip()
+        ):
+            raise ValidationError("An accepted section identity cannot be reassigned.")
+        section = _persist(
+            Section,
+            {"source_provider": source_provider, "source_id": record.section_address.strip()},
+            dict(course=courses[course_id], semester=semester,
+                 number=record.section.strip(), class_number=record.class_number.strip() or None,
+                 location=record.location.strip() or None, modality=record.modality.strip() or None,
+                 activity_type=record.activity_type.strip() or None,
+                 enrollment_status=record.enrollment_status.strip() or None,
+                 source_checked_at=checked_at),
+        )
+        existing = set(SectionMeeting.objects.filter(section=section).values_list(
+            "weekday", "start_time", "end_time", "timezone",
+        ))
+        expected = set(schedule)
+        if existing and existing != expected:
+            raise ValidationError("Existing section schedule differs; reconcile before refresh.")
+        for day, start, end, zone in schedule:
+            _persist(
+                SectionMeeting, dict(section=section, weekday=day, start_time=start,
+                                     end_time=end, timezone=zone), {},
+            )
+            meeting_count += 1
+    return CatalogImportResult(len(courses), len(prepared), meeting_count)
 
 
 @transaction.atomic

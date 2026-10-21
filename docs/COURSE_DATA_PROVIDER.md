@@ -63,6 +63,24 @@ sections = provider.get_sections(term="26f", course_prefix="CS")
 The committed fixture in `courses/fixtures/` is entirely fictional and is the
 source for local development tests and demos.
 
+## Importing a reviewed CourseBook export
+
+Use the catalog command when an approved local export has course/section data
+but its instructor display names have not yet been reconciled to local Faculty
+identities. It imports courses, sections, recurring meetings, and available
+metadata; it does not create invented Faculty records or teaching assignments.
+
+Run a rollback-only validation before accepting a real export:
+
+```text
+python manage.py import_coursebook_catalog --term 26f \
+  --input /path/to/coursebook-export.json --dry-run
+```
+
+If the counts and source data look correct, repeat without `--dry-run`. A later
+reviewed import can add `TeachingAssignment` records through the full provider
+import workflow.
+
 ## Nebula provider
 
 `NebulaCourseDataProvider` sends requests to `https://api.utdnebula.com` with

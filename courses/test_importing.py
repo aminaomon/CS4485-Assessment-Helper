@@ -7,7 +7,7 @@ from django.test import TestCase
 
 from faculty.models import Faculty
 
-from .importing import ImportResult, import_course_data
+from .importing import CatalogImportResult, ImportResult, import_course_catalog, import_course_data
 from .models import Course, Section, SectionMeeting, Semester, TeachingAssignment
 from .providers import CourseBookJSONProvider
 
@@ -53,6 +53,14 @@ class ReviewedCourseImportTests(TestCase):
         }
         arguments.update(changes)
         return import_course_data(CourseBookJSONProvider.from_rows(rows), **arguments)
+
+    def import_catalog_rows(self, rows, **changes):
+        arguments = {
+            "semesters": {"26f": self.fall, "26s": self.spring},
+            "source_provider": "coursebook_json", "timezone_name": "America/Chicago",
+        }
+        arguments.update(changes)
+        return import_course_catalog(CourseBookJSONProvider.from_rows(rows), **arguments)
 
     def accepted_state(self):
         return {
@@ -132,6 +140,15 @@ class ReviewedCourseImportTests(TestCase):
         self.assertEqual(section.modality, "In Person")
         self.assertEqual(section.activity_type, "Lecture")
         self.assertEqual(section.enrollment_status, "Open")
+
+    def test_catalog_import_keeps_instructors_unassigned_until_reviewed(self):
+        result = self.import_catalog_rows([
+            self.row(instructors="Unmapped Realistic Name", class_number="90001")
+        ])
+
+        self.assertEqual(result, CatalogImportResult(courses=1, sections=1, meetings=2))
+        self.assertFalse(TeachingAssignment.objects.exists())
+        self.assertEqual(Section.objects.get().class_number, "90001")
 
     def test_duplicate_source_section_is_rejected_before_any_write(self):
         with self.assertRaises(ValidationError):
