@@ -79,7 +79,7 @@ class CourseBookJSONProvider:
             days=_clean(row.get("days")),
             times=_clean(row.get("times_12h") or row.get("times")),
             location=_clean(row.get("location")),
-            modality=_clean(row.get("instruction_mode")),
+            modality=_clean(row.get("instruction_mode") or row.get("modality")),
             activity_type=_clean(row.get("activity_type")),
             enrollment_status=_clean(row.get("enrolled_status")),
         )

@@ -40,6 +40,17 @@ class CourseBookJSONProviderTests(unittest.TestCase):
     def test_ignores_empty_instructor_name(self):
         self.assertEqual(self.provider.get_faculty_teaching_history(""), ())
 
+    def test_accepts_direct_modality_when_instruction_mode_is_absent(self):
+        provider = CourseBookJSONProvider.from_rows([
+            {
+                "section_address": "cs4485.001.26f", "course_prefix": "CS",
+                "course_number": "4485", "section": "001", "term": "26f",
+                "title": "Assessment Project", "modality": "In Person",
+            }
+        ])
+
+        self.assertEqual(provider.get_sections()[0].modality, "In Person")
+
 
 class NebulaCourseDataProviderTests(unittest.TestCase):
     def setUp(self):
