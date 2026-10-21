@@ -81,7 +81,7 @@ class CourseBookJSONProvider:
             location=_clean(row.get("location")),
             modality=_clean(row.get("instruction_mode") or row.get("modality")),
             activity_type=_clean(row.get("activity_type")),
-            enrollment_status=_clean(row.get("enrolled_status")),
+            enrollment_status=_clean(row.get("enrolled_status") or row.get("enrollment_status")),
         )
 
     def get_courses(self, *, term: str | None = None) -> tuple[CourseRecord, ...]:

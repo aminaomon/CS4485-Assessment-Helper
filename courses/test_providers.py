@@ -46,10 +46,13 @@ class CourseBookJSONProviderTests(unittest.TestCase):
                 "section_address": "cs4485.001.26f", "course_prefix": "CS",
                 "course_number": "4485", "section": "001", "term": "26f",
                 "title": "Assessment Project", "modality": "In Person",
+                "enrollment_status": "Open",
             }
         ])
 
-        self.assertEqual(provider.get_sections()[0].modality, "In Person")
+        section = provider.get_sections()[0]
+        self.assertEqual(section.modality, "In Person")
+        self.assertEqual(section.enrollment_status, "Open")
 
 
 class NebulaCourseDataProviderTests(unittest.TestCase):
