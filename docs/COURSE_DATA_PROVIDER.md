@@ -86,6 +86,40 @@ assumption that an old endpoint map is still current. The adapter accepts common
 list response envelopes (`data`, `results`, or `items`) and maps provider fields
 to the same internal record types used by the mock provider.
 
+## Importing a reviewed Nebula batch
+
+The `import_nebula_course_data` command fetches one term once, passes that
+bounded response through the existing transactional importer, and persists only
+the values approved by the database schema. It does not create term dates or
+guess an instructor identity. Before a live import, create a reviewed local
+`Semester`, then prepare two untracked mapping files under the ignored
+`data/nebula_mappings/` directory:
+
+```json
+// catalog-map.json: Nebula CourseRecord.source_id -> stable catalog ID
+{ "course-1": "cs-4485" }
+```
+
+```json
+// faculty-map.json: exact Nebula instructor name -> local Faculty primary key
+{ "Taylor Morgan": 1 }
+```
+
+Run a rollback-only validation first:
+
+```text
+python manage.py import_nebula_course_data --term 26f \
+  --catalog-map data/nebula_mappings/catalog-map.json \
+  --faculty-map data/nebula_mappings/faculty-map.json --dry-run
+```
+
+After reviewing the reported counts and the live Swagger endpoint/response
+shape, repeat the same command without `--dry-run` to accept the batch. The
+command deliberately refuses a missing semester, unmapped instructor, missing
+catalog identity, empty response, or a source change that conflicts with
+accepted records. Keep both map files out of version control when they contain
+real names or local identifiers.
+
 ## Scraper output integration
 
 Aastha's collection workflow should feed the existing boundary:

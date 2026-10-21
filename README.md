@@ -6,10 +6,11 @@ Implemented so far: authentication and role dashboards, account-to-Faculty links
 the PostgreSQL teaching/evaluation schema, a reviewed provider import service,
 fictional seed data, and faculty-owned teaching history on the dashboard.
 
-The team's planned course-data source is scraping. Aastha's scraper output
-can feed the existing provider/import boundary; see the
-[scraper integration contract](docs/COURSE_DATA_PROVIDER.md#scraper-output-integration).
-The current repository reads local JSON; live collection is separate work.
+Course data can enter through local CourseBook-format JSON (including approved
+scraper output) or the backend-only Nebula adapter. Both feed the same reviewed
+provider/import boundary; see the [course-data contract](docs/COURSE_DATA_PROVIDER.md).
+The Nebula endpoint paths and response fields must be validated against the
+live Swagger contract before an authenticated import.
 
 ## Start here
 

@@ -1,7 +1,7 @@
 from pathlib import Path
 import unittest
 
-from courses.providers import CourseBookJSONProvider
+from courses.providers import CourseBookJSONProvider, SectionBatchProvider
 from courses.providers.nebula import NebulaAPIClient, NebulaCourseDataProvider
 
 
@@ -76,3 +76,25 @@ class NebulaCourseDataProviderTests(unittest.TestCase):
         history = self.provider.get_faculty_teaching_history("taylor morgan")
         self.assertEqual(len(history), 1)
         self.assertEqual(history[0].section, "001")
+
+
+class SectionBatchProviderTests(unittest.TestCase):
+    def test_keeps_a_reviewed_term_bounded_for_the_importer(self):
+        class FakeProvider:
+            def get_json(self, path, query=None):
+                return {"data": [
+                    {
+                        "id": "section-1", "section": "001", "term": "26f",
+                        "course": {"id": "course-1", "subject_prefix": "CS", "course_number": "4485", "title": "Assessment Project"},
+                    },
+                    {
+                        "id": "section-2", "section": "001", "term": "27s",
+                        "course": {"id": "course-2", "subject_prefix": "CS", "course_number": "4485", "title": "Assessment Project"},
+                    },
+                ]}
+
+        provider = NebulaCourseDataProvider(FakeProvider())
+        batch = SectionBatchProvider(provider.get_sections(term="26f"))
+
+        self.assertEqual([section.course.term for section in batch.get_sections()], ["26f"])
+        self.assertEqual([course.term for course in batch.get_courses()], ["26f"])
