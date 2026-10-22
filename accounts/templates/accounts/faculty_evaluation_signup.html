@@ -1,0 +1,167 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evaluation sign-up · Assessment Helper</title>
+  <link rel="stylesheet" href="{% static 'accounts/faculty_profile.css' %}">
+</head>
+<body class="figma-body">
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark"><img src="{% static 'accounts/figma/457d5.svg' %}" alt=""></span>
+        <span class="brand-name">Assessment Helper</span>
+      </div>
+      <div class="header-actions">
+        <span class="concept-label">Concept draft · Sample data</span>
+        <div class="account-cluster">
+          <span class="avatar">{{ faculty_initials }}</span>
+          <span class="account-name">{{ faculty.display_name }}</span>
+          <details class="account-menu">
+            <summary aria-label="Open account menu"><img src="{% static 'accounts/figma/a89b4.svg' %}" alt=""></summary>
+            <div class="account-menu-panel">
+              <a href="{% url 'accounts:faculty_profile' %}">Profile &amp; teaching history</a>
+              <a href="{% url 'accounts:password_change' %}">Change password</a>
+              <div class="menu-divider"></div>
+              <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form>
+            </div>
+          </details>
+        </div>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <p class="workspace-label">FACULTY WORKSPACE</p>
+          <nav class="sidebar-nav" aria-label="Faculty workspace">
+            <a href="{% url 'accounts:faculty_dashboard' %}" class="nav-item"><img src="{% static 'accounts/figma/52a44.svg' %}" alt=""><span>Home</span></a>
+            <a href="{% url 'accounts:faculty_evaluation_signup' %}" class="nav-item active"><img src="{% static 'accounts/figma/cdd21.svg' %}" alt=""><span>Evaluation sign-up</span></a>
+            <span class="nav-item"><img src="{% static 'accounts/figma/0a493.svg' %}" alt=""><span>Observation requests</span></span>
+            <a href="{% url 'accounts:faculty_profile' %}" class="nav-item"><img src="{% static 'accounts/figma/5029c.svg' %}" alt=""><span>Profile &amp; teaching history</span></a>
+          </nav>
+        </div>
+        <div class="help-item"><img src="{% static 'accounts/figma/97a30.svg' %}" alt=""><span>Help &amp; guidance</span></div>
+      </aside>
+
+      <main class="profile-main">
+        <div class="page-intro">
+          <p class="breadcrumb">Evaluations / {% if profile_current_cycle %}{{ profile_current_cycle.semester }}{% else %}Current cycle{% endif %}</p>
+          <h1>Sign up for evaluation</h1>
+          <p>Choose a course, then select up to three sections whose scheduled meeting times could be used for your classroom observation.</p>
+        </div>
+
+        <div class="signup-layout">
+          <form method="post" class="signup-form" id="evaluation-signup-form">
+            {% csrf_token %}
+            <section class="home-card signup-card">
+              <div>
+                <h2>Classroom observation</h2>
+                <p>Sections represent different offerings of the same course. Each section can have its own meeting days and time.</p>
+              </div>
+
+              <label class="field-label-control">Course
+                <select name="course" id="course-select">
+                  <option value="">Select a course</option>
+                  {% regroup profile_teaching_assignments by course as course_groups %}
+                  {% for group in course_groups %}
+                    <option value="{{ group.grouper }}" {% if selected_course == group.grouper %}selected{% endif %}>{{ group.grouper }} · {{ group.list.0.title }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+
+              <div class="home-divider"></div>
+
+              <fieldset class="section-fieldset">
+                <div class="section-picker-heading">
+                  <div><legend>Choose observation sections</legend><p>Select one to three section/time options for the committee to use when coordinating the observation.</p></div>
+                  <span class="semester-pill" id="selection-count">{{ selected_sections|length }} of 3 selected</span>
+                </div>
+
+                <div id="section-placeholder" class="section-placeholder">Select a course to view its sections</div>
+                <div id="section-table" class="section-table" hidden>
+                  <div class="section-table-head"><span></span><span>Section</span><span>Days</span><span>Time</span><span>Location</span></div>
+                  {% for assignment in profile_teaching_assignments %}
+                    <label class="section-option" data-course="{{ assignment.course }}">
+                      <input type="checkbox" name="sections" value="{{ assignment.section_id }}" {% if assignment.section_id|stringformat:'s' in selected_sections %}checked{% endif %}>
+                      <div><span class="mobile-label">Section</span><strong>{{ assignment.course }}.{{ assignment.section }}</strong></div>
+                      <div><span class="mobile-label">Days</span><span>{% for meeting in assignment.meetings %}{{ meeting.get_weekday_display }}{% if not forloop.last %} / {% endif %}{% empty %}Unknown{% endfor %}</span></div>
+                      <div><span class="mobile-label">Time</span><span>{% for meeting in assignment.meetings %}{% if meeting.start_time and meeting.end_time %}{{ meeting.start_time|time:'g:i A' }}–{{ meeting.end_time|time:'g:i A' }}{% else %}Unknown{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}Unknown{% endfor %}</span></div>
+                      <div><span class="mobile-label">Location</span><span>{{ assignment.location }}</span><small>{{ assignment.modality }}</small></div>
+                    </label>
+                  {% endfor %}
+                </div>
+              </fieldset>
+            </section>
+
+            {% if signup_error %}<p class="form-error">{{ signup_error }}</p>{% endif %}
+            <div class="signup-submit-row">
+              <p>{% if profile_current_cycle and profile_current_cycle.due_date %}Sign-up due {{ profile_current_cycle.due_date|date:'F j' }}{% else %}Current evaluation cycle{% endif %}</p>
+              <button class="primary-button" type="submit">Submit sign-up <span>→</span></button>
+            </div>
+          </form>
+
+          <aside class="home-card next-card">
+            <h2>What happens next</h2>
+            <div class="workflow-list">
+              <div class="workflow-step active"><span>1</span><div><strong>Sign up</strong><p>Choose a course and up to three section/time options.</p></div></div>
+              <div class="workflow-step"><span>2</span><div><strong>Coordinate observation</strong><p>The committee uses your selected sections while coordinating an eligible observer.</p></div></div>
+              <div class="workflow-step"><span>3</span><div><strong>Complete evaluation</strong><p>The observation and required evaluation steps are completed and tracked.</p></div></div>
+            </div>
+          </aside>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  {% if signup_submitted %}
+  <div class="confirmation-overlay">
+    <div class="confirmation-card">
+      <div class="confirmation-check">✓</div>
+      <h2>Sign-Up Submitted!</h2>
+      <p>Your evaluation sign-up was accepted for this prototype flow. Persistent sign-up storage will be connected when the workflow data model is implemented.</p>
+      <a class="primary-button" href="{% url 'accounts:faculty_dashboard' %}">Back to Home</a>
+    </div>
+  </div>
+  {% endif %}
+
+  <script>
+    const select = document.getElementById('course-select');
+    const options = [...document.querySelectorAll('.section-option')];
+    const table = document.getElementById('section-table');
+    const placeholder = document.getElementById('section-placeholder');
+    const count = document.getElementById('selection-count');
+
+    function refreshSections() {
+      const course = select.value;
+      let visible = 0;
+      options.forEach(option => {
+        const show = course && option.dataset.course === course;
+        option.hidden = !show;
+        if (show) visible += 1;
+        if (!show) option.querySelector('input').checked = false;
+      });
+      table.hidden = !course || visible === 0;
+      placeholder.hidden = !!course && visible > 0;
+      refreshLimit();
+    }
+
+    function refreshLimit() {
+      const checked = options.filter(option => !option.hidden && option.querySelector('input').checked);
+      count.textContent = `${checked.length} of 3 selected`;
+      options.forEach(option => {
+        const input = option.querySelector('input');
+        input.disabled = checked.length >= 3 && !input.checked;
+        option.classList.toggle('disabled', input.disabled);
+        option.classList.toggle('selected', input.checked);
+      });
+    }
+
+    select.addEventListener('change', refreshSections);
+    options.forEach(option => option.querySelector('input').addEventListener('change', refreshLimit));
+    refreshSections();
+  </script>
+</body>
+</html>
