@@ -1,132 +1,116 @@
-{% extends "accounts/base.html" %}
 {% load static %}
-
-{% block title %}Profile & teaching history · Assessment Helper{% endblock %}
-
-{% block extra_head %}
-<link rel="stylesheet" href="{% static 'accounts/faculty_profile.css' %}">
-{% endblock %}
-
-{% block content %}
-<div class="faculty-page">
-  <div class="page-heading">
-    <p class="breadcrumb">Faculty / Profile &amp; teaching history</p>
-    <h1>Profile &amp; teaching history</h1>
-    <p class="page-subtitle">Review the faculty record and teaching information currently linked to your account.</p>
-  </div>
-
-  <div class="profile-grid">
-    <section class="card profile-card">
-      <div>
-        <p class="eyebrow">FACULTY PROFILE</p>
-        <h2>{{ faculty.display_name }}</h2>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Profile &amp; teaching history · Assessment Helper</title>
+  <link rel="stylesheet" href="{% static 'accounts/faculty_profile.css' %}">
+</head>
+<body class="figma-body">
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark"><img src="{% static 'accounts/figma/457d5.svg' %}" alt=""></span>
+        <span class="brand-name">Assessment Helper</span>
       </div>
-
-      <div class="profile-field"><span>Department</span><strong>{{ faculty.department }}</strong></div>
-      <div class="profile-field"><span>School</span><strong>{{ faculty.school|default:"—" }}</strong></div>
-      <div class="profile-field"><span>Rank</span><strong>{{ faculty.rank }}</strong></div>
-      <div class="profile-field">
-        <span>Last completed evaluation</span>
-        <strong>{% if faculty.last_completed_evaluation %}{{ faculty.last_completed_evaluation|date:"F j, Y" }}{% else %}Not available{% endif %}</strong>
-      </div>
-    </section>
-
-    <section class="card teaching-card">
-      <div class="card-heading">
-        <div>
-          <h2>Teaching history</h2>
-          <p>Current and prior linked teaching assignments</p>
-        </div>
-      </div>
-
-      {% for assignment in teaching_assignments %}
-        <article class="teaching-row">
-          <div class="course-cell">
-            <strong>{{ assignment.section.course.subject_prefix }} {{ assignment.section.course.course_number }}</strong>
-            <span>{{ assignment.section.course.title }}</span>
-          </div>
-
-          <div class="meta-cell">
-            <span class="field-label">Section</span>
-            <strong>{{ assignment.section.number }}</strong>
-          </div>
-
-          <div class="meta-cell">
-            <span class="field-label">Meeting schedule</span>
-            <div class="meeting-list">
-              {% for meeting in assignment.section.meetings.all %}
-                <span>{{ meeting.get_weekday_display }}{% if meeting.start_time and meeting.end_time %} · {{ meeting.start_time|time:"g:i A" }}–{{ meeting.end_time|time:"g:i A" }}{% else %} · Time unknown{% endif %}</span>
-              {% empty %}
-                <span>Schedule unknown</span>
-              {% endfor %}
+      <div class="header-actions">
+        <span class="concept-label">Concept draft · Sample data</span>
+        <div class="account-cluster">
+          <span class="avatar">{{ faculty_initials }}</span>
+          <span class="account-name">{{ faculty.display_name }}</span>
+          <details class="account-menu">
+            <summary aria-label="Open account menu"><img src="{% static 'accounts/figma/a89b4.svg' %}" alt=""></summary>
+            <div class="account-menu-panel">
+              <a href="{% url 'accounts:faculty_profile' %}">Profile &amp; teaching history</a>
+              <a href="{% url 'accounts:password_change' %}">Change password</a>
+              <div class="menu-divider"></div>
+              <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form>
             </div>
-          </div>
-
-          <div class="meta-cell">
-            <span class="field-label">Location / modality</span>
-            <strong>{{ assignment.section.location|default:"Location unknown" }}</strong>
-            <span>{{ assignment.section.modality|default:"Modality unknown" }}</span>
-          </div>
-
-          <div class="semester-cell"><span class="pill neutral">{{ assignment.section.semester.code }}</span></div>
-        </article>
-      {% empty %}
-        <div class="empty-state">
-          <strong>No teaching history available</strong>
-          <p>No teaching assignments are currently linked to this faculty record.</p>
+          </details>
         </div>
-      {% endfor %}
-    </section>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <p class="workspace-label">FACULTY WORKSPACE</p>
+          <nav class="sidebar-nav" aria-label="Faculty workspace">
+            <a href="{% url 'accounts:faculty_dashboard' %}" class="nav-item"><img src="{% static 'accounts/figma/52a44.svg' %}" alt=""><span>Home</span></a>
+            <span class="nav-item"><img src="{% static 'accounts/figma/cdd21.svg' %}" alt=""><span>Evaluation sign-up</span></span>
+            <span class="nav-item"><img src="{% static 'accounts/figma/0a493.svg' %}" alt=""><span>Observation requests</span></span>
+            <a href="{% url 'accounts:faculty_profile' %}" class="nav-item active"><img src="{% static 'accounts/figma/5029c.svg' %}" alt=""><span>Profile &amp; teaching history</span></a>
+          </nav>
+        </div>
+        <div class="help-item"><img src="{% static 'accounts/figma/97a30.svg' %}" alt=""><span>Help &amp; guidance</span></div>
+      </aside>
+
+      <main class="profile-main">
+        <div class="page-intro">
+          <p class="breadcrumb">Faculty / Profile &amp; teaching history</p>
+          <h1>Profile &amp; teaching history</h1>
+          <p>Review the faculty record, teaching assignments, and evaluation-cycle information currently linked to your account.</p>
+        </div>
+
+        <div class="top-grid">
+          <section class="card profile-card">
+            <div><p class="eyebrow">FACULTY PROFILE</p><h2>{{ faculty.display_name }}</h2></div>
+            <div class="profile-field"><p>Department</p><strong>{{ faculty.department }}</strong></div>
+            <div class="profile-field"><p>School</p><strong>{{ faculty.school|default:"—" }}</strong></div>
+            <div class="profile-field"><p>Rank</p><strong>{{ faculty.rank }}</strong></div>
+            <div class="profile-field"><p>Last completed evaluation</p><strong>{% if faculty.last_completed_evaluation %}{{ faculty.last_completed_evaluation|date:"F j, Y" }}{% else %}Not available{% endif %}</strong></div>
+          </section>
+
+          <section class="card cycle-card">
+            {% if profile_current_cycle %}
+              <div class="cycle-heading">
+                <div><p class="eyebrow">CURRENT EVALUATION CYCLE</p><h2>{{ profile_current_cycle.semester }}</h2></div>
+                <span class="status-pill status-{{ profile_current_cycle.status }}">{{ profile_current_cycle.status_label }}</span>
+              </div>
+              <div class="cycle-summary-grid">
+                <div class="summary-box"><p>DUE DATE</p><strong>{% if profile_current_cycle.due_date %}{{ profile_current_cycle.due_date|date:"M j, Y" }}{% else %}Not set{% endif %}</strong></div>
+                <div class="summary-box"><p>NEXT ACTION</p><strong>{{ profile_current_cycle.next_action }}</strong></div>
+              </div>
+              <p class="cycle-copy">Your current evaluation cycle and next required action are shown here so you can quickly understand what needs attention.</p>
+            {% else %}
+              <div><p class="eyebrow">CURRENT EVALUATION CYCLE</p><h2>No current cycle</h2></div>
+              <p class="cycle-copy">No evaluation cycle is currently linked to your faculty record.</p>
+            {% endif %}
+          </section>
+        </div>
+
+        <section class="table-card">
+          <div class="section-heading"><h2>Teaching history</h2><p>Current and prior linked teaching assignments by course, section, semester, and meeting schedule.</p></div>
+          {% if profile_teaching_assignments %}
+            <div class="teaching-header"><span>Course</span><span>Section</span><span>Meeting time</span><span>Semester</span><span>Location</span><span>Modality</span></div>
+            {% for assignment in profile_teaching_assignments %}
+              <div class="teaching-row">
+                <div class="course-cell"><strong>{{ assignment.course }}</strong><span>{{ assignment.title }}</span></div>
+                <div class="data-cell"><span class="mobile-label">Section</span><span>{{ assignment.section }}</span></div>
+                <div class="data-cell"><span class="mobile-label">Meeting time</span><div class="meeting-lines">{% for meeting in assignment.meetings %}<span>{{ meeting.get_weekday_display }}{% if meeting.start_time and meeting.end_time %} · {{ meeting.start_time|time:"g:i A" }}–{{ meeting.end_time|time:"g:i A" }}{% else %} · Time unknown{% endif %}</span>{% empty %}<span>Schedule unknown</span>{% endfor %}</div></div>
+                <div class="data-cell"><span class="mobile-label">Semester</span><span class="semester-pill">{{ assignment.semester }}</span></div>
+                <div class="data-cell"><span class="mobile-label">Location</span><span>{{ assignment.location }}</span></div>
+                <div class="data-cell"><span class="mobile-label">Modality</span><span>{{ assignment.modality }}</span></div>
+              </div>
+            {% endfor %}
+          {% else %}
+            <div class="empty-state"><strong>No teaching history available</strong><p>Teaching assignments will appear here after they are linked to your faculty record.</p></div>
+          {% endif %}
+        </section>
+
+        <section class="table-card">
+          <div class="section-heading"><h2>Evaluation cycles</h2><p>Current and previous evaluation-cycle records linked to this faculty profile.</p></div>
+          {% if profile_evaluation_cycles %}
+            {% for cycle in profile_evaluation_cycles %}
+              <div class="evaluation-row"><strong>{{ cycle.semester }}</strong><span class="status-pill status-{{ cycle.status }}">{{ cycle.status_label }}</span><span>{% if cycle.due_date %}Due {{ cycle.due_date|date:"M j, Y" }}{% else %}Due date not set{% endif %}</span><span>{{ cycle.next_action }}</span></div>
+            {% endfor %}
+          {% else %}
+            <div class="empty-state"><strong>No evaluation cycles available</strong><p>Evaluation-cycle records will appear here when they are created for your faculty profile.</p></div>
+          {% endif %}
+        </section>
+      </main>
+    </div>
   </div>
-
-  {% with current_cycle=evaluation_cycles.0 %}
-  <section class="card current-cycle-card">
-    <div class="card-heading cycle-heading">
-      <div>
-        <p class="eyebrow">CURRENT EVALUATION CYCLE</p>
-        {% if current_cycle %}<h2>{{ current_cycle.semester.code }}</h2>{% else %}<h2>No current cycle</h2>{% endif %}
-      </div>
-      {% if current_cycle %}<span class="pill status-{{ current_cycle.status }}">{{ current_cycle.get_status_display }}</span>{% endif %}
-    </div>
-
-    {% if current_cycle %}
-      <div class="cycle-details">
-        <div>
-          <span class="field-label">Due date</span>
-          <strong>{% if current_cycle.due_date %}{{ current_cycle.due_date|date:"F j, Y" }}{% else %}Not set{% endif %}</strong>
-        </div>
-        <div>
-          <span class="field-label">Next action</span>
-          <strong>{% if current_cycle.status == "due" %}Complete evaluation sign-up{% elif current_cycle.status == "active" %}Continue the active evaluation workflow{% elif current_cycle.status == "complete" %}No action required{% else %}Review evaluation status{% endif %}</strong>
-        </div>
-      </div>
-    {% else %}
-      <div class="empty-state compact"><p>No evaluation cycle is currently linked to your faculty record.</p></div>
-    {% endif %}
-  </section>
-  {% endwith %}
-
-  <section class="card cycles-card">
-    <div class="card-heading">
-      <div>
-        <h2>Evaluation history</h2>
-        <p>Prior evaluation cycles associated with this faculty record</p>
-      </div>
-    </div>
-
-    {% for cycle in evaluation_cycles %}
-      {% if not forloop.first %}
-        <div class="cycle-row">
-          <strong>{{ cycle.semester.code }}</strong>
-          <span class="pill status-{{ cycle.status }}">{{ cycle.get_status_display }}</span>
-          <span>{% if cycle.due_date %}Due {{ cycle.due_date|date:"M j, Y" }}{% else %}Due date not set{% endif %}</span>
-        </div>
-      {% endif %}
-    {% empty %}
-      <div class="empty-state"><strong>No evaluation cycles available</strong><p>No evaluation cycles have been recorded for this faculty member.</p></div>
-    {% endfor %}
-
-    {% if evaluation_cycles|length == 1 %}<div class="empty-state compact"><p>No prior evaluation cycles have been recorded yet.</p></div>{% endif %}
-  </section>
-</div>
-{% endblock %}
+</body>
+</html>
