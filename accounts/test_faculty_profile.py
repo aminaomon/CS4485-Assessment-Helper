@@ -122,3 +122,17 @@ class FacultyProfileTests(TestCase):
     def test_faculty_dashboard_links_to_profile(self):
         response = self.client.get(reverse("accounts:faculty_dashboard"))
         self.assertContains(response, self.url)
+
+    def test_faculty_dashboard_uses_figma_workspace_and_links_signup(self):
+        response = self.client.get(reverse("accounts:faculty_dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Welcome back")
+        self.assertContains(response, "Your evaluation cycle")
+        self.assertContains(response, reverse("accounts:faculty_evaluation_signup"))
+
+    def test_evaluation_signup_route_is_available_to_faculty(self):
+        response = self.client.get(reverse("accounts:faculty_evaluation_signup"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Sign up for evaluation")
+        self.assertContains(response, "ENG 101")
+        self.assertContains(response, "Choose observation sections")
