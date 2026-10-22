@@ -2,6 +2,7 @@
 {% block title %}Faculty dashboard · Assessment Helper{% endblock %}
 {% block content %}
 <h1>Faculty dashboard</h1>
+<p><a href="{% url 'accounts:faculty_profile' %}">Profile &amp; teaching history</a></p>
 <dl>
   <dt>Name</dt><dd>{{ faculty.display_name }}</dd>
   <dt>Department</dt><dd>{{ faculty.department }}</dd>
