@@ -43,7 +43,10 @@
           <h1>Faculty profile not linked</h1>
           <p>You are signed in, but this account isn't linked to a faculty record yet. Teaching history and evaluation information will appear after an administrator links your account.</p>
           <div class="state-note">If you believe this is unexpected, contact your Assessment Helper administrator.</div>
-          <a class="secondary-button link-button" href="{% url 'accounts:dashboard' %}">Return</a>
+          <form method="post" action="{% url 'accounts:logout' %}">
+            {% csrf_token %}
+            <button class="secondary-button link-button" type="submit">Return to sign in</button>
+          </form>
         </section>
       </main>
     </div>
