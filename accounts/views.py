@@ -70,7 +70,7 @@ def _faculty_context(user):
                 "course": f"{section.course.subject_prefix} {section.course.course_number}",
                 "title": section.course.title,
                 "section": section.number,
-                "section_id": section.id,
+                "section_id": section.section_id,
                 "meetings": meetings,
                 "semester": _semester_label(section.semester),
                 "location": section.location or "Location unknown",
