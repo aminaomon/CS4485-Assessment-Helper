@@ -32,6 +32,11 @@ urlpatterns = [
     ),
     path("", views.dashboard, name="dashboard"),
     path("dashboard/faculty/", views.faculty_dashboard, name="faculty_dashboard"),
+    path(
+        "dashboard/faculty/profile/",
+        views.faculty_profile,
+        name="faculty_profile",
+    ),
     path("dashboard/committee/", views.committee_dashboard, name="committee_dashboard"),
     path("dashboard/admin/", views.admin_dashboard, name="admin_dashboard"),
 ]
