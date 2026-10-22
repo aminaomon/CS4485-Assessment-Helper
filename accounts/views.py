@@ -1,4 +1,4 @@
-"""Login routing and placeholder role dashboards (Amina replaces the templates)."""
+"""Login routing and role-aware dashboards."""
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect, render
@@ -19,6 +19,31 @@ def _nav(user):
     ]
 
 
+def _faculty_context(user):
+    """Return the faculty record and related data used by Faculty pages."""
+    faculty = get_faculty_for_user(user)
+    return {
+        "faculty": faculty,
+        "teaching_assignments": (
+            TeachingAssignment.objects.filter(faculty=faculty)
+            .select_related("section__course", "section__semester")
+            .prefetch_related("section__meetings")
+            .order_by(
+                "-section__semester__starts_on",
+                "section__course__subject_prefix",
+                "section__course__course_number",
+                "section__number",
+            )
+        ),
+        "evaluation_cycles": (
+            EvaluationCycle.objects.filter(faculty=faculty)
+            .select_related("semester")
+            .order_by("-semester__starts_on")
+        ),
+        "nav": _nav(user),
+    }
+
+
 @login_required
 def dashboard(request):
     """Send a signed-in user to the dashboard for their highest role."""
@@ -31,25 +56,29 @@ def dashboard(request):
 @role_required(roles.FACULTY)
 def faculty_dashboard(request):
     try:
-        faculty = get_faculty_for_user(request.user)
+        context = _faculty_context(request.user)
     except FacultyLinkError:
         return render(
-            request, "accounts/faculty_unlinked.html", {"nav": _nav(request.user)},
+            request,
+            "accounts/faculty_unlinked.html",
+            {"nav": _nav(request.user)},
             status=403,
         )
-    return render(
-        request, "accounts/faculty_dashboard.html",
-        {
-            "faculty": faculty, "nav": _nav(request.user),
-            "teaching_assignments": TeachingAssignment.objects.filter(faculty=faculty)
-            .select_related("section__course", "section__semester")
-            .prefetch_related("section__meetings")
-            .order_by("-section__semester__starts_on", "section__course__subject_prefix",
-                      "section__course__course_number", "section__number"),
-            "evaluation_cycles": EvaluationCycle.objects.filter(faculty=faculty)
-            .select_related("semester").order_by("-semester__starts_on"),
-        },
-    )
+    return render(request, "accounts/faculty_dashboard.html", context)
+
+
+@role_required(roles.FACULTY)
+def faculty_profile(request):
+    try:
+        context = _faculty_context(request.user)
+    except FacultyLinkError:
+        return render(
+            request,
+            "accounts/faculty_unlinked.html",
+            {"nav": _nav(request.user)},
+            status=403,
+        )
+    return render(request, "accounts/faculty_profile.html", context)
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
