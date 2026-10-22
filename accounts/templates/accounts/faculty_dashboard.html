@@ -1,33 +1,94 @@
-{% extends "accounts/base.html" %}
-{% block title %}Faculty dashboard · Assessment Helper{% endblock %}
-{% block content %}
-<h1>Faculty dashboard</h1>
-<p><a href="{% url 'accounts:faculty_profile' %}">Profile &amp; teaching history</a></p>
-<dl>
-  <dt>Name</dt><dd>{{ faculty.display_name }}</dd>
-  <dt>Department</dt><dd>{{ faculty.department }}</dd>
-  <dt>School</dt><dd>{{ faculty.school|default:"—" }}</dd>
-  <dt>Rank</dt><dd>{{ faculty.rank }}</dd>
-  <dt>Last completed evaluation</dt><dd>{{ faculty.last_completed_evaluation|default:"Unknown" }}</dd>
-</dl>
-<h2>Teaching history</h2>
-{% for assignment in teaching_assignments %}
-<article>
-  <h3>{{ assignment.section.course.subject_prefix }} {{ assignment.section.course.course_number }}.{{ assignment.section.number }}</h3>
-  <p>{{ assignment.section.course.title }} ({{ assignment.section.semester.code }})</p>
-  <ul>
-  {% for meeting in assignment.section.meetings.all %}
-    <li>{{ meeting.get_weekday_display }}:
-      {% if meeting.start_time %}{{ meeting.start_time|time:"g:i A" }} to {{ meeting.end_time|time:"g:i A" }} {{ meeting.timezone|default:"(timezone unknown)" }}{% else %}Time unknown{% endif %}
-    </li>
-  {% empty %}<li>Schedule unknown</li>{% endfor %}
-  </ul>
-</article>
-{% empty %}<p>No teaching records have been linked to your profile.</p>{% endfor %}
-<h2>Evaluation cycles</h2>
-<ul>
-{% for cycle in evaluation_cycles %}
-  <li>{{ cycle.semester.code }}: {{ cycle.get_status_display }}; due {{ cycle.due_date|default:"Unknown" }}</li>
-{% empty %}<li>No evaluation cycles have been recorded.</li>{% endfor %}
-</ul>
-{% endblock %}
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Faculty dashboard · Assessment Helper</title>
+  <link rel="stylesheet" href="{% static 'accounts/faculty_profile.css' %}">
+</head>
+<body class="figma-body">
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark"><img src="{% static 'accounts/figma/457d5.svg' %}" alt=""></span>
+        <span class="brand-name">Assessment Helper</span>
+      </div>
+      <div class="header-actions">
+        <span class="concept-label">Concept draft · Sample data</span>
+        <div class="account-cluster">
+          <span class="avatar">{{ faculty_initials }}</span>
+          <span class="account-name">{{ faculty.display_name }}</span>
+          <details class="account-menu">
+            <summary aria-label="Open account menu"><img src="{% static 'accounts/figma/a89b4.svg' %}" alt=""></summary>
+            <div class="account-menu-panel">
+              <a href="{% url 'accounts:faculty_profile' %}">Profile &amp; teaching history</a>
+              <a href="{% url 'accounts:password_change' %}">Change password</a>
+              <div class="menu-divider"></div>
+              <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form>
+            </div>
+          </details>
+        </div>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <p class="workspace-label">FACULTY WORKSPACE</p>
+          <nav class="sidebar-nav" aria-label="Faculty workspace">
+            <a href="{% url 'accounts:faculty_dashboard' %}" class="nav-item active"><img src="{% static 'accounts/figma/52a44.svg' %}" alt=""><span>Home</span></a>
+            <a href="{% url 'accounts:faculty_evaluation_signup' %}" class="nav-item"><img src="{% static 'accounts/figma/cdd21.svg' %}" alt=""><span>Evaluation sign-up</span></a>
+            <span class="nav-item"><img src="{% static 'accounts/figma/0a493.svg' %}" alt=""><span>Observation requests</span></span>
+            <a href="{% url 'accounts:faculty_profile' %}" class="nav-item"><img src="{% static 'accounts/figma/5029c.svg' %}" alt=""><span>Profile &amp; teaching history</span></a>
+          </nav>
+        </div>
+        <div class="help-item"><img src="{% static 'accounts/figma/97a30.svg' %}" alt=""><span>Help &amp; guidance</span></div>
+      </aside>
+
+      <main class="profile-main">
+        <div class="page-intro">
+          <p class="breadcrumb">Home / Faculty</p>
+          <h1>Welcome back, {{ faculty.display_name|truncatewords:1 }}</h1>
+          <p>Your evaluations and classroom observations, in one place.</p>
+        </div>
+
+        <div class="home-grid">
+          <section class="home-card home-cycle-card">
+            <h2>Your evaluation cycle</h2>
+            {% if profile_current_cycle %}
+              <div class="home-cycle-title"><strong>{{ profile_current_cycle.semester }}</strong><span class="status-pill status-{{ profile_current_cycle.status }}">{{ profile_current_cycle.status_label }}</span></div>
+              <p>{% if profile_current_cycle.status == 'due' %}Choose a course and select up to three section meeting times for your classroom observation.{% elif profile_current_cycle.status == 'active' %}Your current evaluation workflow is in progress.{% else %}Your current evaluation cycle is complete.{% endif %}</p>
+              <div class="home-divider"></div>
+              <div class="home-action-row">
+                <div><span>NEXT ACTION</span><strong>{{ profile_current_cycle.next_action }}</strong></div>
+                {% if profile_current_cycle.status != 'complete' %}<a class="primary-button" href="{% url 'accounts:faculty_evaluation_signup' %}">Start sign-up <span>→</span></a>{% endif %}
+              </div>
+            {% else %}
+              <p>No evaluation cycle is currently linked to your faculty record.</p>
+            {% endif %}
+          </section>
+
+          <section class="home-card">
+            <h2>Your teaching profile</h2>
+            <div><strong class="profile-name">{{ faculty.display_name }}</strong><p>{{ faculty.school|default:faculty.department }}</p></div>
+            <p>Review your courses and past evaluation cycles.</p>
+            <a class="text-link" href="{% url 'accounts:faculty_profile' %}">View profile &amp; teaching history <span>→</span></a>
+          </section>
+        </div>
+
+        <section class="home-card observation-card">
+          <h2>Observation request</h2>
+          <div class="observation-content">
+            <div>
+              <div class="observation-title"><strong>No pending observation requests</strong><span class="semester-pill">Coming in Observer Matching sprint</span></div>
+              <p>Observation invitations will appear here once observer matching is enabled.</p>
+            </div>
+            <button class="secondary-button" type="button" disabled>Review request</button>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>
