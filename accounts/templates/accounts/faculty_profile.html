@@ -69,7 +69,7 @@
                 <span class="status-pill status-{{ profile_current_cycle.status }}">{{ profile_current_cycle.status_label }}</span>
               </div>
               <div class="cycle-summary-grid">
-                <div class="summary-box"><p>DUE DATE</p><strong>{% if profile_current_cycle.due_date %}{{ profile_current_cycle.due_date|date:"M j, Y" }}{% else %}Not set{% endif %}</strong></div>
+                <div class="summary-box"><p>DUE DATE</p><strong>{% if profile_current_cycle.due_date %}{{ profile_current_cycle.due_date|date:"F j, Y" }}{% else %}Not set{% endif %}</strong></div>
                 <div class="summary-box"><p>NEXT ACTION</p><strong>{{ profile_current_cycle.next_action }}</strong></div>
               </div>
               <p class="cycle-copy">Your current evaluation cycle and next required action are shown here so you can quickly understand what needs attention.</p>
