@@ -25,6 +25,7 @@ live Swagger contract before an authenticated import.
 | Update an existing branch without losing work | [Updating your checkout](docs/TEAM_HANDOFF.md#update-your-checkout) |
 | Inspect tables, validation and the demo | [Database guide](docs/WEEK6_DATABASE.md) |
 | Present the Week 6 browser and rollback demo | [Live demo](docs/LIVE_DEMO.md) |
+| Present Week 7 Faculty Management and Yash's code | [Schema, mappings and combined demo](docs/WEEK7_FACULTY_MANAGEMENT.md) |
 | See the provider's input/output contract | [Course data provider](docs/COURSE_DATA_PROVIDER.md) |
 
 The existing provider, Faculty model and account links are already integrated.
@@ -34,7 +35,7 @@ Use the team handoff for current integration steps; the original
 ## Setup
 
 Requires Python 3.10–3.14 and local PostgreSQL 14+. Dependencies include Django
-5.2 LTS. The current 119-test suite was verified with Python 3.12 and Django 5.2.
+5.2 LTS. The current 155-test suite was verified with Python 3.12 and Django 5.2.
 Use Python 3.12 to match the development setup used by the team.
 
 1. Follow [VENV_SETUP.md](VENV_SETUP.md) to create your Python environment.
@@ -118,10 +119,15 @@ python manage.py migrate
 python manage.py test
 ```
 
-The current test suite contains 119 tests covering the foundation plus Faculty
+The current test suite contains 155 tests covering the foundation plus Faculty
 Management routing, profile/teaching-history rendering, Evaluation Sign-Up access,
 role isolation, login/password states, access denied behavior, and unlinked
 Faculty safety checks.
+
+Week 7 checks also cover reviewed local instructor mappings, catalog reuse,
+co-teaching, import rollback, current-semester cycle selection and sign-up
+course/section validation. See [the Week 7 guide](docs/WEEK7_FACULTY_MANAGEMENT.md)
+for code locations and the schema diagram.
 
 `seed_demo_users` asks for one password and uses it for all the fictional
 accounts: `demo.faculty`, `demo.faculty2`, `demo.committee`, `demo.admin` and
@@ -165,6 +171,29 @@ choices and enforces the maximum of three selected sections. It uses only teachi
 assignments linked to the signed-in Faculty. The selection is not yet persisted to
 a dedicated evaluation-signup/workflow model; database persistence belongs to the
 next workflow integration step.
+
+The server requires a saved course ID and one to three distinct sections from
+that course in the current cycle's semester. Historical and future assignments
+remain visible in Profile & Teaching History. A missing or overlapping current
+cycle needs review, rather than being treated as a future or historical cycle.
+Sign-up displays `Semester.signup_deadline` separately from the evaluation due date.
+
+### Combined Faculty demo
+
+On Windows, run `scripts/Start Faculty Demo.cmd` after setup. It verifies the
+reviewed teaching command in a separate test database, verifies the fictional
+accounts and teaching data, checks valid and rejected selections,
+proves backend denials, then opens <http://127.0.0.1:8768/dashboard/faculty/>.
+It preserves database records and temporary terminal sessions. The browser
+uses normal local login sessions. The launcher identifies its own app process
+and reloads changed source by restarting that process; it refuses an unknown
+listener on the selected port.
+
+On any supported platform, use `python scripts/demo_faculty_management.py`
+for the terminal checks and `python manage.py runserver` for the browser.
+The [combined walkthrough](docs/WEEK7_FACULTY_MANAGEMENT.md#combined-presentation)
+shows Hadi's authentication, Yash's schema/mappings, Aastha's provider and
+Amina's Faculty screens, with each contribution identified.
 
 ### Account-state behavior
 

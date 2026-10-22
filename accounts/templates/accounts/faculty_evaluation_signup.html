@@ -56,6 +56,7 @@
         <div class="signup-layout">
           <form method="post" class="signup-form" id="evaluation-signup-form">
             {% csrf_token %}
+            {% if not signup_available %}<p class="form-error">{% if current_cycle_error %}{{ current_cycle_error }}{% else %}No open evaluation cycle with linked courses is available for the current semester.{% endif %}</p>{% endif %}
             <section class="home-card signup-card">
               <div>
                 <h2>Classroom observation</h2>
@@ -63,11 +64,11 @@
               </div>
 
               <label class="field-label-control">Course
-                <select name="course" id="course-select">
+                <select name="course" id="course-select" {% if not signup_available %}disabled{% endif %}>
                   <option value="">Select a course</option>
-                  {% regroup profile_teaching_assignments by course as course_groups %}
+                  {% regroup signup_teaching_assignments by course_id as course_groups %}
                   {% for group in course_groups %}
-                    <option value="{{ group.grouper }}" {% if selected_course == group.grouper %}selected{% endif %}>{{ group.grouper }} · {{ group.list.0.title }}</option>
+                    <option value="{{ group.grouper }}" {% if selected_course == group.grouper|stringformat:'s' %}selected{% endif %}>{{ group.list.0.course }} · {{ group.list.0.title }}</option>
                   {% endfor %}
                 </select>
               </label>
@@ -83,8 +84,8 @@
                 <div id="section-placeholder" class="section-placeholder">Select a course to view its sections</div>
                 <div id="section-table" class="section-table" hidden>
                   <div class="section-table-head"><span></span><span>Section</span><span>Days</span><span>Time</span><span>Location</span></div>
-                  {% for assignment in profile_teaching_assignments %}
-                    <label class="section-option" data-course="{{ assignment.course }}">
+                  {% for assignment in signup_teaching_assignments %}
+                    <label class="section-option" data-course="{{ assignment.course_id }}">
                       <input type="checkbox" name="sections" value="{{ assignment.section_id }}" {% if assignment.section_id|stringformat:'s' in selected_sections %}checked{% endif %}>
                       <div><span class="mobile-label">Section</span><strong>{{ assignment.course }}.{{ assignment.section }}</strong></div>
                       <div><span class="mobile-label">Days</span><span>{% for meeting in assignment.meetings %}{{ meeting.get_weekday_display }}{% if not forloop.last %} / {% endif %}{% empty %}Unknown{% endfor %}</span></div>
@@ -98,8 +99,8 @@
 
             {% if signup_error %}<p class="form-error">{{ signup_error }}</p>{% endif %}
             <div class="signup-submit-row">
-              <p>{% if profile_current_cycle and profile_current_cycle.due_date %}Sign-up due {{ profile_current_cycle.due_date|date:'F j' }}{% else %}Current evaluation cycle{% endif %}</p>
-              <button class="primary-button" type="submit">Submit sign-up <span>→</span></button>
+              <p>{% if signup_deadline %}Sign-up deadline {{ signup_deadline|date:'F j, Y, g:i A T' }}{% else %}Sign-up deadline not set{% endif %}</p>
+              <button class="primary-button" type="submit" {% if not signup_available %}disabled{% endif %}>Submit sign-up <span>→</span></button>
             </div>
           </form>
 

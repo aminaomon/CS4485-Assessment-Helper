@@ -62,10 +62,10 @@
               <div class="home-divider"></div>
               <div class="home-action-row">
                 <div><span>NEXT ACTION</span><strong>{{ profile_current_cycle.next_action }}</strong></div>
-                {% if profile_current_cycle.status != 'complete' %}<a class="primary-button" href="{% url 'accounts:faculty_evaluation_signup' %}">Start sign-up <span>→</span></a>{% endif %}
+                {% if signup_available %}<a class="primary-button" href="{% url 'accounts:faculty_evaluation_signup' %}">Start sign-up <span>→</span></a>{% endif %}
               </div>
             {% else %}
-              <p>No evaluation cycle is currently linked to your faculty record.</p>
+              <p>{% if current_cycle_error %}{{ current_cycle_error }}{% else %}No evaluation cycle is recorded for your account in the current semester.{% endif %}</p>
             {% endif %}
           </section>
 
