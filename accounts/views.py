@@ -70,6 +70,7 @@ def _faculty_context(user):
                 "course": f"{section.course.subject_prefix} {section.course.course_number}",
                 "title": section.course.title,
                 "section": section.number,
+                "section_id": section.id,
                 "meetings": meetings,
                 "semester": _semester_label(section.semester),
                 "location": section.location or "Location unknown",
@@ -94,7 +95,7 @@ def _faculty_context(user):
         # Keep the original QuerySets in context for existing dashboard/tests.
         "teaching_assignments": teaching_assignments,
         "evaluation_cycles": evaluation_cycles,
-        # Use presentation-friendly data only for the Figma-aligned profile page.
+        # Use presentation-friendly data for Figma-aligned Faculty pages.
         "profile_teaching_assignments": profile_teaching_assignments,
         "profile_evaluation_cycles": profile_evaluation_cycles,
         "profile_current_cycle": (
@@ -125,6 +126,43 @@ def faculty_dashboard(request):
             status=403,
         )
     return render(request, "accounts/faculty_dashboard.html", context)
+
+
+@role_required(roles.FACULTY)
+def faculty_evaluation_signup(request):
+    try:
+        context = _faculty_context(request.user)
+    except FacultyLinkError:
+        return render(
+            request,
+            "accounts/faculty_unlinked.html",
+            {"nav": _nav(request.user)},
+            status=403,
+        )
+
+    context["signup_submitted"] = False
+    context["signup_error"] = ""
+    context["selected_course"] = request.POST.get("course", "") if request.method == "POST" else ""
+    context["selected_sections"] = request.POST.getlist("sections") if request.method == "POST" else []
+
+    if request.method == "POST":
+        selected_sections = context["selected_sections"]
+        valid_section_ids = {
+            str(item["section_id"])
+            for item in context["profile_teaching_assignments"]
+        }
+        if not context["selected_course"]:
+            context["signup_error"] = "Please select a course before choosing observation sections."
+        elif not selected_sections:
+            context["signup_error"] = "Please select at least one section for observation."
+        elif len(selected_sections) > 3:
+            context["signup_error"] = "You may select up to three sections for observation."
+        elif any(section_id not in valid_section_ids for section_id in selected_sections):
+            context["signup_error"] = "One or more selected sections are not available for this faculty account."
+        else:
+            context["signup_submitted"] = True
+
+    return render(request, "accounts/faculty_evaluation_signup.html", context)
 
 
 @role_required(roles.FACULTY)
