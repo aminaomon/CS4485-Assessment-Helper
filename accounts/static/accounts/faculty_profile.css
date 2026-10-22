@@ -1,0 +1,211 @@
+.faculty-page {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  color: #23352d;
+}
+
+.page-heading {
+  display: flex;
+  flex-direction: column;
+  gap: .45rem;
+}
+
+.breadcrumb,
+.eyebrow,
+.field-label {
+  margin: 0;
+  font-size: .75rem;
+  color: #66736b;
+}
+
+.page-heading h1 {
+  margin: 0;
+  font-size: 2rem;
+  line-height: 1.35;
+}
+
+.page-subtitle,
+.card-heading p,
+.empty-state p {
+  margin: 0;
+  color: #66736b;
+  font-size: .875rem;
+  line-height: 1.5;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, .9fr) minmax(0, 1.7fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.card {
+  background: white;
+  border: 1px solid #e2e7e1;
+  border-radius: 10px;
+}
+
+.profile-card {
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.profile-card h2,
+.card-heading h2,
+.current-cycle-card h2 {
+  margin: .25rem 0 0;
+}
+
+.profile-field {
+  border-top: 1px solid #e2e7e1;
+  padding-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+}
+
+.profile-field span {
+  color: #66736b;
+  font-size: .75rem;
+}
+
+.profile-field strong,
+.meta-cell strong {
+  font-size: .875rem;
+}
+
+.teaching-card,
+.cycles-card {
+  overflow: hidden;
+}
+
+.card-heading {
+  padding: 1.5rem;
+}
+
+.teaching-row {
+  display: grid;
+  grid-template-columns: 1.25fr .55fr 1.25fr 1.05fr auto;
+  gap: 1rem;
+  align-items: center;
+  padding: 1.25rem 1.5rem;
+  border-top: 1px solid #e2e7e1;
+}
+
+.course-cell,
+.meta-cell,
+.meeting-list {
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+}
+
+.course-cell span,
+.meta-cell span,
+.cycle-row > span:last-child {
+  color: #66736b;
+  font-size: .8rem;
+}
+
+.pill {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  border-radius: 999px;
+  padding: .3rem .65rem;
+  font-size: .75rem;
+  font-weight: 600;
+}
+
+.neutral {
+  background: #f2f4f1;
+  color: #66736b;
+}
+
+.status-complete {
+  background: #edf4ee;
+  color: #356a51;
+}
+
+.status-active {
+  background: #f7f0e6;
+  color: #8b6740;
+}
+
+.status-due {
+  background: #fbf3ee;
+  color: #8b4f32;
+}
+
+.current-cycle-card {
+  padding: 1.5rem;
+}
+
+.cycle-heading {
+  padding: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.cycle-details {
+  margin-top: 1.25rem;
+  border-top: 1px solid #e2e7e1;
+  padding-top: 1.25rem;
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 1.5rem;
+}
+
+.cycle-details > div {
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+}
+
+.cycle-row {
+  display: grid;
+  grid-template-columns: 1fr .8fr 1.4fr;
+  gap: 1rem;
+  align-items: center;
+  padding: 1.2rem 1.5rem;
+  border-top: 1px solid #e2e7e1;
+  font-size: .875rem;
+}
+
+.empty-state {
+  border-top: 1px solid #e2e7e1;
+  padding: 1.5rem;
+}
+
+.empty-state.compact {
+  border-top: 0;
+  padding: 1rem 0 0;
+}
+
+@media (max-width: 1000px) {
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .teaching-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .semester-cell {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .teaching-row,
+  .cycle-details,
+  .cycle-row {
+    grid-template-columns: 1fr;
+  }
+}
