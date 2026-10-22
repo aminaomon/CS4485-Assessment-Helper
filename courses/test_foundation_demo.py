@@ -43,10 +43,20 @@ class FoundationDemoTests(TestCase):
         }, follow=True)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Jordan Lee")
-        self.assertContains(response, "CS 3300.002")
-        self.assertContains(response, "CS 3300.003")
-        self.assertNotContains(response, "CS 4400.001")
         self.assertNotContains(response, "Taylor Morgan")
+
+        linked_sections = set(
+            response.context["teaching_assignments"].values_list(
+                "section__course__subject_prefix",
+                "section__course__course_number",
+                "section__number",
+            )
+        )
+        self.assertEqual(
+            linked_sections,
+            {("CS", "3300", "002"), ("CS", "3300", "003")},
+        )
+        self.assertNotIn(("CS", "4400", "001"), linked_sections)
         self.assertEqual(response.context["evaluation_cycles"].count(), 1)
 
     def test_unlinked_user_cannot_read_teaching_records(self):
