@@ -117,7 +117,10 @@ class FacultyProfileTests(TestCase):
         committee = User.objects.create_user(username="committee", password=PASSWORD)
         committee.groups.add(Group.objects.get(name=roles.ASSESSMENT_COMMITTEE))
         self.client.login(username="committee", password=PASSWORD)
-        self.assertEqual(self.client.get(self.url).status_code, 403)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "Access denied", status_code=403)
+        self.assertContains(response, "ACCESS RESTRICTED", status_code=403)
 
     def test_faculty_dashboard_links_to_profile(self):
         response = self.client.get(reverse("accounts:faculty_dashboard"))
@@ -136,3 +139,28 @@ class FacultyProfileTests(TestCase):
         self.assertContains(response, "Sign up for evaluation")
         self.assertContains(response, "ENG 101")
         self.assertContains(response, "Choose observation sections")
+
+    def test_login_page_uses_figma_sign_in_card(self):
+        self.client.logout()
+        response = self.client.get(reverse("accounts:login"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Sign in to open your workspace.")
+        self.assertContains(response, "account_states.css")
+        self.assertContains(response, "Sign In")
+
+    def test_change_password_page_uses_figma_account_layout(self):
+        response = self.client.get(reverse("accounts:password_change"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Account / Security")
+        self.assertContains(response, "Update the password used to access Assessment Helper.")
+        self.assertContains(response, "account_states.css")
+
+    def test_unlinked_faculty_uses_figma_state_page(self):
+        self.client.logout()
+        unlinked = User.objects.create_user(username="unlinked-faculty", password=PASSWORD)
+        unlinked.groups.add(Group.objects.get(name=roles.FACULTY))
+        self.client.login(username="unlinked-faculty", password=PASSWORD)
+        response = self.client.get(reverse("accounts:faculty_dashboard"))
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "Faculty profile not linked", status_code=403)
+        self.assertContains(response, "FACULTY ACCOUNT", status_code=403)
