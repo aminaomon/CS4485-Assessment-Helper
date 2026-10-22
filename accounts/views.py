@@ -40,7 +40,8 @@ def _next_action(status):
 def _faculty_context(user):
     """Return the faculty record and related data used by Faculty pages."""
     faculty = get_faculty_for_user(user)
-    teaching_assignments = list(
+
+    teaching_assignments = (
         TeachingAssignment.objects.filter(faculty=faculty)
         .select_related("section__course", "section__semester")
         .prefetch_related("section__meetings")
@@ -51,7 +52,7 @@ def _faculty_context(user):
             "section__number",
         )
     )
-    evaluation_cycles = list(
+    evaluation_cycles = (
         EvaluationCycle.objects.filter(faculty=faculty)
         .select_related("semester")
         .order_by("-semester__starts_on")
@@ -90,8 +91,10 @@ def _faculty_context(user):
     return {
         "faculty": faculty,
         "faculty_initials": initials,
+        # Keep the original QuerySets in context for existing dashboard/tests.
         "teaching_assignments": teaching_assignments,
         "evaluation_cycles": evaluation_cycles,
+        # Use presentation-friendly data only for the Figma-aligned profile page.
         "profile_teaching_assignments": profile_teaching_assignments,
         "profile_evaluation_cycles": profile_evaluation_cycles,
         "profile_current_cycle": (
