@@ -2,9 +2,12 @@
 
 UT Dallas CS project. Faculty Supervisor: Prof. Priya Narayanasami.
 A system for faculty evaluations, teaching history, and observation workflows.
+
 Implemented so far: authentication and role dashboards, account-to-Faculty links,
 the PostgreSQL teaching/evaluation schema, a reviewed provider import service,
-fictional seed data, and faculty-owned teaching history on the dashboard.
+fictional seed data, Faculty Home and Evaluation Sign-Up views, Faculty Profile &
+Teaching History, and Figma-aligned account-state screens for login, password
+changes, access denied, and unlinked Faculty accounts.
 
 Course data can enter through local CourseBook-format JSON (including approved
 scraper output) or the backend-only Nebula adapter. Both feed the same reviewed
@@ -31,8 +34,8 @@ Use the team handoff for current integration steps; the original
 ## Setup
 
 Requires Python 3.10–3.14 and local PostgreSQL 14+. Dependencies include Django
-5.2 LTS. The complete 89-test foundation was verified with Python 3.12,
-Django 5.2.18 and PostgreSQL 16.15. Use Python 3.12 to match that setup.
+5.2 LTS. The current 119-test suite was verified with Python 3.12 and Django 5.2.
+Use Python 3.12 to match the development setup used by the team.
 
 1. Follow [VENV_SETUP.md](VENV_SETUP.md) to create your Python environment.
 2. On a new setup, copy `.env.example` to `.env`. Keep your existing `.env`
@@ -115,13 +118,18 @@ python manage.py migrate
 python manage.py test
 ```
 
+The current test suite contains 119 tests covering the foundation plus Faculty
+Management routing, profile/teaching-history rendering, Evaluation Sign-Up access,
+role isolation, login/password states, access denied behavior, and unlinked
+Faculty safety checks.
+
 `seed_demo_users` asks for one password and uses it for all the fictional
 accounts: `demo.faculty`, `demo.faculty2`, `demo.committee`, `demo.admin` and
 `demo.unlinked`. Sign in at <http://127.0.0.1:8000/accounts/login/>.
 
 Accounts are created by an Administrator in `/admin/` (there is no public sign-up).
 The admin gives the person a temporary password, and they change it with the
-**Change password** link in the page header.
+**Change password** link in the account menu.
 
 `seed_foundation` can run before or after the login seed. It creates two
 fictional semesters, two courses, four sections (including one co-taught
@@ -129,10 +137,50 @@ section), five teaching links, eight recurring meetings and two evaluation
 cycles. Running it again preserves the same records. Semester windows and
 due dates in this dataset are fictional demo values.
 
-The faculty dashboard queries PostgreSQL for the signed-in account's own
-teaching assignments and evaluation cycles. Unlinked accounts remain denied.
-Use [the team handoff](docs/TEAM_HANDOFF.md) for provider integration, teammate
-entry points and the difference between seeding and importing. The
+## Faculty Management UI
+
+The Faculty workspace is now connected to Django/PostgreSQL and styled to match
+the project Figma concepts. The signed-in Faculty account is always scoped to its
+linked `Faculty` record; another Faculty member's teaching or evaluation data is
+not exposed through these views.
+
+Current Faculty routes:
+
+| Page | Route | Current behavior |
+| --- | --- | --- |
+| Faculty Home | `/dashboard/faculty/` | Shows the current evaluation-cycle summary, next action, profile summary, and an Observation Requests placeholder |
+| Evaluation Sign-Up | `/dashboard/faculty/evaluation-signup/` | Lets Faculty choose a linked course and select up to three observation section/meeting options |
+| Profile & Teaching History | `/dashboard/faculty/profile/` | Shows Faculty details, teaching assignments, schedules, locations, modalities, and evaluation-cycle history |
+| Login | `/accounts/login/` | Figma-aligned Django authentication screen |
+| Change Password | `/accounts/password/change/` | Uses Django password validation with the Figma-aligned account UI |
+
+The Faculty sidebar currently connects **Home**, **Evaluation sign-up**, and
+**Profile & teaching history**. **Observation requests** remains a visual
+placeholder until the Observer Matching/Observation Workflow work is implemented.
+
+### Evaluation Sign-Up status
+
+The Evaluation Sign-Up page currently validates the Faculty's course/section
+choices and enforces the maximum of three selected sections. It uses only teaching
+assignments linked to the signed-in Faculty. The selection is not yet persisted to
+a dedicated evaluation-signup/workflow model; database persistence belongs to the
+next workflow integration step.
+
+### Account-state behavior
+
+- Invalid login attempts remain on the login page with a safe error message.
+- Password changes use Django's built-in password validators and keep the signed-in
+  session active after a successful change.
+- Unauthorized role access renders the custom **Access denied** 403 page.
+- A Faculty-role account with no `FacultyAccountLink` renders the custom
+  **Faculty profile not linked** page and cannot read another Faculty member's data.
+- **Return to sign in** on the unlinked-Faculty page performs a POST logout and
+  redirects safely back to the login page instead of looping to the Faculty dashboard.
+
+The Faculty dashboard and profile views query PostgreSQL for the signed-in
+account's own teaching assignments and evaluation cycles. Unlinked accounts remain
+denied. Use [the team handoff](docs/TEAM_HANDOFF.md) for provider integration,
+teammate entry points and the difference between seeding and importing. The
 [database guide](docs/WEEK6_DATABASE.md) explains constraints and demo checks.
 
 ## CourseBook catalog import
@@ -169,13 +217,14 @@ domain migrations, and Hadi owns the `accounts` migrations.
 | Location | Owner / purpose |
 | --- | --- |
 | `config/`, `manage.py` | Giuseppe: project configuration |
-| `accounts/` | Hadi: authentication and roles |
+| `accounts/` | Hadi: authentication/roles; Faculty-facing templates and integration also live here |
 | `faculty/`, `courses/`, `evaluations/` | Yash: models and migrations |
 | `observations/` | Observation workflow after team agreement |
 
-Aastha owns provider adapters and source mapping, Amina the frontend, and
-Hannah workflow requirements. The [team handoff](docs/TEAM_HANDOFF.md#where-each-teammate-continues)
-links these areas to the actual files, existing interfaces and remaining work.
+Aastha owns provider adapters and source mapping, Amina the frontend and Faculty
+Management UI integration, and Hannah workflow requirements. The
+[team handoff](docs/TEAM_HANDOFF.md#where-each-teammate-continues) links these
+areas to the actual files, existing interfaces and remaining work.
 
 ## Common setup problems
 
