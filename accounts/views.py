@@ -19,26 +19,83 @@ def _nav(user):
     ]
 
 
+def _semester_label(semester):
+    """Return a user-facing semester label for provider codes such as 26f."""
+    code = (semester.code or "").strip()
+    if len(code) == 3 and code[:2].isdigit():
+        season = {"f": "Fall", "s": "Spring", "u": "Summer"}.get(code[2].lower())
+        if season:
+            return f"{season} 20{code[:2]}"
+    return code
+
+
+def _next_action(status):
+    return {
+        EvaluationCycle.Status.DUE: "Complete evaluation sign-up",
+        EvaluationCycle.Status.ACTIVE: "Continue the active evaluation workflow",
+        EvaluationCycle.Status.COMPLETE: "No action required",
+    }.get(status, "Review evaluation status")
+
+
 def _faculty_context(user):
     """Return the faculty record and related data used by Faculty pages."""
     faculty = get_faculty_for_user(user)
+    teaching_assignments = list(
+        TeachingAssignment.objects.filter(faculty=faculty)
+        .select_related("section__course", "section__semester")
+        .prefetch_related("section__meetings")
+        .order_by(
+            "-section__semester__starts_on",
+            "section__course__subject_prefix",
+            "section__course__course_number",
+            "section__number",
+        )
+    )
+    evaluation_cycles = list(
+        EvaluationCycle.objects.filter(faculty=faculty)
+        .select_related("semester")
+        .order_by("-semester__starts_on")
+    )
+
+    name_parts = faculty.display_name.split()
+    initials = "".join(part[0] for part in name_parts[:2]).upper() if name_parts else "F"
+
+    profile_teaching_assignments = []
+    for assignment in teaching_assignments:
+        section = assignment.section
+        meetings = list(section.meetings.all())
+        profile_teaching_assignments.append(
+            {
+                "course": f"{section.course.subject_prefix} {section.course.course_number}",
+                "title": section.course.title,
+                "section": section.number,
+                "meetings": meetings,
+                "semester": _semester_label(section.semester),
+                "location": section.location or "Location unknown",
+                "modality": section.modality or "Modality unknown",
+            }
+        )
+
+    profile_evaluation_cycles = [
+        {
+            "semester": _semester_label(cycle.semester),
+            "status": cycle.status,
+            "status_label": cycle.get_status_display(),
+            "due_date": cycle.due_date,
+            "next_action": _next_action(cycle.status),
+        }
+        for cycle in evaluation_cycles
+    ]
+
     return {
         "faculty": faculty,
-        "teaching_assignments": (
-            TeachingAssignment.objects.filter(faculty=faculty)
-            .select_related("section__course", "section__semester")
-            .prefetch_related("section__meetings")
-            .order_by(
-                "-section__semester__starts_on",
-                "section__course__subject_prefix",
-                "section__course__course_number",
-                "section__number",
-            )
-        ),
-        "evaluation_cycles": (
-            EvaluationCycle.objects.filter(faculty=faculty)
-            .select_related("semester")
-            .order_by("-semester__starts_on")
+        "faculty_initials": initials,
+        "teaching_assignments": teaching_assignments,
+        "evaluation_cycles": evaluation_cycles,
+        "profile_teaching_assignments": profile_teaching_assignments,
+        "profile_evaluation_cycles": profile_evaluation_cycles,
+        "profile_current_cycle": (
+            profile_evaluation_cycles[0] if profile_evaluation_cycles else None
         ),
         "nav": _nav(user),
     }
