@@ -1,6 +1,51 @@
-{% extends "accounts/base.html" %}
-{% block title %}Account not linked · Assessment Helper{% endblock %}
-{% block content %}
-<h1>Account not linked</h1>
-<p class="error">Your account isn't linked to a faculty record yet. Ask an Administrator to link it.</p>
-{% endblock %}
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Faculty profile not linked · Assessment Helper</title>
+  <link rel="stylesheet" href="{% static 'accounts/faculty_profile.css' %}">
+</head>
+<body class="figma-body">
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark"><img src="{% static 'accounts/figma/457d5.svg' %}" alt=""></span>
+        <span class="brand-name">Assessment Helper</span>
+      </div>
+      <div class="header-actions">
+        <div class="account-cluster">
+          <span class="avatar">{{ request.user.username|slice:":2"|upper }}</span>
+          <span class="account-name">{{ request.user.username }}</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <p class="workspace-label">FACULTY WORKSPACE</p>
+          <nav class="sidebar-nav" aria-label="Faculty workspace">
+            <span class="nav-item"><img src="{% static 'accounts/figma/52a44.svg' %}" alt=""><span>Home</span></span>
+            <span class="nav-item"><img src="{% static 'accounts/figma/cdd21.svg' %}" alt=""><span>Evaluation sign-up</span></span>
+            <span class="nav-item"><img src="{% static 'accounts/figma/0a493.svg' %}" alt=""><span>Observation requests</span></span>
+            <span class="nav-item"><img src="{% static 'accounts/figma/5029c.svg' %}" alt=""><span>Profile &amp; teaching history</span></span>
+          </nav>
+        </div>
+        <div class="help-item"><img src="{% static 'accounts/figma/97a30.svg' %}" alt=""><span>Help &amp; guidance</span></div>
+      </aside>
+
+      <main class="state-main">
+        <section class="state-card wide-state-card">
+          <p class="state-eyebrow">FACULTY ACCOUNT</p>
+          <h1>Faculty profile not linked</h1>
+          <p>You are signed in, but this account is not yet linked to a faculty record. Teaching history and evaluation information will appear after an administrator links your account.</p>
+          <div class="state-note">If you believe this is unexpected, contact your Assessment Helper administrator.</div>
+          <a class="secondary-button link-button" href="{% url 'accounts:dashboard' %}">Return</a>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>
