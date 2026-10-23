@@ -1,7 +1,6 @@
 # Observer request permissions (draft)
 
-**Status:** Complete draft (Hadi). Hannah confirms the decisions in section 6.
-Yash and Amina should review the states and actions before modeling or UI work.
+**Status:** Complete draft (Hadi).
 **Trello:** Observer Request Permissions → feeds Workflow Authorization.
 
 This is the permission matrix for the observer-request stage: what each person
@@ -127,8 +126,8 @@ Legend: ✅ allowed · 👁 view only · — denied (server returns 403).
 ## 6. Decisions used in this matrix
 
 Where the proposal and ER notes are silent, this draft uses the defaults below
-so the matrix is complete and implementable now. Hannah confirms them with the
-professor during review. Changing one only changes the listed rows.
+so the matrix is complete and implementable. If the team or professor decides
+differently, only the rows that reference that decision change.
 
 | # | Question | Decision in this draft | Why |
 | --- | --- | --- | --- |
