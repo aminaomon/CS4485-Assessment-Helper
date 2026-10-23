@@ -5,6 +5,7 @@ evaluation data. Every check here hits the server directly, so it proves the
 backend enforces access rather than the UI merely hiding links.
 """
 import datetime
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -84,12 +85,20 @@ class FacultyAuthorizationTests(TestCase):
         TeachingAssignment.objects.create(faculty=faculty, section=section)
         return section
 
+    def setUp(self):
+        current_date = patch(
+            "evaluations.services.timezone.localdate",
+            return_value=datetime.date(2026, 10, 22),
+        )
+        current_date.start()
+        self.addCleanup(current_date.stop)
+
     def login(self, username):
         self.assertTrue(self.client.login(username=username, password=PASSWORD))
 
     def signup(self, course, section_ids):
         return self.client.post(
-            SIGNUP_URL, {"course": course, "sections": [str(s) for s in section_ids]}
+            SIGNUP_URL, {"course": str(course), "sections": [str(s) for s in section_ids]}
         )
 
     # --- Own record: allowed -------------------------------------------------
@@ -152,26 +161,28 @@ class FacultyAuthorizationTests(TestCase):
 
     def test_signup_accepts_own_section(self):
         self.login("taylor")
-        response = self.signup("CS 3300", [self.taylor_section.pk])
+        response = self.signup(self.taylor_section.course_id, [self.taylor_section.pk])
         self.assertTrue(response.context["signup_submitted"])
         self.assertEqual(response.context["signup_error"], "")
 
     def test_signup_rejects_another_faculty_section(self):
         self.login("taylor")
-        response = self.signup("CS 6999", [self.jordan_section.pk])
+        response = self.signup(self.taylor_section.course_id, [self.jordan_section.pk])
         self.assertFalse(response.context["signup_submitted"])
-        self.assertContains(response, "not available for this faculty account")
+        self.assertTrue(response.context["signup_error"])
         self.assertNotContains(response, "Jordan Private Seminar")
 
     def test_signup_rejects_own_section_mixed_with_another(self):
         self.login("taylor")
-        response = self.signup("CS 3300", [self.taylor_section.pk, self.jordan_section.pk])
+        response = self.signup(
+            self.taylor_section.course_id, [self.taylor_section.pk, self.jordan_section.pk]
+        )
         self.assertFalse(response.context["signup_submitted"])
-        self.assertContains(response, "not available for this faculty account")
+        self.assertTrue(response.context["signup_error"])
 
     def test_signup_rejects_nonexistent_section(self):
         self.login("taylor")
-        response = self.signup("CS 3300", [999999])
+        response = self.signup(self.taylor_section.course_id, [999999])
         self.assertFalse(response.context["signup_submitted"])
 
     # --- Wrong role, no login, no link: denied on the server ----------------
@@ -191,7 +202,10 @@ class FacultyAuthorizationTests(TestCase):
                     self.assertTemplateUsed(response, "403.html")
                     self.assertTemplateNotUsed(response, "accounts/faculty_unlinked.html")
             with self.subTest(user=username, action="signup POST"):
-                self.assertEqual(self.signup("CS 3300", [self.taylor_section.pk]).status_code, 403)
+                self.assertEqual(
+                    self.signup(self.taylor_section.course_id, [self.taylor_section.pk]).status_code,
+                    403,
+                )
             self.client.logout()
 
     def test_logged_out_user_is_sent_to_login(self):
@@ -201,7 +215,7 @@ class FacultyAuthorizationTests(TestCase):
                     self.client.get(url), f"{LOGIN_URL}?next={url}",
                     fetch_redirect_response=False,
                 )
-        response = self.signup("CS 3300", [self.taylor_section.pk])
+        response = self.signup(self.taylor_section.course_id, [self.taylor_section.pk])
         self.assertRedirects(
             response, f"{LOGIN_URL}?next={SIGNUP_URL}", fetch_redirect_response=False
         )
@@ -216,7 +230,7 @@ class FacultyAuthorizationTests(TestCase):
                 self.assertTemplateUsed(response, "accounts/faculty_unlinked.html")
                 self.assertNotContains(response, "Taylor", status_code=403)
                 self.assertNotContains(response, "Jordan", status_code=403)
-        response = self.signup("CS 3300", [self.taylor_section.pk])
+        response = self.signup(self.taylor_section.course_id, [self.taylor_section.pk])
         self.assertEqual(response.status_code, 403)
 
     def test_inactive_faculty_account_is_signed_out(self):

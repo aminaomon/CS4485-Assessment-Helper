@@ -53,6 +53,17 @@ These decisions are ready for review. They are not recorded as Hannah's
 approval, and the implementation does not generate automatic evaluation cycles
 from the unresolved policy.
 
+Hadi's [observer-request permission matrix](OBSERVER_REQUEST_PERMISSIONS.md)
+provides a separate complete draft with proposed workflow defaults. Those
+defaults are implementation proposals, so they do not establish client
+approval of the conflicting frequency or eligibility requirements above.
+
+Hannah's current [weekly report](https://docs.google.com/document/d/1iZnbZYxaWICVvP9bgGWWWUAfxHNQcGVfHtHY-LpYlJg/edit)
+records Figma updates to pre-sign-up restrictions, AC survey permissions and
+the post-completion survey. The report does not specify the resulting rules or
+resolve evaluation frequency. Those reported design updates should be reviewed
+alongside this matrix before implementing the next workflow.
+
 Requirements were checked against the current
 [Week 7 folder](https://drive.google.com/drive/folders/1yF5b9oxmtNPToYhfVb76Bn520x_OLF9Z)
 and its October 20 minutes on October 22, 2026. The

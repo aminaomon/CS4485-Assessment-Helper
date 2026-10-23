@@ -36,7 +36,7 @@ Use the team handoff for current integration steps; the original
 ## Setup
 
 Requires Python 3.10–3.14 and local PostgreSQL 14+. Dependencies include Django
-5.2 LTS. The current 155-test suite was verified with Python 3.12 and Django 5.2.
+5.2 LTS. The test suite uses Python 3.12 and Django 5.2 in local and CI checks.
 Use Python 3.12 to match the development setup used by the team.
 
 1. Follow [VENV_SETUP.md](VENV_SETUP.md) to create your Python environment.
@@ -120,7 +120,7 @@ python manage.py migrate
 python manage.py test
 ```
 
-The current test suite contains 155 tests covering the foundation plus Faculty
+The current test suite contains 169 tests covering the foundation plus Faculty
 Management routing, profile/teaching-history rendering, Evaluation Sign-Up access,
 role isolation, login/password states, access denied behavior, and unlinked
 Faculty safety checks.
