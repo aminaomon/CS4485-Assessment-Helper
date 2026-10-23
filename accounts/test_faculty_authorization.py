@@ -1,0 +1,229 @@
+"""Faculty record-level authorization (Trello: Faculty Authorization).
+
+A Faculty user may see and act on only their own profile, teaching and
+evaluation data. Every check here hits the server directly, so it proves the
+backend enforces access rather than the UI merely hiding links.
+"""
+import datetime
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.test import TestCase
+from django.urls import reverse
+
+from courses.models import Course, Section, Semester, TeachingAssignment
+from evaluations.models import EvaluationCycle
+from faculty.models import Faculty
+
+from . import roles
+from .models import FacultyAccountLink
+
+PASSWORD = "fictional-Test-pass-42"
+User = get_user_model()
+
+FACULTY_PAGES = {
+    "dashboard": reverse("accounts:faculty_dashboard"),
+    "profile": reverse("accounts:faculty_profile"),
+    "evaluation signup": reverse("accounts:faculty_evaluation_signup"),
+}
+SIGNUP_URL = FACULTY_PAGES["evaluation signup"]
+LOGIN_URL = reverse("accounts:login")
+
+
+def make_user(username, *role_names):
+    user = User.objects.create_user(username=username, password=PASSWORD)
+    user.groups.set(Group.objects.get(name=name) for name in role_names)
+    return user
+
+
+class FacultyAuthorizationTests(TestCase):
+    """Two linked professors, each with distinctive teaching and evaluation data."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.semester = Semester.objects.create(
+            code="Fall 2026",
+            starts_on=datetime.date(2026, 8, 24),
+            ends_on=datetime.date(2026, 12, 10),
+        )
+
+        cls.taylor = Faculty.objects.create(
+            display_name="Taylor Morgan", department="Computer Science",
+            rank="Assistant Professor",
+        )
+        cls.jordan = Faculty.objects.create(
+            display_name="Jordan Lee", department="Computer Science",
+            rank="Associate Professor",
+        )
+        cls.taylor_user = make_user("taylor", roles.FACULTY)
+        cls.jordan_user = make_user("jordan", roles.FACULTY)
+        FacultyAccountLink.objects.create(account=cls.taylor_user, faculty=cls.taylor)
+        FacultyAccountLink.objects.create(account=cls.jordan_user, faculty=cls.jordan)
+
+        # Each professor teaches a different, easy-to-spot course.
+        cls.taylor_section = cls._teach(cls.taylor, "CS", "3300", "Taylor Own Course")
+        cls.jordan_section = cls._teach(cls.jordan, "CS", "6999", "Jordan Private Seminar")
+
+        # Distinct due dates make each evaluation recognizable on the page.
+        EvaluationCycle.objects.create(
+            faculty=cls.taylor, semester=cls.semester,
+            due_date=datetime.date(2026, 11, 20), status=EvaluationCycle.Status.ACTIVE,
+        )
+        EvaluationCycle.objects.create(
+            faculty=cls.jordan, semester=cls.semester,
+            due_date=datetime.date(2026, 12, 3), status=EvaluationCycle.Status.DUE,
+        )
+
+    @classmethod
+    def _teach(cls, faculty, prefix, number, title):
+        course = Course.objects.create(
+            subject_prefix=prefix, course_number=number, title=title,
+            department="Computer Science",
+        )
+        section = Section.objects.create(course=course, semester=cls.semester, number="001")
+        TeachingAssignment.objects.create(faculty=faculty, section=section)
+        return section
+
+    def login(self, username):
+        self.assertTrue(self.client.login(username=username, password=PASSWORD))
+
+    def signup(self, course, section_ids):
+        return self.client.post(
+            SIGNUP_URL, {"course": course, "sections": [str(s) for s in section_ids]}
+        )
+
+    # --- Own record: allowed -------------------------------------------------
+
+    def test_faculty_can_open_all_own_pages(self):
+        self.login("taylor")
+        for name, url in FACULTY_PAGES.items():
+            with self.subTest(page=name):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context["faculty"], self.taylor)
+
+    def test_own_teaching_and_evaluation_are_shown(self):
+        self.login("taylor")
+        response = self.client.get(FACULTY_PAGES["profile"])
+        self.assertContains(response, "Taylor Own Course")
+        self.assertContains(response, "November 20, 2026")
+
+    def test_page_data_only_contains_own_records(self):
+        self.login("taylor")
+        for name, url in FACULTY_PAGES.items():
+            with self.subTest(page=name):
+                context = self.client.get(url).context
+                self.assertEqual(
+                    {a.faculty_id for a in context["teaching_assignments"]}, {self.taylor.pk}
+                )
+                self.assertEqual(
+                    {c.faculty_id for c in context["evaluation_cycles"]}, {self.taylor.pk}
+                )
+
+    # --- Another professor's record: never shown ----------------------------
+
+    def test_other_faculty_data_never_appears_on_any_page(self):
+        self.login("taylor")
+        for name, url in FACULTY_PAGES.items():
+            with self.subTest(page=name):
+                response = self.client.get(url)
+                self.assertNotContains(response, "Jordan Lee")
+                self.assertNotContains(response, "Jordan Private Seminar")
+                self.assertNotContains(response, "December 3, 2026")
+
+    def test_each_professor_sees_only_their_own_data(self):
+        self.login("jordan")
+        response = self.client.get(FACULTY_PAGES["profile"])
+        self.assertContains(response, "Jordan Private Seminar")
+        self.assertNotContains(response, "Taylor Own Course")
+        self.assertNotContains(response, "Taylor Morgan")
+
+    def test_record_ids_in_the_request_are_ignored(self):
+        # Pages never read a faculty id from the request, so tampering does nothing.
+        self.login("taylor")
+        for name, url in FACULTY_PAGES.items():
+            for param in ("faculty", "faculty_id", "id", "pk", "user"):
+                with self.subTest(page=name, param=param):
+                    response = self.client.get(url, {param: self.jordan.pk})
+                    self.assertEqual(response.context["faculty"], self.taylor)
+                    self.assertNotContains(response, "Jordan Private Seminar")
+
+    # --- Actions on another professor's record: denied ----------------------
+
+    def test_signup_accepts_own_section(self):
+        self.login("taylor")
+        response = self.signup("CS 3300", [self.taylor_section.pk])
+        self.assertTrue(response.context["signup_submitted"])
+        self.assertEqual(response.context["signup_error"], "")
+
+    def test_signup_rejects_another_faculty_section(self):
+        self.login("taylor")
+        response = self.signup("CS 6999", [self.jordan_section.pk])
+        self.assertFalse(response.context["signup_submitted"])
+        self.assertContains(response, "not available for this faculty account")
+        self.assertNotContains(response, "Jordan Private Seminar")
+
+    def test_signup_rejects_own_section_mixed_with_another(self):
+        self.login("taylor")
+        response = self.signup("CS 3300", [self.taylor_section.pk, self.jordan_section.pk])
+        self.assertFalse(response.context["signup_submitted"])
+        self.assertContains(response, "not available for this faculty account")
+
+    def test_signup_rejects_nonexistent_section(self):
+        self.login("taylor")
+        response = self.signup("CS 3300", [999999])
+        self.assertFalse(response.context["signup_submitted"])
+
+    # --- Wrong role, no login, no link: denied on the server ----------------
+
+    def test_other_roles_are_denied_every_faculty_page_and_action(self):
+        make_user("committee", roles.ASSESSMENT_COMMITTEE)
+        make_user("admin", roles.ADMINISTRATOR)
+        make_user("norole")
+        User.objects.create_superuser("root", "root@example.edu", PASSWORD)
+        for username in ("committee", "admin", "norole", "root"):
+            self.login(username)
+            for name, url in FACULTY_PAGES.items():
+                with self.subTest(user=username, page=name):
+                    response = self.client.get(url)
+                    self.assertEqual(response.status_code, 403)
+                    # Stopped by the role check itself, not only by lacking a link.
+                    self.assertTemplateUsed(response, "403.html")
+                    self.assertTemplateNotUsed(response, "accounts/faculty_unlinked.html")
+            with self.subTest(user=username, action="signup POST"):
+                self.assertEqual(self.signup("CS 3300", [self.taylor_section.pk]).status_code, 403)
+            self.client.logout()
+
+    def test_logged_out_user_is_sent_to_login(self):
+        for name, url in FACULTY_PAGES.items():
+            with self.subTest(page=name):
+                self.assertRedirects(
+                    self.client.get(url), f"{LOGIN_URL}?next={url}",
+                    fetch_redirect_response=False,
+                )
+        response = self.signup("CS 3300", [self.taylor_section.pk])
+        self.assertRedirects(
+            response, f"{LOGIN_URL}?next={SIGNUP_URL}", fetch_redirect_response=False
+        )
+
+    def test_unlinked_faculty_gets_safe_page_and_no_data(self):
+        make_user("unlinked", roles.FACULTY)
+        self.login("unlinked")
+        for name, url in FACULTY_PAGES.items():
+            with self.subTest(page=name):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 403)
+                self.assertTemplateUsed(response, "accounts/faculty_unlinked.html")
+                self.assertNotContains(response, "Taylor", status_code=403)
+                self.assertNotContains(response, "Jordan", status_code=403)
+        response = self.signup("CS 3300", [self.taylor_section.pk])
+        self.assertEqual(response.status_code, 403)
+
+    def test_inactive_faculty_account_is_signed_out(self):
+        self.login("taylor")
+        self.taylor_user.is_active = False
+        self.taylor_user.save()
+        url = FACULTY_PAGES["profile"]
+        self.assertRedirects(
+            self.client.get(url), f"{LOGIN_URL}?next={url}", fetch_redirect_response=False
+        )
