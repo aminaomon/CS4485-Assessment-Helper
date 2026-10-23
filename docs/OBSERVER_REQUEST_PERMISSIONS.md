@@ -1,13 +1,13 @@
 # Observer request permissions (draft)
 
-**Status:** Draft for review by Hannah (workflow) and Hadi (authorization).
+**Status:** Complete draft (Hadi). Hannah confirms the decisions in section 6.
 Yash and Amina should review the states and actions before modeling or UI work.
 **Trello:** Observer Request Permissions → feeds Workflow Authorization.
 
 This is the permission matrix for the observer-request stage: what each person
 may view or do, and in which workflow state. Rules marked **Proposed** are not
-in the proposal or ER notes. Confirm them before implementation (see
-[Open questions](#6-open-questions)).
+in the proposal or ER notes. Each uses the default in
+[Decisions](#6-decisions-used-in-this-matrix), so the matrix is complete as written.
 
 ## 1. Sources
 
@@ -82,7 +82,7 @@ Legend: ✅ allowed · 👁 view only · — denied (server returns 403).
 | Candidate list | 👁 own (**Proposed**: names only, no eligibility details) | — | — | — | 👁 all | 👁 all |
 | A request sent to me | — | 👁 | 👁 | — | 👁 all | 👁 all |
 | Observee's selected sections and meeting times | 👁 own | 👁 | 👁 | — | 👁 all | 👁 all |
-| Who declined | **Open question** | — | — | — | 👁 all | 👁 all |
+| Who declined | — (decision 4) | — | — | — | 👁 all | 👁 all |
 | Request history/audit | 👁 own | — | — | — | 👁 all | 👁 all |
 
 ### 4.2 Actions and the states that allow them
@@ -92,16 +92,16 @@ Legend: ✅ allowed · 👁 view only · — denied (server returns 403).
 | Sign up (choose course + up to 3 own sections) | Observee | Cycle `active`, before `Semester.signup_deadline` | Assessment → `signed_up` |
 | Edit sign-up | Observee | `signed_up` and before signup deadline | Updates sections |
 | Generate candidate list | System (AC can re-run) | `signed_up` | → `candidates_ready`, or `needs_ac` if 0 eligible |
-| Send request to a candidate | Observee (**Proposed**; alt: AC only) | `candidates_ready`, no `pending` request, candidate in own list, candidate ≠ observee | Request `pending`, assessment → `requested` |
+| Send request to a candidate | Observee (decision 1) | `candidates_ready`, no `pending` request, candidate in own list, candidate ≠ observee | Request `pending`, assessment → `requested` |
 | Accept request | That requested candidate only | Request `pending` and not expired | Request `accepted`, create `ObserverAssignment`, assessment → `observer_assigned` |
 | Decline request | That requested candidate only | Request `pending` | Request `declined`, assessment → `candidates_ready` (or `needs_ac` if none left) |
 | Cancel own pending request | Observee | Request `pending` | Request `cancelled`, assessment → `candidates_ready` |
 | Cancel any request | AC member | Request `pending` | Same as above |
-| Reassign / replace observer | AC member only | `observer_assigned`, before observation happens | Old assignment ended, new request or direct assignment (**Open question**) |
-| Assign observer directly (skip request) | AC member only | `candidates_ready` or `needs_ac` | **Open question**: allowed? |
-| Withdraw assessment | Observee before `observer_assigned`; AC any time before observation | See left | Assessment → `cancelled`, pending request `cancelled` |
-| Expire unanswered request | System | Response deadline passed | Request `expired`, assessment → `candidates_ready` / `needs_ac` |
-| Edit roles/accounts/faculty data | Administrator | Any time | Not a workflow action. Admin does **not** accept/send/cancel requests (**Proposed**) |
+| Reassign / replace observer | AC member only | `observer_assigned`, before observation happens | Old assignment ended; AC sends a new request or assigns directly (decision 6) |
+| Assign observer directly (skip request) | AC member only | `candidates_ready` or `needs_ac` | Allowed (decision 6) |
+| Withdraw assessment | Observee before `observer_assigned` (decision 9); AC any time before observation | See left | Assessment → `cancelled`, pending request `cancelled` |
+| Expire unanswered request | System | 7 days without answer (decision 3) | Request `expired`, assessment → `candidates_ready` / `needs_ac` |
+| Edit roles/accounts/faculty data | Administrator | Any time | Not a workflow action. Admin does **not** accept/send/cancel requests (decision 8) |
 
 ### 4.3 Always denied
 
@@ -124,24 +124,24 @@ Legend: ✅ allowed · 👁 view only · — denied (server returns 403).
 | `needs_ac` | Only the AC can move the assessment forward |
 | `cancelled` (assessment) | Read-only for everyone. AC/Admin can view history |
 
-## 6. Open questions
+## 6. Decisions used in this matrix
 
-For Hannah and the professor. Each one changes a row above.
+Where the proposal and ER notes are silent, this draft uses the defaults below
+so the matrix is complete and implementable now. Hannah confirms them with the
+professor during review. Changing one only changes the listed rows.
 
-1. **Who sends requests:** the observee picks from the five, or the AC picks?
-2. **One request at a time, or several at once?** (Draft: one at a time.)
-3. **Response deadline:** how long does a candidate have to answer?
-4. **Can the observee see who declined**, or only "pick another"?
-5. **Fewer than five or zero eligible:** does the AC assign manually, widen
-   the criteria, or wait?
-6. **Can the AC assign an observer directly** without a request?
-7. **After an observer is assigned**, can the observee ask for a change, or
-   only the AC?
-8. **Administrator role in the workflow:** view-only (draft), or can they act
-   like the AC?
-9. **Can the observee withdraw** after an observer accepts?
-10. **Should a candidate see the observee's teaching details** before accepting,
-    or only after?
+| # | Question | Decision in this draft | Why |
+| --- | --- | --- | --- |
+| 1 | Who sends requests? | Observee picks from their five candidates | Matches "faculty signup and matching"; keeps the AC workload low |
+| 2 | One request at a time or several? | One at a time | Avoids two people accepting; fits one `ObserverAssignment` |
+| 3 | Response deadline | 7 days, then `expired` | Keeps the cycle moving before the observation deadline |
+| 4 | Can the observee see who declined? | No, they only see "declined, pick another" | Protects colleagues' privacy |
+| 5 | Fewer than five / zero eligible | Show whoever qualifies; zero goes to `needs_ac` | Proposal lists this edge case; the AC resolves it |
+| 6 | Can the AC assign directly? | Yes, only from `candidates_ready` or `needs_ac` | Needed when requests keep failing |
+| 7 | Change observer after assignment | AC only | Prevents the observee from shopping for observers |
+| 8 | Administrator in the workflow | View only | ER: Administrator manages accounts and data, AC manages cycles |
+| 9 | Observee withdraw after acceptance | No; ask the AC | Protects the observer's commitment |
+| 10 | Candidate sees teaching details before accepting | Yes: course, section and meeting times only | They need the schedule to decide; nothing else |
 
 ## 7. Notes for implementation
 
