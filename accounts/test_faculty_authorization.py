@@ -9,6 +9,7 @@ import datetime
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import TestCase
+from django.utils import timezone
 from django.urls import reverse
 
 from courses.models import Course, Section, Semester, TeachingAssignment
@@ -41,10 +42,13 @@ class FacultyAuthorizationTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
+        # A semester around today, so sign-up treats it as the current cycle
+        # whenever the tests run.
+        today = timezone.localdate()
         cls.semester = Semester.objects.create(
-            code="Fall 2026",
-            starts_on=datetime.date(2026, 8, 24),
-            ends_on=datetime.date(2026, 12, 10),
+            code="Current Term",
+            starts_on=today - datetime.timedelta(days=30),
+            ends_on=today + datetime.timedelta(days=60),
         )
 
         cls.taylor = Faculty.objects.create(
@@ -87,10 +91,19 @@ class FacultyAuthorizationTests(TestCase):
     def login(self, username):
         self.assertTrue(self.client.login(username=username, password=PASSWORD))
 
-    def signup(self, course, section_ids):
-        return self.client.post(
-            SIGNUP_URL, {"course": course, "sections": [str(s) for s in section_ids]}
-        )
+    def signup(self, section, extra_sections=()):
+        """Submit sign-up for `section`'s course, choosing it plus any extras."""
+        sections = [section, *extra_sections]
+        return self.client.post(SIGNUP_URL, {
+            "course": str(section.course_id),
+            "sections": [str(s.pk) for s in sections],
+        })
+
+    def assert_signup_rejected(self, response):
+        # Checks the outcome, not the exact error wording, so UI copy can change.
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["signup_submitted"])
+        self.assertTrue(response.context["signup_error"])
 
     # --- Own record: allowed -------------------------------------------------
 
@@ -152,27 +165,27 @@ class FacultyAuthorizationTests(TestCase):
 
     def test_signup_accepts_own_section(self):
         self.login("taylor")
-        response = self.signup("CS 3300", [self.taylor_section.pk])
+        response = self.signup(self.taylor_section)
         self.assertTrue(response.context["signup_submitted"])
         self.assertEqual(response.context["signup_error"], "")
 
     def test_signup_rejects_another_faculty_section(self):
         self.login("taylor")
-        response = self.signup("CS 6999", [self.jordan_section.pk])
-        self.assertFalse(response.context["signup_submitted"])
-        self.assertContains(response, "not available for this faculty account")
+        response = self.signup(self.jordan_section)
+        self.assert_signup_rejected(response)
         self.assertNotContains(response, "Jordan Private Seminar")
 
     def test_signup_rejects_own_section_mixed_with_another(self):
         self.login("taylor")
-        response = self.signup("CS 3300", [self.taylor_section.pk, self.jordan_section.pk])
-        self.assertFalse(response.context["signup_submitted"])
-        self.assertContains(response, "not available for this faculty account")
+        response = self.signup(self.taylor_section, [self.jordan_section])
+        self.assert_signup_rejected(response)
 
     def test_signup_rejects_nonexistent_section(self):
         self.login("taylor")
-        response = self.signup("CS 3300", [999999])
-        self.assertFalse(response.context["signup_submitted"])
+        response = self.client.post(SIGNUP_URL, {
+            "course": str(self.taylor_section.course_id), "sections": ["999999"],
+        })
+        self.assert_signup_rejected(response)
 
     # --- Wrong role, no login, no link: denied on the server ----------------
 
@@ -191,7 +204,7 @@ class FacultyAuthorizationTests(TestCase):
                     self.assertTemplateUsed(response, "403.html")
                     self.assertTemplateNotUsed(response, "accounts/faculty_unlinked.html")
             with self.subTest(user=username, action="signup POST"):
-                self.assertEqual(self.signup("CS 3300", [self.taylor_section.pk]).status_code, 403)
+                self.assertEqual(self.signup(self.taylor_section).status_code, 403)
             self.client.logout()
 
     def test_logged_out_user_is_sent_to_login(self):
@@ -201,7 +214,7 @@ class FacultyAuthorizationTests(TestCase):
                     self.client.get(url), f"{LOGIN_URL}?next={url}",
                     fetch_redirect_response=False,
                 )
-        response = self.signup("CS 3300", [self.taylor_section.pk])
+        response = self.signup(self.taylor_section)
         self.assertRedirects(
             response, f"{LOGIN_URL}?next={SIGNUP_URL}", fetch_redirect_response=False
         )
@@ -216,7 +229,7 @@ class FacultyAuthorizationTests(TestCase):
                 self.assertTemplateUsed(response, "accounts/faculty_unlinked.html")
                 self.assertNotContains(response, "Taylor", status_code=403)
                 self.assertNotContains(response, "Jordan", status_code=403)
-        response = self.signup("CS 3300", [self.taylor_section.pk])
+        response = self.signup(self.taylor_section)
         self.assertEqual(response.status_code, 403)
 
     def test_inactive_faculty_account_is_signed_out(self):
