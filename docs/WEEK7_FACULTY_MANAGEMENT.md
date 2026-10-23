@@ -4,6 +4,10 @@ The October 18-23 work connects the teaching schema, reviewed instructor
 mapping and current-cycle selection to the team's Faculty pages. Use this guide
 to explain the database relationships and present the combined demo.
 
+The [October 20 assignment checklist and rules handoff](WEEK7_ASSIGNMENTS.md)
+maps every Yash assignment to code, checks and the presentation. It also records
+the policy decisions that still need review with Hannah.
+
 ## Schema to show
 
 ```mermaid

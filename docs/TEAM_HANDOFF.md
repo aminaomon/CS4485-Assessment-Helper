@@ -4,6 +4,8 @@ The team code combines authentication, the teaching database, provider imports
 and the Faculty workspace. This guide shows how to run it locally and where
 each teammate can continue. The [Week 7 guide](WEEK7_FACULTY_MANAGEMENT.md)
 contains the current schema diagram, contribution map and combined demo.
+The [October 20 assignment checklist](WEEK7_ASSIGNMENTS.md) connects Yash's
+deliverables to that integration and records the remaining policy decisions.
 
 ## What is working
 
