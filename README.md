@@ -26,6 +26,7 @@ live Swagger contract before an authenticated import.
 | Inspect tables, validation and the demo | [Database guide](docs/WEEK6_DATABASE.md) |
 | Present the Week 6 browser and rollback demo | [Live demo](docs/LIVE_DEMO.md) |
 | Present Week 7 Faculty Management and Yash's code | [Schema, mappings and combined demo](docs/WEEK7_FACULTY_MANAGEMENT.md) |
+| Run locally without ChatGPT and show backend SQL | [Independent demo and SQL guide](docs/INDEPENDENT_DEMO.md) |
 | Review Yash's October 20 assignments and remaining policy decisions | [Assignment checklist and rules handoff](docs/WEEK7_ASSIGNMENTS.md) |
 | See the provider's input/output contract | [Course data provider](docs/COURSE_DATA_PROVIDER.md) |
 

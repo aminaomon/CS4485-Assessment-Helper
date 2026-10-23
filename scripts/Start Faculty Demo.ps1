@@ -12,15 +12,26 @@ function Get-TaskListener {
     Get-NetTCPConnection -LocalPort $WebPort -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
 }
 
+function Get-TaskFileHash([string]$Path) {
+    $taskStream = [System.IO.File]::OpenRead($Path)
+    $taskFileHasher = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        ([BitConverter]::ToString($taskFileHasher.ComputeHash($taskStream))).Replace('-', '')
+    } finally {
+        $taskFileHasher.Dispose()
+        $taskStream.Dispose()
+    }
+}
+
 function Get-TaskFingerprint {
     $taskParts = foreach ($taskFolder in @('accounts', 'config', 'courses', 'evaluations', 'faculty', 'observations')) {
         Get-ChildItem -LiteralPath (Join-Path $taskRepo $taskFolder) -Recurse -File |
             Where-Object { $_.Extension -in @('.py', '.html', '.css', '.svg') } |
-            Sort-Object FullName | ForEach-Object { $_.FullName + ':' + (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+            Sort-Object FullName | ForEach-Object { $_.FullName + ':' + (Get-TaskFileHash $_.FullName) }
     }
     foreach ($taskConfigFile in @('.env', 'requirements.txt')) {
         $taskConfigPath = Join-Path $taskRepo $taskConfigFile
-        if (Test-Path -LiteralPath $taskConfigPath) { $taskParts += (Get-FileHash -LiteralPath $taskConfigPath -Algorithm SHA256).Hash }
+        if (Test-Path -LiteralPath $taskConfigPath) { $taskParts += Get-TaskFileHash $taskConfigPath }
     }
     $taskParts += Get-ChildItem Env: | Where-Object { $_.Name -match '^(DJANGO_|POSTGRES_|NEBULA_|ASSESSMENT_)' } |
         Sort-Object Name | ForEach-Object { $_.Name + '=' + $_.Value }
