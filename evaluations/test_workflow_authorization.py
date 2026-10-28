@@ -25,12 +25,12 @@ class WorkflowEndpointTests(WorkflowFixtures, TestCase):
         return self.client.post(url, data=data, content_type="application/json")
 
     def enrollment_data(self, **changes):
-        data = {"course_id": self.course.pk, "section_ids": [self.assignment.section_id]}
+        data = {"course_id": self.course.pk, "preferred_date": self.preferred_date.isoformat()}
         data.update(changes)
         return data
 
     def assessment(self, ready=False):
-        assessment = enroll(self.owner, self.course.pk, [self.assignment.section_id], at=self.now)
+        assessment = enroll(self.owner, self.course.pk, self.preferred_date, at=self.now)
         if ready:
             return change_assessment_status(self.committee, assessment, "candidates_ready")
         return assessment
@@ -45,12 +45,12 @@ class WorkflowEndpointTests(WorkflowFixtures, TestCase):
         self.assertEqual(response.status_code, 201)
         assessment_id = response.json()["id"]
         response = self.post(self.enroll_url, self.enrollment_data(
-            assessment_id=assessment_id, section_ids=[self.second.section_id],
+            assessment_id=assessment_id, preferred_date=self.alternate_date.isoformat(),
         ))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["id"], assessment_id)
         url = reverse("evaluations:status", args=[assessment_id])
-        self.assertEqual(self.client.get(url).json()["section_ids"], [self.second.section_id])
+        self.assertEqual(self.client.get(url).json()["preferred_date"], self.alternate_date.isoformat())
         self.assertEqual(Assessment.objects.count(), 1)
 
     def test_duplicate_api_create_returns_a_useful_error(self):
@@ -58,6 +58,13 @@ class WorkflowEndpointTests(WorkflowFixtures, TestCase):
         response = self.post(self.enroll_url, self.enrollment_data())
         self.assertEqual(response.status_code, 400)
         self.assertIn("already exists", response.json()["error"])
+        self.assertEqual(Assessment.objects.count(), 1)
+
+    def test_identical_api_edit_is_rejected(self):
+        assessment = self.assessment()
+        response = self.post(self.enroll_url, self.enrollment_data(assessment_id=assessment.pk), self.owner)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("already saved", response.json()["error"])
         self.assertEqual(Assessment.objects.count(), 1)
 
     def test_authenticated_wrong_roles_and_unlinked_faculty_cannot_enroll(self):
@@ -75,10 +82,10 @@ class WorkflowEndpointTests(WorkflowFixtures, TestCase):
     def test_other_faculty_cannot_edit_by_id_even_without_a_cycle(self):
         assessment = self.assessment()
         response = self.post(self.enroll_url, self.enrollment_data(
-            assessment_id=assessment.pk, section_ids=[self.jordans.section_id],
+            assessment_id=assessment.pk,
         ), self.observer)
         self.assertEqual(response.status_code, 403)
-        self.assertEqual(list(assessment.teaching_assignments.all()), [self.assignment])
+        self.assertEqual(assessment.preferred_date, self.preferred_date)
 
     def test_expired_deadline_blocks_direct_api_and_cannot_be_forged(self):
         self.semester.signup_deadline = self.now - timedelta(days=1)
@@ -89,15 +96,20 @@ class WorkflowEndpointTests(WorkflowFixtures, TestCase):
         self.assertFalse(self.client.get(self.eligibility_url).json()["allowed"])
         self.assertFalse(Assessment.objects.exists())
 
-    def test_malformed_json_and_invalid_section_shapes_are_bad_requests(self):
+    def test_malformed_json_and_invalid_dates_are_bad_requests(self):
         self.client.force_login(self.owner)
         for data in ("{", "[]", "null", "1", b"\xff"):
             with self.subTest(data=data):
                 response = self.client.post(self.enroll_url, data=data, content_type="application/json")
                 self.assertEqual(response.status_code, 400)
-        for ids in ("1", {}, [None], [True], ["9999999999999999999999999"]):
-            with self.subTest(ids=ids):
-                self.assertEqual(self.post(self.enroll_url, self.enrollment_data(section_ids=ids)).status_code, 400)
+        for value in (None, "1", {}, [None], True, "2026-02-30"):
+            with self.subTest(value=value):
+                self.assertEqual(self.post(self.enroll_url, self.enrollment_data(preferred_date=value)).status_code, 400)
+        self.assertFalse(Assessment.objects.exists())
+
+    def test_legacy_section_selection_is_rejected(self):
+        response = self.post(self.enroll_url, self.enrollment_data(section_ids=[self.assignment.section_id]), self.owner)
+        self.assertEqual(response.status_code, 400)
         self.assertFalse(Assessment.objects.exists())
 
     def test_only_committee_can_prepare_candidates_and_stale_browser_state_is_rejected(self):
@@ -220,7 +232,7 @@ class WorkflowEndpointTests(WorkflowFixtures, TestCase):
         self.cycle.__class__.objects.create(faculty=self.jordan, semester=self.semester)
         self.client.force_login(self.observer)
         response = self.client.post(reverse("accounts:faculty_evaluation_signup"), {
-            "assessment_id": assessment.pk, "course": self.course.pk, "sections": [self.jordans.section_id],
+            "assessment_id": assessment.pk, "course": self.course.pk, "preferred_date": self.preferred_date.isoformat(),
         })
         self.assertEqual(response.status_code, 403)
-        self.assertEqual(list(assessment.teaching_assignments.all()), [self.assignment])
+        self.assertEqual(assessment.preferred_date, self.preferred_date)

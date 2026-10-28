@@ -1,4 +1,4 @@
-{% load static %}
+{% load static tz %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -48,67 +48,87 @@
 
       <main class="profile-main">
         <div class="page-intro">
-          <p class="breadcrumb">Evaluations / {% if profile_current_cycle %}{{ profile_current_cycle.semester }}{% else %}Current cycle{% endif %}</p>
-          <h1>Sign up for evaluation</h1>
-          <p>Choose a course, then select up to three sections whose scheduled meeting times could be used for your classroom observation.</p>
+          <p class="breadcrumb">Evaluations / {{ signup_semester|default:'Current cycle' }}</p>
+          <h1>{% if signup_editing %}Edit evaluation sign-up{% elif signup_assessment %}Your evaluation sign-up{% else %}Sign up for evaluation{% endif %}</h1>
+          <p>{% if signup_assessment and not signup_editing %}Review your saved course and preferred observation day.{% else %}Choose a course, then pick a day that works for your classroom observation.{% endif %}</p>
         </div>
 
         <div class="signup-layout">
+          {% if signup_show_form %}
           <form method="post" class="signup-form" id="evaluation-signup-form">
             {% csrf_token %}
             {% if signup_assessment_id %}<input type="hidden" name="assessment_id" value="{{ signup_assessment_id }}">{% endif %}
             <section class="home-card signup-card">
               <div>
                 <h2>Classroom observation</h2>
-                <p>Sections represent different offerings of the same course. Each section can have its own meeting days and time.</p>
+                <p>Let us know which course you would like observed and when you are available.</p>
               </div>
 
               <label class="field-label-control">Course
-                <select name="course" id="course-select">
+                <select name="course" id="course-select" required>
                   <option value="">Select a course</option>
-                  {% regroup profile_teaching_assignments by course as course_groups %}
-                  {% for group in course_groups %}
-                    <option value="{{ group.list.0.course_id }}" {% if selected_course == group.list.0.course_id|stringformat:'s' %}selected{% endif %}>{{ group.grouper }} · {{ group.list.0.title }}</option>
+                  {% for course in signup_courses %}
+                    <option value="{{ course.id }}" {% if selected_course == course.id|stringformat:'s' %}selected{% endif %}>{{ course.label }} · {{ course.title }}</option>
                   {% endfor %}
                 </select>
               </label>
 
               <div class="home-divider"></div>
 
-              <fieldset class="section-fieldset">
-                <div class="section-picker-heading">
-                  <div><legend>Choose observation sections</legend><p>Select one to three section/time options for the committee to use when coordinating the observation.</p></div>
-                  <span class="semester-pill" id="selection-count">{{ selected_sections|length }} of 3 selected</span>
+              <div class="observation-date-picker">
+                <div class="calendar-intro"><h3>Choose your preferred day</h3><p>Highlighted dates are days your selected course meets. The observation will be confirmed with your observer.</p></div>
+                <label class="field-label-control" id="date-fallback">Preferred day
+                  <input type="date" name="preferred_date" id="preferred-date" value="{{ selected_date }}" min="{{ signup_calendar.min_date }}" max="{{ signup_calendar.max_date }}" required>
+                </label>
+                <div class="observation-calendar" id="observation-calendar" hidden>
+                  <div class="calendar-toolbar">
+                    <h4 id="calendar-month" aria-live="polite"></h4>
+                    <div class="calendar-navigation">
+                      <button type="button" id="calendar-previous" aria-label="Previous month">‹</button>
+                      <button type="button" id="calendar-next" aria-label="Next month">›</button>
+                    </div>
+                  </div>
+                  <div class="calendar-weekdays" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+                  <div class="calendar-days" id="calendar-days" role="group" aria-labelledby="calendar-month"></div>
+                  <div class="calendar-legend"><span><i class="available-marker"></i>Available</span><span><i class="selected-marker"></i>Selected</span></div>
                 </div>
-
-                <div id="section-placeholder" class="section-placeholder">Select a course to view its sections</div>
-                <div id="section-table" class="section-table" hidden>
-                  <div class="section-table-head"><span></span><span>Section</span><span>Days</span><span>Time</span><span>Location</span></div>
-                  {% for assignment in profile_teaching_assignments %}
-                    <label class="section-option" data-course="{{ assignment.course_id }}">
-                      <input type="checkbox" name="sections" value="{{ assignment.section_id }}" {% if assignment.section_id|stringformat:'s' in selected_sections %}checked{% endif %}>
-                      <div><span class="mobile-label">Section</span><strong>{{ assignment.course }}.{{ assignment.section }}</strong></div>
-                      <div><span class="mobile-label">Days</span><span>{% for meeting in assignment.meetings %}{{ meeting.get_weekday_display }}{% if not forloop.last %} / {% endif %}{% empty %}Unknown{% endfor %}</span></div>
-                      <div><span class="mobile-label">Time</span><span>{% for meeting in assignment.meetings %}{% if meeting.start_time and meeting.end_time %}{{ meeting.start_time|time:'g:i A' }}–{{ meeting.end_time|time:'g:i A' }}{% else %}Unknown{% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}Unknown{% endfor %}</span></div>
-                      <div><span class="mobile-label">Location</span><span>{{ assignment.location }}</span><small>{{ assignment.modality }}</small></div>
-                    </label>
-                  {% endfor %}
-                </div>
-              </fieldset>
+                <p class="calendar-selection" id="calendar-selection" role="status" aria-live="polite">Choose a course to see available days.</p>
+              </div>
             </section>
 
             {% if signup_error %}<p class="form-error">{{ signup_error }}</p>{% endif %}
             <div class="signup-submit-row">
-              <p>{% if profile_current_cycle and profile_current_cycle.due_date %}Sign-up due {{ profile_current_cycle.due_date|date:'F j' }}{% else %}Current evaluation cycle{% endif %}</p>
-              <button class="primary-button" type="submit" {% if not signup_eligible %}disabled{% endif %}>Submit sign-up <span>→</span></button>
+              <p>{% include 'accounts/_signup_deadline.html' %}</p>
+              {% if signup_editing %}<a href="{% url 'accounts:faculty_evaluation_signup' %}">Cancel</a>{% endif %}
+              <button class="primary-button" id="signup-submit" data-allowed="{{ signup_eligible|yesno:'true,false' }}" data-editing="{{ signup_editing|yesno:'true,false' }}" type="submit" {% if not signup_eligible %}disabled{% endif %}>{% if signup_editing %}Save changes{% else %}Submit sign-up{% endif %} <span>→</span></button>
             </div>
           </form>
+          {% else %}
+          <section class="home-card signup-card">
+            <div>
+              <h2>{% if signup_assessment.status == 'cancelled' %}Your sign-up was cancelled{% else %}You're already signed up{% endif %}</h2>
+              <p>Your evaluation sign-up for {{ signup_semester }} has been saved.</p>
+            </div>
+            <p>Status: {{ signup_assessment.get_status_display }}</p>
+            <div>
+              <h3>Course</h3>
+              <p>{% if signup_assessment.course %}{{ signup_assessment.course }} · {{ signup_assessment.course.title }}{% else %}Choose a course when editing your sign-up.{% endif %}</p>
+              <h3>Preferred observation day</h3>
+              <p>{% if signup_assessment.preferred_date %}{{ signup_assessment.preferred_date|date:'l, F j, Y' }}{% else %}No preferred day selected yet. Edit your sign-up to choose one.{% endif %}</p>
+            </div>
+            <p>{% include 'accounts/_signup_deadline.html' %}</p>
+            {% if signup_error %}<p class="form-error">{{ signup_error }}</p>{% endif %}
+            {% if signup_can_edit %}
+              <a class="primary-button" href="{% url 'accounts:faculty_evaluation_signup' %}?edit=1">Edit course or day</a>
+            {% endif %}
+          </section>
+          {% endif %}
 
           <aside class="home-card next-card">
             <h2>What happens next</h2>
             <div class="workflow-list">
-              <div class="workflow-step active"><span>1</span><div><strong>Sign up</strong><p>Choose a course and up to three section/time options.</p></div></div>
-              <div class="workflow-step"><span>2</span><div><strong>Coordinate observation</strong><p>The committee uses your selected sections while coordinating an eligible observer.</p></div></div>
+              <div class="workflow-step active"><span>1</span><div><strong>Sign up</strong><p>Choose a course and your preferred observation day.</p></div></div>
+              <div class="workflow-step"><span>2</span><div><strong>Coordinate observation</strong><p>Your preferred day is confirmed while coordinating an eligible observer.</p></div></div>
               <div class="workflow-step"><span>3</span><div><strong>Complete evaluation</strong><p>The observation and required evaluation steps are completed and tracked.</p></div></div>
             </div>
           </aside>
@@ -121,48 +141,14 @@
   <div class="confirmation-overlay">
     <div class="confirmation-card">
       <div class="confirmation-check">✓</div>
-      <h2>Sign-Up Submitted!</h2>
-      <p>Your evaluation sign-up and selected sections have been saved.</p>
+      <h2>{% if signup_updated %}Changes saved{% else %}Sign-Up Submitted!{% endif %}</h2>
+      <p>{% if signup_updated %}Your course and preferred observation day have been updated.{% else %}Your course and preferred observation day have been saved.{% endif %}</p>
       <a class="primary-button" href="{% url 'accounts:faculty_dashboard' %}">Back to Home</a>
     </div>
   </div>
   {% endif %}
 
-  <script>
-    const select = document.getElementById('course-select');
-    const options = [...document.querySelectorAll('.section-option')];
-    const table = document.getElementById('section-table');
-    const placeholder = document.getElementById('section-placeholder');
-    const count = document.getElementById('selection-count');
-
-    function refreshSections() {
-      const course = select.value;
-      let visible = 0;
-      options.forEach(option => {
-        const show = course && option.dataset.course === course;
-        option.hidden = !show;
-        if (show) visible += 1;
-        if (!show) option.querySelector('input').checked = false;
-      });
-      table.hidden = !course || visible === 0;
-      placeholder.hidden = !!course && visible > 0;
-      refreshLimit();
-    }
-
-    function refreshLimit() {
-      const checked = options.filter(option => !option.hidden && option.querySelector('input').checked);
-      count.textContent = `${checked.length} of 3 selected`;
-      options.forEach(option => {
-        const input = option.querySelector('input');
-        input.disabled = checked.length >= 3 && !input.checked;
-        option.classList.toggle('disabled', input.disabled);
-        option.classList.toggle('selected', input.checked);
-      });
-    }
-
-    select.addEventListener('change', refreshSections);
-    options.forEach(option => option.querySelector('input').addEventListener('change', refreshLimit));
-    refreshSections();
-  </script>
+  {{ signup_calendar|json_script:'signup-calendar-data' }}
+  <script src="{% static 'accounts/evaluation_signup.js' %}" defer></script>
 </body>
 </html>

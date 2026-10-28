@@ -1,0 +1,1 @@
+{% load tz %}{% if signup_deadline %}Sign-up deadline: {{ signup_deadline|localtime|date:'F j, Y, g:i A T' }}{% elif signup_cycle %}No sign-up deadline set{% else %}No current evaluation cycle{% endif %}

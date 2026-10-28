@@ -3,6 +3,8 @@ from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.dateformat import format as date_format
 
 from .models import Assessment, EvaluationCycle
 from .services import evaluation_eligibility
@@ -39,6 +41,22 @@ class EligibilityTests(WorkflowFixtures, TestCase):
         self.assertFalse(evaluation_eligibility(self.jordan, at=self.now).allowed)
         self.assertFalse(evaluation_eligibility(self.taylor, at=self.semester.ends_on + timedelta(days=1)).allowed)
 
+    def test_signup_displays_actual_deadline_with_local_time_instead_of_cycle_due_date(self):
+        self.semester.signup_deadline = self.now + timedelta(days=1)
+        self.semester.save()
+        self.cycle.due_date = timezone.localdate(self.now) + timedelta(days=20)
+        self.cycle.save()
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("accounts:faculty_evaluation_signup"))
+        deadline = date_format(timezone.localtime(self.semester.signup_deadline), "F j, Y, g:i A T")
+        self.assertContains(page, f"Sign-up deadline: {deadline}")
+        self.assertNotContains(page, "Sign-up due")
+
+    def test_missing_deadline_is_explicit_on_signup(self):
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("accounts:faculty_evaluation_signup"))
+        self.assertContains(page, "No sign-up deadline set")
+
     def test_ineligible_cycles_are_blocked_on_get_and_forged_post(self):
         self.client.force_login(self.owner)
         url = reverse("accounts:faculty_evaluation_signup")
@@ -54,7 +72,7 @@ class EligibilityTests(WorkflowFixtures, TestCase):
                 with patch("evaluations.services.timezone.now", return_value=self.now):
                     for response in (
                         self.client.get(url),
-                        self.client.post(url, {"course": self.course.pk, "sections": [self.assignment.section_id]}),
+                        self.client.post(url, {"course": self.course.pk, "preferred_date": self.preferred_date.isoformat()}),
                     ):
                         self.assertEqual(response.status_code, 200)
                         self.assertFalse(response.context["signup_submitted"])

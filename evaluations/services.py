@@ -1,7 +1,7 @@
 """Business rules for evaluation enrollment and its initial workflow."""
 
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -79,30 +79,60 @@ def positive_id(value, message):
     return parsed
 
 
-def _selected_assignments(faculty, cycle, course_id, section_ids):
-    course_id = positive_id(course_id, "Please select a course before choosing observation sections.")
-    if not isinstance(section_ids, (list, tuple)) or not section_ids:
-        raise EnrollmentError("Please select at least one section for observation.")
-    if len(section_ids) > 3:
-        raise EnrollmentError("You may select up to three sections for observation.")
-    ids = [positive_id(value, "One or more selected sections are not available for this faculty account.")
-           for value in section_ids]
-    if len(set(ids)) != len(ids):
-        raise EnrollmentError("Select each section only once.")
-    assignments = list(
-        TeachingAssignment.objects.filter(faculty=faculty, section_id__in=ids).select_related("section")
+def course_signup_options(faculty, cycle, *, at=None):
+    """Owned current-term courses and upcoming dates from their recurring meetings."""
+    today = timezone.localdate(reference_time(at))
+    assignments = (
+        TeachingAssignment.objects.filter(faculty=faculty, section__semester=cycle.semester)
+        .select_related("section__course")
+        .prefetch_related("section__meetings")
+        .order_by("section__course__subject_prefix", "section__course__course_number", "section__course_id")
     )
-    if len(assignments) != len(ids):
-        raise EnrollmentError("One or more selected sections are not available for this faculty account.")
-    if any(row.section.course_id != course_id for row in assignments):
-        raise EnrollmentError("Selected sections must all belong to the chosen course.")
-    if any(row.section.semester_id != cycle.semester_id for row in assignments):
-        raise EnrollmentError("Selected sections must belong to the current evaluation semester.")
-    return assignments
+    courses = {}
+    weekdays = {name: index for index, name in enumerate(
+        ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+    )}
+    for assignment in assignments:
+        course = assignment.section.course
+        option = courses.setdefault(course.pk, {
+            "id": course.pk, "label": str(course), "title": course.title, "dates": set(),
+        })
+        for meeting in assignment.section.meetings.all():
+            first = max(today, cycle.semester.starts_on, meeting.starts_on or cycle.semester.starts_on)
+            last = min(cycle.semester.ends_on, meeting.ends_on or cycle.semester.ends_on)
+            first += timedelta(days=(weekdays[meeting.weekday] - first.weekday()) % 7)
+            while first <= last:
+                option["dates"].add(first.isoformat())
+                first += timedelta(days=7)
+    return [{**option, "dates": sorted(option["dates"])} for option in courses.values()]
+
+
+def _selected_course_date(faculty, cycle, course_id, preferred_date, *, at=None):
+    course_id = positive_id(course_id, "Please select a course for observation.")
+    options = course_signup_options(faculty, cycle, at=at)
+    selected = next((option for option in options if option["id"] == course_id), None)
+    if selected is None:
+        raise EnrollmentError("This course is not available for your current evaluation semester.")
+    if isinstance(preferred_date, str):
+        try:
+            if len(preferred_date) != 10:
+                raise ValueError
+            preferred_date = date.fromisoformat(preferred_date)
+        except ValueError:
+            raise EnrollmentError("Please choose a valid preferred day from the calendar.") from None
+    if not isinstance(preferred_date, date) or isinstance(preferred_date, datetime):
+        raise EnrollmentError("Please choose a preferred day from the calendar.")
+    if preferred_date < timezone.localdate(reference_time(at)):
+        raise EnrollmentError("Choose today or a future observation day.")
+    if not cycle.semester.starts_on <= preferred_date <= cycle.semester.ends_on:
+        raise EnrollmentError("Choose an observation day within the current evaluation semester.")
+    if preferred_date.isoformat() not in selected["dates"]:
+        raise EnrollmentError("Choose a highlighted day when your selected course meets.")
+    return course_id, preferred_date
 
 
 @transaction.atomic
-def enroll(user, course_id, section_ids, *, assessment_id=None, at=None):
+def enroll(user, course_id, preferred_date, *, assessment_id=None, at=None):
     """Create once; an explicit assessment ID edits that same signup.
 
     Serialize creates on the cycle (including when no assessment exists yet).
@@ -121,7 +151,7 @@ def enroll(user, course_id, section_ids, *, assessment_id=None, at=None):
     decision = evaluation_eligibility(faculty, at=at)
     if not decision.allowed or decision.cycle.pk != cycle.pk:
         raise EnrollmentError(decision.reason or "The evaluation cycle changed. Please reload the form.")
-    assignments = _selected_assignments(faculty, cycle, course_id, section_ids)
+    course_id, preferred_date = _selected_course_date(faculty, cycle, course_id, preferred_date, at=at)
     if assessment_id is not None:
         assessment = Assessment.objects.select_for_update().filter(pk=assessment_id).first()
         if assessment is None:
@@ -130,17 +160,22 @@ def enroll(user, course_id, section_ids, *, assessment_id=None, at=None):
         if assessment.cycle_id != cycle.pk:
             raise EnrollmentError("This signup does not belong to the current evaluation cycle.")
         if assessment.status != Assessment.Status.SIGNED_UP:
-            raise EnrollmentError("Sections can only be edited while the evaluation is signed up.")
+            raise EnrollmentError("Your course and day can only be edited while the evaluation is signed up.")
+        if assessment.course_id == course_id and assessment.preferred_date == preferred_date:
+            raise EnrollmentError("This course and day are already saved. Choose a different day or course to make a change.")
     else:
         try:
             with transaction.atomic():
-                assessment = Assessment.objects.create(faculty=faculty, cycle=cycle)
+                assessment = Assessment.objects.create(
+                    faculty=faculty, cycle=cycle, course_id=course_id, preferred_date=preferred_date,
+                )
         except IntegrityError:
             if Assessment.objects.filter(cycle=cycle).exists():
-                raise EnrollmentError("An evaluation signup already exists for this cycle. Open it to edit your sections.") from None
+                raise EnrollmentError("An evaluation signup already exists for this cycle. Open it to edit your course or day.") from None
             raise
-    assessment.teaching_assignments.set(assignments)
-    assessment.save(update_fields=["updated_at"])
+    assessment.course_id = course_id
+    assessment.preferred_date = preferred_date
+    assessment.save(update_fields=["course", "preferred_date", "updated_at"])
     return assessment
 
 

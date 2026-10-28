@@ -42,15 +42,15 @@ class WorkflowConcurrencyTests(WorkflowFixtures, TransactionTestCase):
     def test_concurrent_enrollment_creates_exactly_one_assessment(self):
         def action(index):
             user = get_user_model().objects.get(pk=self.owner.pk)
-            enroll(user, self.course.pk, [self.assignment.section_id], at=self.now)
+            enroll(user, self.course.pk, self.preferred_date, at=self.now)
             return "created"
         results = self.race(action)
         self.assertCountEqual(results, ["created", "EnrollmentError"])
         self.assertEqual(Assessment.objects.count(), 1)
-        self.assertEqual(Assessment.teaching_assignments.through.objects.count(), 1)
+        self.assertEqual(Assessment.objects.get().preferred_date, self.preferred_date)
 
     def test_concurrent_request_creation_creates_exactly_one_active_request(self):
-        assessment = enroll(self.owner, self.course.pk, [self.assignment.section_id], at=self.now)
+        assessment = enroll(self.owner, self.course.pk, self.preferred_date, at=self.now)
         assessment = change_assessment_status(self.committee, assessment, "candidates_ready")
 
         def action(index):
@@ -64,7 +64,7 @@ class WorkflowConcurrencyTests(WorkflowFixtures, TransactionTestCase):
         self.assertEqual(assessment.status, "requested")
 
     def test_racing_responses_commit_only_one_terminal_result(self):
-        assessment = enroll(self.owner, self.course.pk, [self.assignment.section_id], at=self.now)
+        assessment = enroll(self.owner, self.course.pk, self.preferred_date, at=self.now)
         assessment = change_assessment_status(self.committee, assessment, "candidates_ready")
         row = create_observer_request(self.owner, assessment, self.jordan.pk, at=self.now)
 

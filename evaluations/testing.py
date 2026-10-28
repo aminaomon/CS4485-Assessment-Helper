@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from accounts import roles
 from accounts.models import FacultyAccountLink
-from courses.models import Course, Section, Semester, TeachingAssignment
+from courses.models import Course, Section, SectionMeeting, Semester, TeachingAssignment
 from faculty.models import Faculty
 
 from .models import EvaluationCycle
@@ -19,6 +19,8 @@ class WorkflowFixtures:
     def setUpTestData(cls):
         cls.now = timezone.now()
         today = timezone.localdate(cls.now)
+        cls.preferred_date = today + timedelta(days=1)
+        cls.alternate_date = cls.preferred_date + timedelta(days=7)
         cls.semester = Semester.objects.create(
             code="Current term",
             starts_on=today - timedelta(days=30),
@@ -54,4 +56,5 @@ class WorkflowFixtures:
     @classmethod
     def teach(cls, faculty, number, *, course=None, semester=None):
         section = Section.objects.create(course=course or cls.course, semester=semester or cls.semester, number=number)
+        SectionMeeting.objects.create(section=section, weekday=cls.preferred_date.strftime("%A").lower())
         return TeachingAssignment.objects.create(faculty=faculty, section=section)

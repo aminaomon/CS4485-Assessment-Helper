@@ -12,7 +12,7 @@ from django.test import TestCase
 from django.utils import timezone
 from django.urls import reverse
 
-from courses.models import Course, Section, Semester, TeachingAssignment
+from courses.models import Course, Section, SectionMeeting, Semester, TeachingAssignment
 from evaluations.models import EvaluationCycle
 from faculty.models import Faculty
 
@@ -45,6 +45,7 @@ class FacultyAuthorizationTests(TestCase):
         # A semester around today, so sign-up treats it as the current cycle
         # whenever the tests run.
         today = timezone.localdate()
+        cls.preferred_date = today + datetime.timedelta(days=1)
         cls.semester = Semester.objects.create(
             code="Current Term",
             starts_on=today - datetime.timedelta(days=30),
@@ -85,6 +86,7 @@ class FacultyAuthorizationTests(TestCase):
             department="Computer Science",
         )
         section = Section.objects.create(course=course, semester=cls.semester, number="001")
+        SectionMeeting.objects.create(section=section, weekday=cls.preferred_date.strftime("%A").lower())
         TeachingAssignment.objects.create(faculty=faculty, section=section)
         return section
 
@@ -92,12 +94,14 @@ class FacultyAuthorizationTests(TestCase):
         self.assertTrue(self.client.login(username=username, password=PASSWORD))
 
     def signup(self, section, extra_sections=()):
-        """Submit sign-up for `section`'s course, choosing it plus any extras."""
-        sections = [section, *extra_sections]
-        return self.client.post(SIGNUP_URL, {
+        """Submit the owned course and a meeting day; forged section fields are rejected."""
+        data = {
             "course": str(section.course_id),
-            "sections": [str(s.pk) for s in sections],
-        })
+            "preferred_date": self.preferred_date.isoformat(),
+        }
+        if extra_sections:
+            data["sections"] = [str(s.pk) for s in extra_sections]
+        return self.client.post(SIGNUP_URL, data)
 
     def assert_signup_rejected(self, response):
         # Checks the outcome, not the exact error wording, so UI copy can change.
@@ -163,27 +167,27 @@ class FacultyAuthorizationTests(TestCase):
 
     # --- Actions on another professor's record: denied ----------------------
 
-    def test_signup_accepts_own_section(self):
+    def test_signup_accepts_owned_course_and_meeting_day(self):
         self.login("taylor")
         response = self.signup(self.taylor_section)
         self.assertTrue(response.context["signup_submitted"])
         self.assertEqual(response.context["signup_error"], "")
 
-    def test_signup_rejects_another_faculty_section(self):
+    def test_signup_rejects_another_faculty_course(self):
         self.login("taylor")
         response = self.signup(self.jordan_section)
         self.assert_signup_rejected(response)
         self.assertNotContains(response, "Jordan Private Seminar")
 
-    def test_signup_rejects_own_section_mixed_with_another(self):
+    def test_signup_rejects_forged_legacy_sections(self):
         self.login("taylor")
         response = self.signup(self.taylor_section, [self.jordan_section])
         self.assert_signup_rejected(response)
 
-    def test_signup_rejects_nonexistent_section(self):
+    def test_signup_rejects_nonexistent_course(self):
         self.login("taylor")
         response = self.client.post(SIGNUP_URL, {
-            "course": str(self.taylor_section.course_id), "sections": ["999999"],
+            "course": "999999", "preferred_date": self.preferred_date.isoformat(),
         })
         self.assert_signup_rejected(response)
 

@@ -9,7 +9,7 @@ from .testing import WorkflowFixtures
 
 class AssessmentStatusTests(WorkflowFixtures, TestCase):
     def setUp(self):
-        self.assessment = enroll(self.owner, self.course.pk, [self.assignment.section_id], at=self.now)
+        self.assessment = enroll(self.owner, self.course.pk, self.preferred_date, at=self.now)
 
     def test_committee_without_faculty_link_can_prepare_and_escalate(self):
         ready = change_assessment_status(self.committee, self.assessment, "candidates_ready")

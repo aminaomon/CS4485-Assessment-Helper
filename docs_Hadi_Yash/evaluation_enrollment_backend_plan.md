@@ -5,6 +5,12 @@
 **Owners:** Giuseppe and Yash; Hadi for workflow authorization
 **Status:** Implemented and validated; one commit per card on this branch only.
 
+**October 28 requirement update:** Signup now selects a **course and one preferred
+observation date**, using a month calendar. This supersedes the section-selection
+requirements in the original plan below. Existing section selections remain as
+historical data; new signups do not choose or write section selections. See the
+current implementation handoff and revision notes in Sections 10–11.
+
 Implementation uses the proposed defaults below: `due` and `active` cycles are
 eligible; the existing cycle is authoritative for rank/history; aware signup
 deadlines are inclusive. Candidate ranking and list generation remain deferred.
@@ -240,14 +246,14 @@ named stash on `kerk/evaluation-enrollment`, outside these commits.
 - `evaluation_eligibility(faculty, at=...)` returns `allowed`, `reason`, and
   `cycle`. An aware datetime supplies an exact reference instant; a date means
   midnight in `TIME_ZONE`. Production HTTP handlers always use the server clock.
-- `enroll(user, course_id, section_ids, assessment_id=None, at=None)` creates a
+- `enroll(user, course_id, preferred_date, assessment_id=None, at=None)` creates a
   new assessment. Supplying its ID explicitly edits the same assessment and
-  replaces its selected sections; repeating creation is an error.
-- The signup form uses numeric course IDs without changing its layout. GET
-  preselects saved sections and supplies the hidden assessment ID for edits.
+  changes its course/date; repeating creation or an identical edit is an error.
+- The signup form uses numeric course IDs and a month calendar. GET shows the
+  saved enrollment first; `?edit=1` explicitly opens the form to change course/day.
 - A unique cycle relationship and a lock on the cycle serialize simultaneous
-  signup attempts. Selection validation happens before writes, and the
-  assessment and many-to-many changes share a transaction.
+  signup attempts. Course/date validation happens before writes, and the save
+  occurs in the same transaction as its workflow checks.
 
 ### Initial workflow and permissions
 
@@ -300,7 +306,7 @@ transitions return 409. Unknown record IDs return 404.
 | `/evaluations/<assessment_id>/observer-requests/` | GET, POST | Authorized history/create |
 | `/evaluations/observer-requests/<request_id>/` | GET, POST | Read/respond/cancel |
 
-POST bodies are JSON objects. Enrollment accepts `course_id`, `section_ids`, and
+POST bodies are JSON objects. Enrollment accepts `course_id`, `preferred_date`, and
 an optional `assessment_id` for an edit. Status changes require `status` and
 `expected_status`. Request creation accepts `candidate_id`; responses accept
 `status`. Actor IDs, client clocks, and client-provided workflow timestamps are
@@ -324,3 +330,45 @@ the existing fictional seeds then passed signup, same-row edit, foreign-section
 denial, and pending-to-accepted observer workflow checks. The application's
 configured database was left untouched because its local user cannot create
 test databases and it may contain work from another branch.
+
+## 11. Course and preferred-day revision
+
+The current signup flow asks faculty to choose one owned current-semester course
+and one preferred date. The small month calendar highlights dates derived from
+that course's recurring teaching meetings. Past dates, dates outside the
+semester, and nonmeeting dates cannot be selected. The server independently
+validates the same rules, including deadline, faculty role, and ownership checks.
+Courses without known upcoming meeting dates show a schedule-confirmation
+message instead of inventing availability. This is a preferred date, not a
+confirmed observation booking or a Google Calendar connection.
+
+`Assessment.course` and `Assessment.preferred_date` persist the selection. The
+new `evaluations.0003_assessment_course_assessment_preferred_date_and_more`
+migration derives an existing course from historical assignments when it is
+unambiguous, preserves the original enrollment and its historical associations,
+and leaves its preferred date empty for the faculty member to choose explicitly.
+New signups do not use the legacy `teaching_assignments` relationship. The API
+rejects legacy `section_ids` payloads with a clear error. Eligibility responses
+also include the faculty member's own course options and available dates.
+
+After signup, the page shows **You're already signed up**, the saved course/day,
+and the current status. **Edit course or day** opens a separate **Save changes**
+form while permitted. Repeated creation and identical resubmission do not create
+another record, update its audit timestamp, or display a new signup confirmation.
+
+The displayed signup deadline now comes from `Semester.signup_deadline`, with
+the application timezone and time of day, rather than `EvaluationCycle.due_date`.
+No deadline is invented for the seeded data. To test deadlines in the running
+preview, sign in as `demo.admin`, open `/admin/courses/semester/`, choose `26f`,
+and set **Signup deadline** to a future date/time. A past deadline blocks signup
+and edits, including direct POSTs. Clear it afterward to return to unrestricted
+signup within the semester. The preview is on port 8001 and uses its own database.
+
+Validation: **213 tests passed** on PostgreSQL, including duplicate/concurrent
+requests, authorization, calendar meeting recurrence, invalid dates, legacy
+record editing, deadlines, and observer workflows. The preview migration was
+checked against its existing enrollment and preserved the original record and
+historical selections. A real Chromium check passed date selection, month
+navigation, course-change reset, saved-enrollment behavior, and the mobile layout
+at 390px, with no JavaScript errors. The application's original database and
+`main` branch remain unchanged.

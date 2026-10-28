@@ -23,7 +23,7 @@ from .services import (
 
 class ObserverRequestTests(WorkflowFixtures, TestCase):
     def setUp(self):
-        signed_up = enroll(self.owner, self.course.pk, [self.assignment.section_id], at=self.now)
+        signed_up = enroll(self.owner, self.course.pk, self.preferred_date, at=self.now)
         self.assessment = change_assessment_status(self.committee, signed_up, "candidates_ready")
 
     def request_observer(self, **changes):

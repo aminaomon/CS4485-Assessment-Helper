@@ -138,7 +138,7 @@ class FacultyProfileTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Sign up for evaluation")
         self.assertContains(response, "ENG 101")
-        self.assertContains(response, "Choose observation sections")
+        self.assertContains(response, "Choose your preferred day")
 
     def test_login_page_uses_figma_sign_in_card(self):
         self.client.logout()

@@ -41,6 +41,11 @@ class Assessment(models.Model):
     assessment_id = models.BigAutoField(primary_key=True)
     faculty = models.ForeignKey("faculty.Faculty", on_delete=models.PROTECT, related_name="assessments")
     cycle = models.OneToOneField(EvaluationCycle, on_delete=models.PROTECT, related_name="assessment")
+    course = models.ForeignKey(
+        "courses.Course", on_delete=models.PROTECT, related_name="evaluation_signups", null=True, blank=True,
+    )
+    preferred_date = models.DateField(null=True, blank=True)
+    # Preserve historical section selections; new signups use course/date only.
     teaching_assignments = models.ManyToManyField(
         "courses.TeachingAssignment", related_name="assessments", db_table="assessment_teaching_assignment",
     )
@@ -58,12 +63,20 @@ class Assessment(models.Model):
                 ]),
                 name="assessment_valid_status",
             ),
+            models.CheckConstraint(
+                condition=Q(preferred_date__isnull=True) | Q(course__isnull=False),
+                name="assessment_date_requires_course",
+            ),
         ]
 
     def clean(self):
         super().clean()
         if self.cycle_id and self.faculty_id and self.cycle.faculty_id != self.faculty_id:
             raise ValidationError({"faculty": "The faculty member must own this evaluation cycle."})
+        if self.preferred_date and not self.course_id:
+            raise ValidationError({"course": "Choose a course for the preferred observation day."})
+        if self.preferred_date and self.cycle_id and not self.cycle.semester.starts_on <= self.preferred_date <= self.cycle.semester.ends_on:
+            raise ValidationError({"preferred_date": "Choose a day within the evaluation semester."})
 
     def __str__(self):
         return f"{self.faculty} assessment ({self.get_status_display()})"

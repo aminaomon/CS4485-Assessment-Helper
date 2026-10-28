@@ -2,10 +2,11 @@
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect, render
+from django.utils import timezone
 
 from courses.models import TeachingAssignment
 from evaluations.models import Assessment, EvaluationCycle
-from evaluations.services import EnrollmentError, enroll, evaluation_eligibility
+from evaluations.services import EnrollmentError, course_signup_options, enroll, evaluation_eligibility
 
 from . import roles
 from .decorators import role_required
@@ -143,62 +144,65 @@ def faculty_evaluation_signup(request):
         )
 
     context["signup_submitted"] = False
+    context["signup_updated"] = False
     context["signup_error"] = ""
     context["selected_course"] = request.POST.get("course", "") if request.method == "POST" else ""
-    context["selected_sections"] = request.POST.getlist("sections") if request.method == "POST" else []
+    context["selected_date"] = request.POST.get("preferred_date", "") if request.method == "POST" else ""
 
     decision = evaluation_eligibility(context["faculty"])
+    context["signup_cycle"] = decision.cycle
+    context["signup_deadline"] = decision.cycle.semester.signup_deadline if decision.cycle else None
+    context["signup_semester"] = _semester_label(decision.cycle.semester) if decision.cycle else ""
+    existing = Assessment.objects.filter(cycle=decision.cycle).first() if decision.cycle else None
+    context["signup_courses"] = course_signup_options(context["faculty"], decision.cycle) if decision.cycle else []
     context["signup_eligible"] = decision.allowed
     if not decision.allowed:
         context["signup_error"] = decision.reason
-    else:
-        current_section_ids = {
-            assignment.section_id for assignment in context["teaching_assignments"]
-            if assignment.section.semester_id == decision.cycle.semester_id
-        }
-        context["profile_teaching_assignments"] = [
-            item for item in context["profile_teaching_assignments"]
-            if item["section_id"] in current_section_ids
-        ]
-        existing = Assessment.objects.filter(cycle=decision.cycle).first()
-        if existing is not None:
-            if existing.status != Assessment.Status.SIGNED_UP:
-                context["signup_error"] = "Sections can only be edited while the evaluation is signed up."
-                context["signup_eligible"] = False
-            elif request.method == "GET":
-                selections = list(existing.teaching_assignments.select_related("section"))
-                context["signup_assessment_id"] = existing.pk
-                context["selected_sections"] = [str(row.section_id) for row in selections]
-                context["selected_course"] = str(selections[0].section.course_id) if selections else ""
+    if existing is not None:
+        if existing.status != Assessment.Status.SIGNED_UP:
+            context["signup_eligible"] = False
+            if request.method == "POST" or request.GET.get("edit") == "1":
+                context["signup_error"] = context["signup_error"] or "Your course and day can only be edited while the evaluation is signed up."
+        if request.method == "GET":
+            context["signup_assessment_id"] = existing.pk
+            context["selected_course"] = str(existing.course_id) if existing.course_id else ""
+            context["selected_date"] = existing.preferred_date.isoformat() if existing.preferred_date else ""
 
     if request.method == "POST" and context["signup_eligible"]:
         context["signup_assessment_id"] = request.POST.get("assessment_id", "")
-        selected_sections = context["selected_sections"]
-        valid_section_ids = {
-            str(item["section_id"])
-            for item in context["profile_teaching_assignments"]
-        }
-        if not context["selected_course"]:
-            context["signup_error"] = "Please select a course before choosing observation sections."
-        elif not selected_sections:
-            context["signup_error"] = "Please select at least one section for observation."
-        elif len(selected_sections) > 3:
-            context["signup_error"] = "You may select up to three sections for observation."
-        elif any(section_id not in valid_section_ids for section_id in selected_sections):
-            context["signup_error"] = "One or more selected sections are not available for this faculty account."
+        if request.POST.getlist("sections"):
+            context["signup_error"] = "Section selection is no longer used. Choose a course and preferred day."
         else:
             try:
                 assessment = enroll(
                     request.user,
                     context["selected_course"],
-                    selected_sections,
+                    context["selected_date"],
                     assessment_id=context["signup_assessment_id"] or None,
                 )
             except EnrollmentError as exc:
                 context["signup_error"] = str(exc)
             else:
                 context["signup_submitted"] = True
+                context["signup_updated"] = bool(context["signup_assessment_id"])
                 context["signup_assessment_id"] = assessment.pk
+                existing = assessment
+
+    context["signup_assessment"] = existing
+    context["signup_can_edit"] = existing is not None and context["signup_eligible"]
+    context["signup_editing"] = context["signup_can_edit"] and not context["signup_submitted"] and (
+        request.GET.get("edit") == "1" if request.method == "GET" else bool(request.POST.get("assessment_id"))
+    )
+    context["signup_show_form"] = existing is None or context["signup_editing"]
+    today = timezone.localdate()
+    context["signup_calendar"] = {
+        "today": today.isoformat(),
+        "min_date": max(today, decision.cycle.semester.starts_on).isoformat() if decision.cycle else today.isoformat(),
+        "max_date": decision.cycle.semester.ends_on.isoformat() if decision.cycle else today.isoformat(),
+        "courses": context["signup_courses"],
+        "original_course": str(existing.course_id) if existing and existing.course_id else "",
+        "original_date": existing.preferred_date.isoformat() if existing and existing.preferred_date else "",
+    }
 
     return render(request, "accounts/faculty_evaluation_signup.html", context)
 
