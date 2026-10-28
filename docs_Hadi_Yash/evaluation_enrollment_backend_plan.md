@@ -413,3 +413,92 @@ Five regression tests cover the old constraints, idempotence, preserved history,
 and refusal to silently change conflicting records. The full project suite now
 passes all **218 tests**, and the upgraded local database has no pending
 migrations or model changes.
+
+## 13. UI reference integration
+
+The supplied `src.zip` contains a React prototype. Its calendar, selected-option
+sidebar, status cards, progress indicators, and request-review dialogs are
+adapted into the existing Django frontend. The prototype's sample faculty,
+courses, dates, deadlines, observers, role switcher, and local-only workflow
+state are not imported into the application.
+
+The signup page retains the approved single preferred day. Its month grid marks
+the authenticated faculty member's available course dates; the detail panel
+shows meeting times, locations, and timezones from their linked teaching data.
+Unknown data is labelled as unconfirmed. The sidebar reflects the actual
+selection, supports removing it, and submits through the existing enrollment
+service. Deadlines and duplicate protection remain server-enforced.
+
+Faculty Home now derives its badge, course/day summary, next action, and observer
+details from the persisted cycle, assessment, and accepted request. A saved
+enrollment is no longer presented as a new signup. Legacy enrollments without
+a preferred date are prompted to choose one rather than claiming a date exists.
+
+`/dashboard/faculty/observation-requests/` displays active invitations addressed
+to the current faculty account and the status/history of their own evaluation.
+Review dialogs use the real faculty, course, preferred day, and response deadline.
+Accept, decline, and cancellation forms POST to an authenticated, CSRF-protected
+handler that calls `update_observer_request`; the server rechecks actor and
+state permissions, expiry, and immutable relationships. Declined candidate
+identities stay redacted from the observee's history, and candidates lose detail
+access after declining. Empty lists render empty states without fabricated rows.
+
+The new shared faculty shell keeps navigation consistent across signup, Home,
+and observation requests, including mobile navigation. Profile/password pages
+gain the working observation-requests link. This initial faculty-only scope was
+subsequently expanded to the full frontend in Section 14.
+
+Validation includes database-driven UI and authorization regression tests,
+unchanged migration checks, and real Chromium checks on port 8000 for the status
+dialog, Escape-key dismissal, inbox, calendar selection, meeting previews,
+selected-day sidebar, removal, mobile width, and JavaScript errors. Browser
+checks do not submit changes to the user's enrollment or requests.
+
+## 14. Full frontend integration
+
+The requested scope now includes all application screens in the supplied UI
+reference. The existing Django application serves the layouts and persists
+supported operations; no prototype record lists, client-side accounts, role
+switchers, fixed deadlines, or arbitrary workflow-state controls are imported.
+
+- **Faculty:** Home, calendar signup, saved-enrollment editing, observation
+  invitations and history, profile/teaching history, cycle-detail dialogs, help,
+  evaluation-form and acknowledgment layouts.
+- **Committee:** Live semester selection, enrollment/progress counts, cycle
+  records and editing, authorized initial status transitions, observer request
+  oversight/cancellation, CSV reports, and persistent survey-question editing.
+  Committee access does not require a faculty-account link.
+- **Administration:** Live directory and metrics, faculty search/filter/detail
+  views and editing, explicit account-to-faculty linking, historical teaching
+  details, user/role management with password hashing and lockout protection,
+  course catalog/detail/editing, and recorded import-source coverage.
+- **Accounts:** Django authentication, role-aware navigation, password change
+  and confirmation, token-based password recovery, invalid/expired-link states,
+  access denied, and faculty-not-linked screens. Password-reset templates are
+  namespaced under `accounts/` to avoid Django admin template overrides.
+
+Evaluation-form and acknowledgment screens reflect the current backend's actual
+readiness. They are read-only while post-observation records are not implemented;
+forged submissions return 409 without changing the assessment. This frontend
+does not invent observation completion, evaluation narratives, signatures, or
+completed reports. Candidate ranking, confirmed scheduling, and multi-option
+availability retain their existing scope boundaries.
+
+The additive `evaluations.0005_surveyconfiguration` migration stores approved
+questions per semester and the account that last updated them. It was applied
+to the running local database. Questions start unconfigured until a committee
+member saves them; there are no fabricated approved defaults.
+
+Password recovery uses Django's standard tokens and configured email backend.
+Local debug mode defaults to the console mail backend; production delivery is
+configured through `DJANGO_EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`,
+`EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, and
+`DEFAULT_FROM_EMAIL`. No recovery emails were sent by live browser verification;
+email-flow tests use the in-memory test backend.
+
+Validation: **249 project tests passed**, including role restrictions, account
+and faculty writes, preserved links, survey persistence, reports, secure recovery,
+and unavailable-workflow guards. The live browser check covers 32 screens and
+role routes at desktop and mobile widths. Migration/model checks pass. Browser
+checks use temporary sessions and do not submit business-record changes. All
+commits remain on `kerk/new-work`; `main` is unchanged.

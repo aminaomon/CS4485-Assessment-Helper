@@ -1,94 +1,57 @@
-{% load static %}
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Faculty dashboard · Assessment Helper</title>
-  <link rel="stylesheet" href="{% static 'accounts/faculty_profile.css' %}">
-</head>
-<body class="figma-body">
-  <div class="app-shell">
-    <header class="app-header">
-      <div class="brand">
-        <span class="brand-mark"><img src="{% static 'accounts/figma/457d5.svg' %}" alt=""></span>
-        <span class="brand-name">Assessment Helper</span>
-      </div>
-      <div class="header-actions">
-        <span class="concept-label">Concept draft · Sample data</span>
-        <div class="account-cluster">
-          <span class="avatar">{{ faculty_initials }}</span>
-          <span class="account-name">{{ faculty.display_name }}</span>
-          <details class="account-menu">
-            <summary aria-label="Open account menu"><img src="{% static 'accounts/figma/a89b4.svg' %}" alt=""></summary>
-            <div class="account-menu-panel">
-              <a href="{% url 'accounts:faculty_profile' %}">Profile &amp; teaching history</a>
-              <a href="{% url 'accounts:password_change' %}">Change password</a>
-              <div class="menu-divider"></div>
-              <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form>
-            </div>
-          </details>
-        </div>
-      </div>
-    </header>
+{% extends 'accounts/faculty_base.html' %}
+{% block title %}Faculty dashboard{% endblock %}
+{% block faculty_content %}
+<div class="page-intro">
+  <p class="breadcrumb">Home / Faculty</p>
+  <h1>Welcome back, {{ faculty_first_name }}</h1>
+  <p>Your evaluations and classroom observations, in one place.</p>
+</div>
 
-    <div class="workspace">
-      <aside class="sidebar">
-        <div class="sidebar-top">
-          <p class="workspace-label">FACULTY WORKSPACE</p>
-          <nav class="sidebar-nav" aria-label="Faculty workspace">
-            <a href="{% url 'accounts:faculty_dashboard' %}" class="nav-item active"><img src="{% static 'accounts/figma/52a44.svg' %}" alt=""><span>Home</span></a>
-            <a href="{% url 'accounts:faculty_evaluation_signup' %}" class="nav-item"><img src="{% static 'accounts/figma/cdd21.svg' %}" alt=""><span>Evaluation sign-up</span></a>
-            <span class="nav-item"><img src="{% static 'accounts/figma/0a493.svg' %}" alt=""><span>Observation requests</span></span>
-            <a href="{% url 'accounts:faculty_profile' %}" class="nav-item"><img src="{% static 'accounts/figma/5029c.svg' %}" alt=""><span>Profile &amp; teaching history</span></a>
-          </nav>
-        </div>
-        <div class="help-item"><img src="{% static 'accounts/figma/97a30.svg' %}" alt=""><span>Help &amp; guidance</span></div>
-      </aside>
+{% if evaluation_summary.deadline and evaluation_summary.status == 'signup_required' %}
+<div class="workflow-banner {% if evaluation_summary.deadline_passed %}expired{% endif %}">
+  <strong>{% if evaluation_summary.deadline_passed %}Evaluation sign-up has closed{% else %}Evaluation sign-up closes {{ evaluation_summary.deadline|date:'F j' }}{% endif %}</strong>
+  <p>Sign-up deadline: {{ evaluation_summary.deadline|date:'F j, Y, g:i A T' }}. {% if not evaluation_summary.deadline_passed %}Choose a course and your preferred observation day before the deadline.{% else %}Contact the Assessment Committee to review your next step.{% endif %}</p>
+</div>
+{% endif %}
 
-      <main class="profile-main">
-        <div class="page-intro">
-          <p class="breadcrumb">Home / Faculty</p>
-          <h1>Welcome back, {{ faculty.display_name|truncatewords:1 }}</h1>
-          <p>Your evaluations and classroom observations, in one place.</p>
-        </div>
-
-        <div class="home-grid">
-          <section class="home-card home-cycle-card">
-            <h2>Your evaluation cycle</h2>
-            {% if profile_current_cycle %}
-              <div class="home-cycle-title"><strong>{{ profile_current_cycle.semester }}</strong><span class="status-pill status-{{ profile_current_cycle.status }}">{{ profile_current_cycle.status_label }}</span></div>
-              <p>{% if profile_current_cycle.status == 'due' %}Choose a course and select up to three section meeting times for your classroom observation.{% elif profile_current_cycle.status == 'active' %}Your current evaluation workflow is in progress.{% else %}Your current evaluation cycle is complete.{% endif %}</p>
-              <div class="home-divider"></div>
-              <div class="home-action-row">
-                <div><span>NEXT ACTION</span><strong>{{ profile_current_cycle.next_action }}</strong></div>
-                {% if profile_current_cycle.status != 'complete' %}<a class="primary-button" href="{% url 'accounts:faculty_evaluation_signup' %}">Start sign-up <span>→</span></a>{% endif %}
-              </div>
-            {% else %}
-              <p>No evaluation cycle is currently linked to your faculty record.</p>
-            {% endif %}
-          </section>
-
-          <section class="home-card">
-            <h2>Your teaching profile</h2>
-            <div><strong class="profile-name">{{ faculty.display_name }}</strong><p>{{ faculty.school|default:faculty.department }}</p></div>
-            <p>Review your courses and past evaluation cycles.</p>
-            <a class="text-link" href="{% url 'accounts:faculty_profile' %}">View profile &amp; teaching history <span>→</span></a>
-          </section>
-        </div>
-
-        <section class="home-card observation-card">
-          <h2>Observation request</h2>
-          <div class="observation-content">
-            <div>
-              <div class="observation-title"><strong>No pending observation requests</strong><span class="semester-pill">Coming in Observer Matching sprint</span></div>
-              <p>Observation invitations will appear here once observer matching is enabled.</p>
-            </div>
-            <button class="secondary-button" type="button" disabled>Review request</button>
-          </div>
-        </section>
-      </main>
+<div class="home-grid">
+  <section class="home-card home-cycle-card">
+    <h2>Your evaluation cycle</h2>
+    {% if evaluation_summary.cycle %}
+    <div class="home-cycle-title"><strong>{{ evaluation_summary.semester_label }}</strong><span class="status-pill tone-{{ evaluation_summary.tone }}">{{ evaluation_summary.label }}</span></div>
+    <p>{{ evaluation_summary.description }}</p>
+    {% if evaluation_summary.assessment %}
+    <button class="evaluation-detail-preview" type="button" data-dialog-open="evaluation-details">
+      {% if evaluation_summary.observer %}<div><span>OBSERVER</span><strong>{{ evaluation_summary.observer.display_name }}</strong></div>{% endif %}
+      <div><span>COURSE</span><strong>{{ evaluation_summary.assessment.course|default:'Not selected' }}</strong></div>
+      <div><span>PREFERRED DAY</span><strong>{{ evaluation_summary.assessment.preferred_date|date:'M j, Y'|default:'Not selected' }}</strong></div>
+    </button>
+    {% endif %}
+    <div class="home-divider"></div>
+    <div class="home-action-row">
+      <div><span>NEXT ACTION</span><strong>{{ evaluation_summary.next_action }}</strong></div>
+      {% if evaluation_summary.action_label %}<a class="primary-button" href="{{ evaluation_summary.action_url }}">{{ evaluation_summary.action_label }} <span>→</span></a>{% endif %}
     </div>
+    {% else %}<p>{{ evaluation_summary.description }}</p>{% endif %}
+  </section>
+  <section class="home-card">
+    <h2>Your teaching profile</h2>
+    <div><strong class="profile-name">{{ faculty.display_name }}</strong><p>{{ faculty.school|default:faculty.department }}</p></div>
+    <p>Review your courses and past evaluation cycles.</p>
+    <a class="text-link" href="{% url 'accounts:faculty_profile' %}">View profile &amp; teaching history <span>→</span></a>
+  </section>
+</div>
+
+<section class="home-card observation-card">
+  <div class="workflow-section-heading"><div><h2>Observation requests</h2><p>Invitations for you to serve as an observer for another faculty member.</p></div><a class="text-link" href="{% url 'accounts:faculty_observation_requests' %}">View all requests →</a></div>
+  {% for invitation in incoming_requests %}
+  <div class="request-preview">
+    <div><div class="observation-title"><strong>{{ invitation.faculty_name }}{% if invitation.course %} · {{ invitation.course }}{% endif %}</strong><span class="status-pill tone-amber">{% if invitation.expired %}Response deadline passed{% else %}Awaiting your response{% endif %}</span></div><p>Preferred day: {{ invitation.preferred_date|date:'l, F j'|default:'To be confirmed' }}</p></div>
+    <a class="secondary-button" href="{% url 'accounts:faculty_observation_requests' %}#invitation-{{ invitation.id }}">Review request</a>
   </div>
-</body>
-</html>
+  {% empty %}
+  <div class="request-empty"><strong>No pending observation requests</strong><p>Invitations addressed to you will appear here.</p></div>
+  {% endfor %}
+</section>
+{% if evaluation_summary.assessment %}{% include 'accounts/_evaluation_details_dialog.html' %}{% endif %}
+{% endblock %}

@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
-from . import views
+from . import views, workspace_views
 
 app_name = "accounts"
 
@@ -13,6 +13,12 @@ urlpatterns = [
     ),
     # Django 5 LogoutView accepts POST only (CSRF-protected).
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("accounts/password/reset/", auth_views.PasswordResetView.as_view(
+        template_name="accounts/password_reset_form.html", email_template_name="accounts/password_reset_email.txt",
+        subject_template_name="accounts/password_reset_subject.txt", success_url=reverse_lazy("accounts:password_reset_done")), name="password_reset"),
+    path("accounts/password/reset/done/", auth_views.PasswordResetDoneView.as_view(template_name="accounts/password_reset_done.html"), name="password_reset_done"),
+    path("accounts/password/reset/<uidb64>/<token>/", auth_views.PasswordResetConfirmView.as_view(template_name="accounts/password_reset_confirm.html", success_url=reverse_lazy("accounts:password_reset_complete")), name="password_reset_confirm"),
+    path("accounts/password/reset/complete/", auth_views.PasswordResetCompleteView.as_view(template_name="accounts/password_reset_complete.html"), name="password_reset_complete"),
     # Signed-in users change their own password. Django keeps this session
     # signed in and ends the account's other sessions.
     path(
@@ -42,6 +48,31 @@ urlpatterns = [
         views.faculty_profile,
         name="faculty_profile",
     ),
-    path("dashboard/committee/", views.committee_dashboard, name="committee_dashboard"),
-    path("dashboard/admin/", views.admin_dashboard, name="admin_dashboard"),
+    path("dashboard/faculty/observation-requests/", views.faculty_observation_requests, name="faculty_observation_requests"),
+    path("dashboard/faculty/observation-requests/<int:request_id>/respond/", views.faculty_observation_request_action, name="faculty_observation_request_action"),
+    path("help/", workspace_views.help_guidance, name="help"),
+    path("dashboard/faculty/evaluation-form/", workspace_views.evaluation_document, {"document": "form"}, name="evaluation_form"),
+    path("dashboard/faculty/evaluation-review/", workspace_views.evaluation_document, {"document": "review"}, name="evaluation_review"),
+    path("dashboard/committee/", workspace_views.committee_overview, name="committee_dashboard"),
+    path("dashboard/committee/cycles/", workspace_views.committee_cycles, name="committee_cycles"),
+    path("dashboard/committee/cycles/new/", workspace_views.cycle_edit, name="committee_cycle_create"),
+    path("dashboard/committee/cycles/<int:cycle_id>/", workspace_views.cycle_edit, name="committee_cycle_edit"),
+    path("dashboard/committee/assessments/<int:assessment_id>/status/", workspace_views.committee_transition, name="committee_transition"),
+    path("dashboard/committee/assignments/", workspace_views.committee_assignments, name="committee_assignments"),
+    path("dashboard/committee/assignments/<int:request_id>/cancel/", workspace_views.committee_cancel_request, name="committee_cancel_request"),
+    path("dashboard/committee/reports/", workspace_views.committee_reports, name="committee_reports"),
+    path("dashboard/committee/survey/<int:semester_id>/", workspace_views.survey_edit, name="committee_survey"),
+    path("dashboard/admin/", workspace_views.administrator_dashboard, name="admin_dashboard"),
+    path("dashboard/admin/faculty/", workspace_views.admin_faculty, name="admin_faculty"),
+    path("dashboard/admin/faculty/new/", workspace_views.faculty_edit, name="admin_faculty_create"),
+    path("dashboard/admin/faculty/<int:faculty_id>/", workspace_views.faculty_detail, name="admin_faculty_detail"),
+    path("dashboard/admin/faculty/<int:faculty_id>/edit/", workspace_views.faculty_edit, name="admin_faculty_edit"),
+    path("dashboard/admin/accounts/", workspace_views.admin_accounts, name="admin_accounts"),
+    path("dashboard/admin/accounts/new/", workspace_views.account_edit, name="admin_account_create"),
+    path("dashboard/admin/accounts/<int:account_id>/", workspace_views.account_edit, name="admin_account_edit"),
+    path("dashboard/admin/courses/", workspace_views.admin_courses, name="admin_courses"),
+    path("dashboard/admin/courses/new/", workspace_views.course_edit, name="admin_course_create"),
+    path("dashboard/admin/courses/<int:course_id>/", workspace_views.course_detail, name="admin_course_detail"),
+    path("dashboard/admin/courses/<int:course_id>/edit/", workspace_views.course_edit, name="admin_course_edit"),
+    path("dashboard/admin/imports/", workspace_views.admin_imports, name="admin_imports"),
 ]

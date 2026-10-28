@@ -26,6 +26,7 @@ FACULTY_PAGES = {
     "dashboard": reverse("accounts:faculty_dashboard"),
     "profile": reverse("accounts:faculty_profile"),
     "evaluation signup": reverse("accounts:faculty_evaluation_signup"),
+    "observation requests": reverse("accounts:faculty_observation_requests"),
 }
 SIGNUP_URL = FACULTY_PAGES["evaluation signup"]
 LOGIN_URL = reverse("accounts:login")

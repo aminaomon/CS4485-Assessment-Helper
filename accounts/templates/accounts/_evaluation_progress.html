@@ -1,0 +1,8 @@
+<ol class="evaluation-progress" aria-label="Evaluation progress">
+  {% for step in evaluation_summary.timeline %}
+    <li class="{% if step.done %}done{% elif step.current %}current{% endif %}" {% if step.current %}aria-current="step"{% endif %}>
+      <span class="progress-number" aria-hidden="true">{% if step.done %}✓{% else %}{{ step.number }}{% endif %}</span>
+      <div><strong>{{ step.label }}</strong><span>{% if step.done %}Completed{% elif step.current %}Next step{% else %}Upcoming{% endif %}</span></div>
+    </li>
+  {% endfor %}
+</ol>

@@ -1,7 +1,13 @@
-{% extends "accounts/base.html" %}
-{% block title %}Administrator dashboard · Assessment Helper{% endblock %}
-{% block content %}
-<h1>Administrator dashboard</h1>
-<p>Account, faculty and course data management will appear here.</p>
-<p><a href="{% url 'admin:index' %}">Open Django admin</a></p>
+{% extends 'accounts/management_base.html' %}
+{% block title %}Administrator dashboard{% endblock %}
+{% block faculty_content %}
+<div class="workflow-section-heading"><div class="page-intro"><p class="breadcrumb">Administration / Overview</p><h1>Keep faculty records connected.</h1><p>Manage accounts, teaching data, and the faculty directory.</p></div><a class="primary-button" href="{% url 'accounts:admin_faculty_create' %}">Add Faculty +</a></div>
+<div class="metrics-grid">
+  <section class="home-card metric"><p>Faculty records</p><strong>{{ faculty_count }}</strong><a class="text-link" href="{% url 'accounts:admin_faculty' %}">View faculty →</a></section>
+  <section class="home-card metric"><p>Login accounts</p><strong>{{ account_count }}</strong><a class="text-link" href="{% url 'accounts:admin_accounts' %}">Manage users &amp; roles →</a></section>
+  <section class="home-card metric"><p>Course records</p><strong>{{ course_count }}</strong><a class="text-link" href="{% url 'accounts:admin_courses' %}">View courses →</a></section>
+  <section class="home-card metric"><p>Faculty without account links</p><strong>{{ unlinked_count }}</strong><a class="text-link" href="{% url 'accounts:admin_faculty' %}?status=unlinked">Review links →</a></section>
+</div>
+<section class="table-card"><div class="section-heading workflow-section-heading"><div><h2>Faculty directory</h2><p>Current records linked to teaching history and accounts.</p></div><a class="text-link" href="{% url 'accounts:admin_faculty' %}">View all faculty →</a></div>{% include 'accounts/_faculty_records.html' %}</section>
+<section class="home-card"><h2>Administration tools</h2><div class="workflow-actions"><a class="secondary-button" href="{% url 'accounts:admin_courses' %}">Courses &amp; sections</a><a class="secondary-button" href="{% url 'accounts:admin_accounts' %}">Users &amp; roles</a><a class="secondary-button" href="{% url 'accounts:admin_imports' %}">Data imports</a></div></section>
 {% endblock %}

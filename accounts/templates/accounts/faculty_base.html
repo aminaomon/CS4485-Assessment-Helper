@@ -1,0 +1,62 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Faculty workspace{% endblock %} · Assessment Helper</title>
+  <link rel="stylesheet" href="{% static 'accounts/faculty_profile.css' %}">
+  <link rel="stylesheet" href="{% static 'accounts/evaluation_workflow.css' %}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="figma-body">
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand"><span class="brand-mark"><img src="{% static 'accounts/figma/457d5.svg' %}" alt=""></span><span class="brand-name">Assessment Helper</span></div>
+      <div class="header-actions">
+        <span class="concept-label">{{ workspace_label|title }}</span>
+        <div class="account-cluster">
+          <span class="avatar">{{ faculty_initials|default:workspace_initials }}</span><span class="account-name">{{ faculty.display_name|default:workspace_name }}</span>
+          <details class="account-menu">
+            <summary aria-label="Open account menu"><img src="{% static 'accounts/figma/a89b4.svg' %}" alt=""></summary>
+            <div class="account-menu-panel">
+              {% if workspace_role == 'faculty' %}<a href="{% url 'accounts:faculty_profile' %}">Profile &amp; teaching history</a>{% endif %}
+              <a href="{% url 'accounts:password_change' %}">Change password</a>
+              <div class="menu-divider"></div>
+              <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form>
+            </div>
+          </details>
+        </div>
+      </div>
+    </header>
+    {% block mobile_navigation %}<nav class="faculty-mobile-nav" aria-label="Faculty workspace mobile">
+      <a href="{% url 'accounts:faculty_dashboard' %}" {% if faculty_page == 'home' %}aria-current="page"{% endif %}>Home</a>
+      <a href="{% url 'accounts:faculty_evaluation_signup' %}" {% if faculty_page == 'signup' %}aria-current="page"{% endif %}>Evaluation sign-up</a>
+      <a href="{% url 'accounts:faculty_observation_requests' %}" {% if faculty_page == 'requests' %}aria-current="page"{% endif %}>Requests</a>
+      <a href="{% url 'accounts:faculty_profile' %}">Profile</a><a href="{% url 'accounts:help' %}">Help</a>
+    </nav>{% endblock %}
+    <div class="workspace">
+      {% block workspace_navigation %}<aside class="sidebar">
+        <div class="sidebar-top">
+          <p class="workspace-label">FACULTY WORKSPACE</p>
+          <nav class="sidebar-nav" aria-label="Faculty workspace">
+            <a href="{% url 'accounts:faculty_dashboard' %}" class="nav-item {% if faculty_page == 'home' %}active{% endif %}" {% if faculty_page == 'home' %}aria-current="page"{% endif %}><img src="{% static 'accounts/figma/52a44.svg' %}" alt=""><span>Home</span></a>
+            <a href="{% url 'accounts:faculty_evaluation_signup' %}" class="nav-item {% if faculty_page == 'signup' %}active{% endif %}" {% if faculty_page == 'signup' %}aria-current="page"{% endif %}><img src="{% static 'accounts/figma/cdd21.svg' %}" alt=""><span>Evaluation sign-up</span></a>
+            <a href="{% url 'accounts:faculty_observation_requests' %}" class="nav-item {% if faculty_page == 'requests' %}active{% endif %}" {% if faculty_page == 'requests' %}aria-current="page"{% endif %}><img src="{% static 'accounts/figma/0a493.svg' %}" alt=""><span>Observation requests</span></a>
+            <a href="{% url 'accounts:faculty_profile' %}" class="nav-item {% if faculty_page == 'profile' %}active{% endif %}"><img src="{% static 'accounts/figma/5029c.svg' %}" alt=""><span>Profile &amp; teaching history</span></a>
+            <a href="{% url 'accounts:evaluation_form' %}" class="nav-item {% if faculty_page == 'form' %}active{% endif %}"><span>Evaluation form</span></a>
+            <a href="{% url 'accounts:evaluation_review' %}" class="nav-item {% if faculty_page == 'review' %}active{% endif %}"><span>Evaluation review</span></a>
+          </nav>
+        </div>
+        <a class="help-item" href="{% url 'accounts:help' %}"><img src="{% static 'accounts/figma/97a30.svg' %}" alt="">Help &amp; guidance</a>
+      </aside>{% endblock %}
+      <main class="profile-main">
+        {% for message in messages %}<div class="workflow-message {{ message.tags }}" role="{% if message.tags == 'error' %}alert{% else %}status{% endif %}">{{ message }}</div>{% endfor %}
+        {% block faculty_content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+  <script src="{% static 'accounts/evaluation_workflow.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

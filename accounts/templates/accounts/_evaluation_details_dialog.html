@@ -1,0 +1,14 @@
+<dialog class="workflow-dialog" id="evaluation-details" aria-labelledby="evaluation-details-title">
+  <div class="dialog-content">
+    <div class="dialog-heading"><div><p class="eyebrow">YOUR EVALUATION</p><h2 id="evaluation-details-title">Evaluation details</h2></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close evaluation details">×</button></div>
+    <div class="workflow-detail-grid">
+      <div class="summary-box"><p>COURSE</p><strong>{{ evaluation_summary.assessment.course|default:'Not selected' }}</strong></div>
+      <div class="summary-box"><p>PREFERRED DAY</p><strong>{{ evaluation_summary.assessment.preferred_date|date:'l, F j, Y'|default:'Not selected' }}</strong></div>
+      <div class="summary-box"><p>STATUS</p><strong>{{ evaluation_summary.label }}</strong></div>
+      {% if evaluation_summary.observer %}<div class="summary-box"><p>OBSERVER</p><strong>{{ evaluation_summary.observer.display_name }}</strong></div>{% endif %}
+    </div>
+    {% include 'accounts/_evaluation_progress.html' %}
+    <p class="workflow-note">{{ evaluation_summary.description }}</p>
+    <div class="dialog-actions"><button class="primary-button" type="button" data-dialog-close>Close</button></div>
+  </div>
+</dialog>

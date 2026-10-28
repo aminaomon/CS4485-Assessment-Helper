@@ -1,6 +1,7 @@
 """A faculty member's evaluation cycle for one semester."""
 
 from django.core.exceptions import ValidationError
+from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
@@ -80,3 +81,17 @@ class Assessment(models.Model):
 
     def __str__(self):
         return f"{self.faculty} assessment ({self.get_status_display()})"
+
+
+class SurveyConfiguration(models.Model):
+    semester = models.OneToOneField("courses.Semester", on_delete=models.PROTECT, related_name="survey_configuration")
+    system_experience = models.TextField()
+    overall_feedback = models.TextField()
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, editable=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "evaluation_survey_configuration"
+
+    def __str__(self):
+        return f"{self.semester} survey"

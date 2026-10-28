@@ -1,52 +1,6 @@
-{% load static %}
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Profile &amp; teaching history · Assessment Helper</title>
-  <link rel="stylesheet" href="{% static 'accounts/faculty_profile.css' %}">
-</head>
-<body class="figma-body">
-  <div class="app-shell">
-    <header class="app-header">
-      <div class="brand">
-        <span class="brand-mark"><img src="{% static 'accounts/figma/457d5.svg' %}" alt=""></span>
-        <span class="brand-name">Assessment Helper</span>
-      </div>
-      <div class="header-actions">
-        <span class="concept-label">Concept draft · Sample data</span>
-        <div class="account-cluster">
-          <span class="avatar">{{ faculty_initials }}</span>
-          <span class="account-name">{{ faculty.display_name }}</span>
-          <details class="account-menu">
-            <summary aria-label="Open account menu"><img src="{% static 'accounts/figma/a89b4.svg' %}" alt=""></summary>
-            <div class="account-menu-panel">
-              <a href="{% url 'accounts:faculty_profile' %}">Profile &amp; teaching history</a>
-              <a href="{% url 'accounts:password_change' %}">Change password</a>
-              <div class="menu-divider"></div>
-              <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form>
-            </div>
-          </details>
-        </div>
-      </div>
-    </header>
-
-    <div class="workspace">
-      <aside class="sidebar">
-        <div class="sidebar-top">
-          <p class="workspace-label">FACULTY WORKSPACE</p>
-          <nav class="sidebar-nav" aria-label="Faculty workspace">
-            <a href="{% url 'accounts:faculty_dashboard' %}" class="nav-item"><img src="{% static 'accounts/figma/52a44.svg' %}" alt=""><span>Home</span></a>
-            <a href="{% url 'accounts:faculty_evaluation_signup' %}" class="nav-item"><img src="{% static 'accounts/figma/cdd21.svg' %}" alt=""><span>Evaluation sign-up</span></a>
-            <span class="nav-item"><img src="{% static 'accounts/figma/0a493.svg' %}" alt=""><span>Observation requests</span></span>
-            <a href="{% url 'accounts:faculty_profile' %}" class="nav-item active"><img src="{% static 'accounts/figma/5029c.svg' %}" alt=""><span>Profile &amp; teaching history</span></a>
-          </nav>
-        </div>
-        <div class="help-item"><img src="{% static 'accounts/figma/97a30.svg' %}" alt=""><span>Help &amp; guidance</span></div>
-      </aside>
-
-      <main class="profile-main">
+{% extends 'accounts/faculty_base.html' %}
+{% block title %}Profile &amp; teaching history{% endblock %}
+{% block faculty_content %}
         <div class="page-intro">
           <p class="breadcrumb">Faculty / Profile &amp; teaching history</p>
           <h1>Profile &amp; teaching history</h1>
@@ -103,14 +57,11 @@
           <div class="section-heading"><h2>Evaluation cycles</h2><p>Current and previous evaluation-cycle records linked to this faculty profile.</p></div>
           {% if profile_evaluation_cycles %}
             {% for cycle in profile_evaluation_cycles %}
-              <div class="evaluation-row"><strong>{{ cycle.semester }}</strong><span class="status-pill status-{{ cycle.status }}">{{ cycle.status_label }}</span><span>{% if cycle.due_date %}Due {{ cycle.due_date|date:"M j, Y" }}{% else %}Due date not set{% endif %}</span><span>{{ cycle.next_action }}</span></div>
+              <button type="button" class="evaluation-row cycle-row-button" data-dialog-open="cycle-{{ cycle.id }}"><strong>{{ cycle.semester }}</strong><span class="status-pill status-{{ cycle.status }}">{{ cycle.status_label }}</span><span>{% if cycle.due_date %}Due {{ cycle.due_date|date:"M j, Y" }}{% else %}Due date not set{% endif %}</span><span>{{ cycle.next_action }}</span></button><dialog id="cycle-{{ cycle.id }}" class="workflow-dialog" aria-labelledby="cycle-title-{{ cycle.id }}"><div class="dialog-content"><div class="dialog-heading"><h2 id="cycle-title-{{ cycle.id }}">{{ cycle.semester }} evaluation cycle</h2><button type="button" class="dialog-close" data-dialog-close aria-label="Close cycle details">×</button></div><p>Status: {{ cycle.status_label }}</p><p>Due: {{ cycle.due_date|date:"F j, Y"|default:"Not set" }}</p><p>{{ cycle.next_action }}</p><a class="text-link" href="{% url 'accounts:faculty_evaluation_signup' %}">View current sign-up →</a></div></dialog>
             {% endfor %}
           {% else %}
             <div class="empty-state"><strong>No evaluation cycles available</strong><p>Evaluation-cycle records will appear here when they are created for your faculty profile.</p></div>
           {% endif %}
         </section>
-      </main>
-    </div>
-  </div>
-</body>
-</html>
+
+{% endblock %}

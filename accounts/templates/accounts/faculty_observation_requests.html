@@ -1,0 +1,65 @@
+{% extends 'accounts/faculty_base.html' %}
+{% block title %}Observation requests{% endblock %}
+{% block faculty_content %}
+<div class="page-intro"><p class="breadcrumb">Faculty / Observation requests</p><h1>Observation requests</h1><p>Review invitations to serve as an observer and track the observer request for your own evaluation.</p></div>
+
+<section class="requests-section">
+  <h2>Incoming requests</h2>
+  {% for invitation in incoming_requests %}
+  <article class="home-card" id="invitation-{{ invitation.id }}">
+    <div class="request-preview">
+      <div>
+        <div class="observation-title"><strong>{{ invitation.faculty_name }}{% if invitation.course %} · {{ invitation.course }}{% endif %}</strong><span class="status-pill {% if invitation.accepted %}tone-green{% else %}tone-amber{% endif %}">{% if invitation.accepted %}Accepted{% elif invitation.expired %}Response deadline passed{% else %}Response needed{% endif %}</span></div>
+        <p>Preferred day: {{ invitation.preferred_date|date:'l, F j, Y'|default:'To be confirmed' }}</p>
+        {% if invitation.expires_at and not invitation.accepted %}<p class="request-deadline">Respond by {{ invitation.expires_at|date:'F j, Y, g:i A T' }}</p>{% endif %}
+      </div>
+      <button class="primary-button" type="button" data-dialog-open="review-request-{{ invitation.id }}">{% if invitation.accepted %}View details{% else %}Review request{% endif %}</button>
+    </div>
+  </article>
+  <dialog class="workflow-dialog" id="review-request-{{ invitation.id }}" aria-labelledby="review-request-title-{{ invitation.id }}">
+    <div class="dialog-content">
+      <div class="dialog-heading"><div><p class="eyebrow">OBSERVER INVITATION</p><h2 id="review-request-title-{{ invitation.id }}">Review observation request</h2></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close observation request">×</button></div>
+      <div class="workflow-detail-grid">
+        <div class="summary-box"><p>FACULTY</p><strong>{{ invitation.faculty_name }}</strong></div>
+        <div class="summary-box"><p>COURSE</p><strong>{{ invitation.course|default:'To be confirmed' }}</strong>{% if invitation.course %}<p>{{ invitation.course.title }}</p>{% endif %}</div>
+        <div class="summary-box"><p>PREFERRED DAY</p><strong>{{ invitation.preferred_date|date:'l, F j, Y'|default:'To be confirmed' }}</strong></div>
+        {% if invitation.expires_at %}<div class="summary-box"><p>RESPONSE DUE</p><strong>{{ invitation.expires_at|date:'F j, Y, g:i A T' }}</strong></div>{% endif %}
+      </div>
+      <p class="workflow-note">{% if invitation.accepted %}You accepted this observer invitation. Scheduling still needs to be confirmed with the Assessment Committee.{% elif invitation.expired %}The response deadline has passed. This invitation can no longer be accepted. You may decline it or contact the Assessment Committee.{% else %}Accepting confirms your willingness to serve as this faculty member's observer. The observation appointment will be confirmed separately. Declining returns the evaluation to observer coordination.{% endif %}</p>
+      {% if invitation.can_decline %}
+      <form class="dialog-actions" method="post" action="{% url 'accounts:faculty_observation_request_action' invitation.id %}">
+        {% csrf_token %}
+        <button class="secondary-button" type="submit" name="status" value="declined">Decline</button>
+        <button class="primary-button" type="submit" name="status" value="accepted" {% if not invitation.can_accept %}disabled{% endif %}>Accept request</button>
+      </form>
+      {% else %}<div class="dialog-actions"><button class="primary-button" type="button" data-dialog-close>Close</button></div>{% endif %}
+    </div>
+  </dialog>
+  {% empty %}<div class="home-card request-empty"><strong>No active observation invitations</strong><p>Requests addressed to you will appear here. You can then review the details and accept or decline.</p></div>{% endfor %}
+</section>
+
+<section class="requests-section">
+  <h2>Your evaluation</h2>
+  {% if evaluation_summary.assessment %}
+  <section class="home-card">
+    <div class="workflow-section-heading"><div><h3>{{ evaluation_summary.semester_label }} observer coordination</h3><p>{{ evaluation_summary.description }}</p></div><span class="status-pill tone-{{ evaluation_summary.tone }}">{{ evaluation_summary.label }}</span></div>
+    {% include 'accounts/_evaluation_progress.html' %}
+    <div class="workflow-actions"><button class="secondary-button" type="button" data-dialog-open="evaluation-details">View status details</button><a class="text-link" href="{% url 'accounts:faculty_evaluation_signup' %}">View your sign-up →</a></div>
+  </section>
+  {% else %}<div class="home-card request-empty"><strong>No evaluation signup yet</strong><p>Your saved enrollment and observer coordination will appear here.</p><a class="text-link" href="{% url 'accounts:faculty_evaluation_signup' %}">View evaluation sign-up →</a></div>{% endif %}
+</section>
+
+{% if own_request_history %}
+<section class="home-card">
+  <div><h2>Your request history</h2><p>Observer responses for your evaluation.</p></div>
+  {% for item in own_request_history %}
+  <div class="request-history-row">
+    <div><strong>{{ item.candidate_name|default:'Observer response' }}</strong><p>Sent {{ item.sent_at|date:'M j, Y' }}{% if item.answered_at %} · Updated {{ item.answered_at|date:'M j, Y' }}{% endif %}</p></div>
+    <span class="status-pill {% if item.status == 'accepted' %}tone-green{% elif item.status == 'pending' %}tone-amber{% else %}tone-neutral{% endif %}">{{ item.status_label }}</span>
+    {% if item.can_cancel %}<form method="post" action="{% url 'accounts:faculty_observation_request_action' item.id %}">{% csrf_token %}<button class="secondary-button" type="submit" name="status" value="cancelled">Cancel pending request</button></form>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% if evaluation_summary.assessment %}{% include 'accounts/_evaluation_details_dialog.html' %}{% endif %}
+{% endblock %}

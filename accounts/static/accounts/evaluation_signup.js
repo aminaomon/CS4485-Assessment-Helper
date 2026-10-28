@@ -10,6 +10,11 @@
   const previous = document.getElementById('calendar-previous');
   const next = document.getElementById('calendar-next');
   const submit = document.getElementById('signup-submit');
+  const placeholder = document.getElementById('course-calendar-placeholder');
+  const selectedEmpty = document.getElementById('selected-day-empty');
+  const selectedOption = document.getElementById('selected-day-option');
+  const selectedPanel = document.getElementById('selected-day-panel');
+  const meetingPreviews = document.getElementById('meeting-previews');
   const parseDate = value => {
     const [year, month, day] = value.split('-').map(Number);
     return new Date(year, month - 1, day);
@@ -29,6 +34,29 @@
     const course = selectedCourse();
     const available = new Set(course ? course.dates : []);
     const valid = available.has(input.value);
+    calendar.hidden = !course;
+    placeholder.hidden = Boolean(course);
+    selectedEmpty.hidden = valid;
+    selectedOption.hidden = !valid;
+    selectedPanel.hidden = !valid;
+    document.getElementById('selected-day-count').textContent = valid ? '1 selected' : '0 selected';
+    meetingPreviews.replaceChildren();
+    if (valid) {
+      const label = parseDate(input.value).toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
+      document.getElementById('selected-day-label').textContent = label;
+      document.getElementById('selected-day-heading').textContent = label;
+      document.getElementById('selected-course-label').textContent = `${course.label} · ${course.title}`;
+      ((course.meetings || {})[input.value] || []).forEach(meeting => {
+        const preview = document.createElement('div');
+        preview.className = 'meeting-preview';
+        const time = document.createElement('strong');
+        time.textContent = meeting.time;
+        const location = document.createElement('p');
+        location.textContent = meeting.timezone ? `${meeting.location} · ${meeting.timezone}` : meeting.location;
+        preview.append(time, location);
+        meetingPreviews.append(preview);
+      });
+    }
     const unchanged = submit.dataset.editing === 'true' && courseSelect.value === data.original_course && input.value === data.original_date;
     submit.disabled = submit.dataset.allowed !== 'true' || !valid || unchanged;
     if (!course) selection.textContent = 'Choose a course to see available days.';
@@ -41,6 +69,7 @@
     days.replaceChildren();
     for (let blank = 0; blank < month.getDay(); blank += 1) {
       const spacer = document.createElement('span');
+      spacer.className = 'calendar-spacer';
       spacer.setAttribute('aria-hidden', 'true');
       days.append(spacer);
     }
@@ -51,7 +80,22 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'calendar-day';
-      button.textContent = String(day);
+      const number = document.createElement('span');
+      number.className = 'calendar-day-number';
+      number.textContent = String(day);
+      button.append(number);
+      if (available.has(value)) {
+        const marker = document.createElement('span');
+        marker.className = 'calendar-class-marker';
+        marker.setAttribute('aria-hidden', 'true');
+        const dot = document.createElement('span');
+        dot.className = 'calendar-class-dot';
+        const label = document.createElement('span');
+        label.className = 'calendar-class-label';
+        label.textContent = 'Class';
+        marker.append(dot, label);
+        button.append(marker);
+      }
       button.dataset.date = value;
       button.disabled = submit.dataset.allowed !== 'true' || !available.has(value);
       button.classList.toggle('is-selected', value === input.value && valid);
@@ -66,6 +110,13 @@
       });
       days.append(button);
     }
+    const remaining = (7 - (days.children.length % 7)) % 7;
+    for (let index = 0; index < remaining; index += 1) {
+      const spacer = document.createElement('span');
+      spacer.className = 'calendar-spacer';
+      spacer.setAttribute('aria-hidden', 'true');
+      days.append(spacer);
+    }
   }
 
   courseSelect.addEventListener('change', () => {
@@ -77,6 +128,11 @@
   });
   previous.addEventListener('click', () => { month.setMonth(month.getMonth() - 1); render(); });
   next.addEventListener('click', () => { month.setMonth(month.getMonth() + 1); render(); });
+  document.getElementById('clear-preferred-date').addEventListener('click', () => {
+    input.value = '';
+    render();
+    courseSelect.focus();
+  });
   input.type = 'hidden';
   input.required = false;
   document.getElementById('date-fallback').hidden = true;

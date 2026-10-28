@@ -95,14 +95,23 @@ def course_signup_options(faculty, cycle, *, at=None):
     for assignment in assignments:
         course = assignment.section.course
         option = courses.setdefault(course.pk, {
-            "id": course.pk, "label": str(course), "title": course.title, "dates": set(),
+            "id": course.pk, "label": str(course), "title": course.title, "dates": set(), "meetings": {},
         })
         for meeting in assignment.section.meetings.all():
             first = max(today, cycle.semester.starts_on, meeting.starts_on or cycle.semester.starts_on)
             last = min(cycle.semester.ends_on, meeting.ends_on or cycle.semester.ends_on)
             first += timedelta(days=(weekdays[meeting.weekday] - first.weekday()) % 7)
             while first <= last:
-                option["dates"].add(first.isoformat())
+                key = first.isoformat()
+                option["dates"].add(key)
+                details = {
+                    "time": f"{meeting.start_time.strftime('%I:%M %p').lstrip('0')}–{meeting.end_time.strftime('%I:%M %p').lstrip('0')}" if meeting.start_time and meeting.end_time else "Time to be confirmed",
+                    "location": assignment.section.location or "Location to be confirmed",
+                    "timezone": meeting.timezone or "",
+                }
+                previews = option["meetings"].setdefault(key, [])
+                if details not in previews:
+                    previews.append(details)
                 first += timedelta(days=7)
     return [{**option, "dates": sorted(option["dates"])} for option in courses.values()]
 

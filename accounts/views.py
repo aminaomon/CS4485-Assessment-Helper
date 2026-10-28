@@ -1,12 +1,19 @@
 """Login routing and role-aware dashboards."""
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.shortcuts import redirect, render
+from django.http import Http404, HttpResponseBadRequest
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from courses.models import TeachingAssignment
+from evaluations.authorization import require_request_actor
 from evaluations.models import Assessment, EvaluationCycle
-from evaluations.services import EnrollmentError, course_signup_options, enroll, evaluation_eligibility
+from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, incoming_observer_requests, semester_label as _semester_label
+from evaluations.services import EnrollmentError, StatusTransitionError, course_signup_options, enroll, evaluation_eligibility
+from observations.models import ObserverRequest
+from observations.services import ObserverRequestError, list_observer_requests, update_observer_request
 
 from . import roles
 from .decorators import role_required
@@ -19,16 +26,6 @@ def _nav(user):
         for role, url in roles.DASHBOARD_URLS.items()
         if roles.has_role(user, role)
     ]
-
-
-def _semester_label(semester):
-    """Return a user-facing semester label for provider codes such as 26f."""
-    code = (semester.code or "").strip()
-    if len(code) == 3 and code[:2].isdigit():
-        season = {"f": "Fall", "s": "Spring", "u": "Summer"}.get(code[2].lower())
-        if season:
-            return f"{season} 20{code[:2]}"
-    return code
 
 
 def _next_action(status):
@@ -83,6 +80,7 @@ def _faculty_context(user):
 
     profile_evaluation_cycles = [
         {
+            "id": cycle.pk,
             "semester": _semester_label(cycle.semester),
             "status": cycle.status,
             "status_label": cycle.get_status_display(),
@@ -94,6 +92,7 @@ def _faculty_context(user):
 
     return {
         "faculty": faculty,
+        "faculty_first_name": name_parts[0] if name_parts else faculty.display_name,
         "faculty_initials": initials,
         # Keep the original QuerySets in context for existing dashboard/tests.
         "teaching_assignments": teaching_assignments,
@@ -128,6 +127,9 @@ def faculty_dashboard(request):
             {"nav": _nav(request.user)},
             status=403,
         )
+    context["faculty_page"] = "home"
+    context["evaluation_summary"] = faculty_evaluation_summary(context["faculty"])
+    context["incoming_requests"] = [row for row in incoming_observer_requests(context["faculty"]) if row["can_decline"]]
     return render(request, "accounts/faculty_dashboard.html", context)
 
 
@@ -144,6 +146,7 @@ def faculty_evaluation_signup(request):
         )
 
     context["signup_submitted"] = False
+    context["faculty_page"] = "signup"
     context["signup_updated"] = False
     context["signup_error"] = ""
     context["selected_course"] = request.POST.get("course", "") if request.method == "POST" else ""
@@ -189,6 +192,7 @@ def faculty_evaluation_signup(request):
                 existing = assessment
 
     context["signup_assessment"] = existing
+    context["signup_status_tone"] = STATUS_COPY[existing.status][3] if existing else "neutral"
     context["signup_can_edit"] = existing is not None and context["signup_eligible"]
     context["signup_editing"] = context["signup_can_edit"] and not context["signup_submitted"] and (
         request.GET.get("edit") == "1" if request.method == "GET" else bool(request.POST.get("assessment_id"))
@@ -208,6 +212,46 @@ def faculty_evaluation_signup(request):
 
 
 @role_required(roles.FACULTY)
+def faculty_observation_requests(request):
+    try:
+        context = _faculty_context(request.user)
+    except FacultyLinkError:
+        return render(request, "accounts/faculty_unlinked.html", {"nav": _nav(request.user)}, status=403)
+    summary = faculty_evaluation_summary(context["faculty"])
+    context.update(faculty_page="requests", evaluation_summary=summary,
+                   incoming_requests=incoming_observer_requests(context["faculty"]))
+    history = list_observer_requests(request.user, summary["assessment"]) if summary["assessment"] else []
+    context["own_request_history"] = [
+        {**row, "status_label": ObserverRequest.Status(row["status"]).label,
+         "can_cancel": row["status"] == ObserverRequest.Status.PENDING and summary["status"] == Assessment.Status.REQUESTED}
+        for row in history
+    ]
+    return render(request, "accounts/faculty_observation_requests.html", context)
+
+
+@role_required(roles.FACULTY)
+@require_POST
+def faculty_observation_request_action(request, request_id):
+    if request_id > 9223372036854775807:
+        raise Http404("The observer request was not found.")
+    row = get_object_or_404(ObserverRequest, pk=request_id)
+    if "candidate_id" in request.POST or "assessment_id" in request.POST:
+        require_request_actor(request.user, row, request.POST.get("status"))
+        return HttpResponseBadRequest("A request's assessment and candidate cannot be changed.")
+    try:
+        updated = update_observer_request(request.user, row, request.POST.get("status"))
+    except (ObserverRequestError, StatusTransitionError) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, {
+            ObserverRequest.Status.ACCEPTED: "Observer request accepted.",
+            ObserverRequest.Status.DECLINED: "Observer request declined.",
+            ObserverRequest.Status.CANCELLED: "Observer request cancelled.",
+        }[updated.status])
+    return redirect("accounts:faculty_observation_requests")
+
+
+@role_required(roles.FACULTY)
 def faculty_profile(request):
     try:
         context = _faculty_context(request.user)
@@ -218,6 +262,7 @@ def faculty_profile(request):
             {"nav": _nav(request.user)},
             status=403,
         )
+    context["faculty_page"] = "profile"
     return render(request, "accounts/faculty_profile.html", context)
 
 

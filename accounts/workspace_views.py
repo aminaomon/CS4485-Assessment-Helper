@@ -1,0 +1,299 @@
+"""Backend-connected committee, administration, and supporting screens."""
+import csv
+
+from django.contrib import messages
+from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.db import IntegrityError, transaction
+from django.db.models import Count, Max, Q
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from courses.models import Course, Section, Semester, TeachingAssignment
+from evaluations.models import Assessment, EvaluationCycle, SurveyConfiguration
+from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, semester_label
+from evaluations.services import StatusTransitionError, change_assessment_status
+from faculty.models import Faculty
+from observations.models import ObserverRequest
+from observations.services import ObserverRequestError, update_observer_request
+
+from . import roles
+from .decorators import role_required
+from .faculty_link import FacultyLinkError, get_faculty_for_user
+from .forms import AccountCreateForm, AccountEditForm, CourseRecordForm, CycleRecordForm, FacultyRecordForm, SemesterFilterForm, SurveyConfigurationForm
+from .models import FacultyAccountLink
+
+
+def _page(request, queryset):
+    page = Paginator(queryset, 20).get_page(request.GET.get("page"))
+    params = request.GET.copy()
+    params.pop("page", None)
+    page.querystring = params.urlencode()
+    return page
+
+
+def _semester(request):
+    form = SemesterFilterForm(request.GET)
+    selected = form.cleaned_data.get("semester") if form.is_valid() else None
+    today = timezone.localdate()
+    selected = selected or Semester.objects.filter(starts_on__lte=today, ends_on__gte=today).order_by("-starts_on").first()
+    selected = selected or Semester.objects.order_by("-starts_on").first()
+    if not request.GET.get("semester"):
+        form = SemesterFilterForm(initial={"semester": selected})
+    return selected, form
+
+
+def _cycle_rows(semester):
+    cycles = EvaluationCycle.objects.filter(semester=semester).select_related("faculty", "semester", "assessment__course")
+    rows = []
+    for cycle in cycles:
+        assessment = getattr(cycle, "assessment", None)
+        if cycle.status == EvaluationCycle.Status.COMPLETE:
+            label, tone, next_action = "Complete", "green", "No action required"
+        elif assessment:
+            label, _, next_action, tone, _ = STATUS_COPY[assessment.status]
+        else:
+            label, tone, next_action = "Not signed up", "neutral", "Complete evaluation sign-up"
+        rows.append({"cycle": cycle, "assessment": assessment, "label": label, "tone": tone, "next_action": next_action})
+    return rows
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+def committee_overview(request):
+    semester, filter_form = _semester(request)
+    rows = _cycle_rows(semester)
+    survey = SurveyConfiguration.objects.filter(semester=semester).first() if semester else None
+    return render(request, "accounts/committee_dashboard.html", {
+        "selected_semester": semester, "semester_label": semester_label(semester) if semester else "No semester",
+        "filter_form": filter_form, "cycle_rows": rows,
+        "awaiting_count": sum(row["assessment"] is None and row["cycle"].status != "complete" for row in rows),
+        "active_count": sum(row["assessment"] is not None and row["cycle"].status != "complete" and row["assessment"].status != "cancelled" for row in rows),
+        "complete_count": sum(row["cycle"].status == "complete" for row in rows),
+        "survey": survey, "survey_form": SurveyConfigurationForm(instance=survey),
+    })
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+def committee_cycles(request):
+    semester, filter_form = _semester(request)
+    return render(request, "accounts/committee_cycles.html", {"selected_semester": semester, "filter_form": filter_form, "cycle_rows": _cycle_rows(semester)})
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+def cycle_edit(request, cycle_id=None):
+    cycle = get_object_or_404(EvaluationCycle, pk=cycle_id) if cycle_id else None
+    form = CycleRecordForm(request.POST or None, instance=cycle)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Evaluation cycle saved.")
+        return redirect("accounts:committee_cycles")
+    return render(request, "accounts/management_form.html", {"heading": "Edit evaluation cycle" if cycle else "Create evaluation cycle", "form": form, "back_route": "accounts:committee_cycles"})
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+@require_POST
+def committee_transition(request, assessment_id):
+    assessment = get_object_or_404(Assessment, pk=assessment_id)
+    try:
+        change_assessment_status(request.user, assessment, request.POST.get("status"), expected_status=request.POST.get("expected_status", ""))
+    except StatusTransitionError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Evaluation status updated.")
+    return redirect("accounts:committee_cycles")
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+def committee_assignments(request):
+    rows = ObserverRequest.objects.select_related("assessment__faculty", "assessment__course", "candidate").order_by("-sent_at")
+    return render(request, "accounts/committee_assignments.html", {"page_obj": _page(request, rows)})
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+@require_POST
+def committee_cancel_request(request, request_id):
+    row = get_object_or_404(ObserverRequest, pk=request_id)
+    try:
+        update_observer_request(request.user, row, "cancelled")
+    except (ObserverRequestError, StatusTransitionError) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Observer request cancelled.")
+    return redirect("accounts:committee_assignments")
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+def committee_reports(request):
+    semester, form = _semester(request)
+    rows = _cycle_rows(semester)
+    if request.GET.get("format") == "csv":
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="evaluation-report.csv"'
+        writer = csv.writer(response)
+        writer.writerow(["Faculty", "Semester", "Course", "Preferred day", "Status", "Next action"])
+        for row in rows:
+            assessment = row["assessment"]
+            values = [row["cycle"].faculty.display_name, semester_label(row["cycle"].semester), str(assessment.course) if assessment and assessment.course else "", str(assessment.preferred_date or "") if assessment else "", row["label"], row["next_action"]]
+            writer.writerow(["'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r", "\n")) else value for value in values])
+        return response
+    return render(request, "accounts/committee_reports.html", {"selected_semester": semester, "filter_form": form, "cycle_rows": rows})
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+def survey_edit(request, semester_id):
+    semester = get_object_or_404(Semester, pk=semester_id)
+    instance = SurveyConfiguration.objects.filter(semester=semester).first()
+    form = SurveyConfigurationForm(request.POST or None, instance=instance)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            Semester.objects.select_for_update().get(pk=semester.pk)
+            SurveyConfiguration.objects.update_or_create(semester=semester, defaults={**form.cleaned_data, "updated_by": request.user})
+        messages.success(request, "Survey changes saved.")
+        return redirect(reverse("accounts:committee_dashboard") + f"?semester={semester.pk}")
+    return render(request, "accounts/management_form.html", {"heading": "Manage Survey", "description": semester_label(semester), "form": form, "back_route": "accounts:committee_dashboard"})
+
+
+def _faculty_query(request):
+    rows = Faculty.objects.select_related("account_link__account").prefetch_related("teaching_assignments__section__course")
+    query = request.GET.get("q", "").strip()
+    if query:
+        rows = rows.filter(Q(display_name__icontains=query) | Q(department__icontains=query) | Q(school__icontains=query) | Q(rank__icontains=query))
+    for name in ("department", "school", "rank"):
+        if request.GET.get(name):
+            rows = rows.filter(**{name: request.GET[name]})
+    state = request.GET.get("status")
+    if state == "active":
+        rows = rows.filter(account_link__account__is_active=True)
+    elif state == "inactive":
+        rows = rows.filter(account_link__account__is_active=False)
+    elif state == "unlinked":
+        rows = rows.filter(account_link__isnull=True)
+    return rows
+
+
+@role_required(roles.ADMINISTRATOR)
+def administrator_dashboard(request):
+    return render(request, "accounts/admin_dashboard.html", {
+        "faculty_count": Faculty.objects.count(), "account_count": get_user_model().objects.count(),
+        "course_count": Course.objects.count(), "unlinked_count": Faculty.objects.filter(account_link__isnull=True).count(),
+        "page_obj": _page(request, _faculty_query(request)),
+    })
+
+
+@role_required(roles.ADMINISTRATOR)
+def admin_faculty(request):
+    return render(request, "accounts/admin_faculty.html", {
+        "page_obj": _page(request, _faculty_query(request)),
+        "departments": Faculty.objects.order_by("department").values_list("department", flat=True).distinct(),
+        "schools": Faculty.objects.exclude(school__isnull=True).exclude(school="").order_by("school").values_list("school", flat=True).distinct(),
+        "ranks": Faculty.objects.order_by("rank").values_list("rank", flat=True).distinct(),
+    })
+
+
+@role_required(roles.ADMINISTRATOR)
+def faculty_detail(request, faculty_id):
+    faculty = get_object_or_404(Faculty.objects.select_related("account_link__account"), pk=faculty_id)
+    assignments = TeachingAssignment.objects.filter(faculty=faculty).select_related("section__course", "section__semester").prefetch_related("section__meetings")
+    cycles = faculty.evaluation_cycles.select_related("semester")
+    return render(request, "accounts/admin_faculty_detail.html", {"record": faculty, "assignments": assignments, "cycles": cycles})
+
+
+@role_required(roles.ADMINISTRATOR)
+def faculty_edit(request, faculty_id=None):
+    faculty = get_object_or_404(Faculty, pk=faculty_id) if faculty_id else None
+    form = FacultyRecordForm(request.POST or None, instance=faculty)
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                record = form.save()
+                account = form.cleaned_data["linked_account"]
+                FacultyAccountLink.objects.filter(faculty=record).exclude(account=account).delete()
+                if account:
+                    get_user_model().objects.select_for_update().get(pk=account.pk)
+                    FacultyAccountLink.objects.update_or_create(faculty=record, defaults={"account": account})
+        except IntegrityError:
+            form.add_error("linked_account", "This account was linked elsewhere. Reload and choose an available account.")
+        else:
+            messages.success(request, "Faculty record saved.")
+            return redirect("accounts:admin_faculty_detail", faculty_id=record.pk)
+    return render(request, "accounts/management_form.html", {"heading": "Edit faculty" if faculty else "Add Faculty", "form": form, "back_route": "accounts:admin_faculty"})
+
+
+@role_required(roles.ADMINISTRATOR)
+def admin_accounts(request):
+    rows = get_user_model().objects.prefetch_related("groups").order_by("username")
+    query = request.GET.get("q", "").strip()
+    if query:
+        rows = rows.filter(Q(username__icontains=query) | Q(email__icontains=query) | Q(first_name__icontains=query) | Q(last_name__icontains=query))
+    return render(request, "accounts/admin_accounts.html", {"page_obj": _page(request, rows)})
+
+
+@role_required(roles.ADMINISTRATOR)
+def account_edit(request, account_id=None):
+    user = get_object_or_404(get_user_model(), pk=account_id) if account_id else None
+    form = AccountEditForm(request.POST or None, instance=user, actor=request.user) if user else AccountCreateForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            form.save()
+        messages.success(request, "Account saved.")
+        return redirect("accounts:admin_accounts")
+    return render(request, "accounts/management_form.html", {"heading": "Edit account" if user else "Create account", "form": form, "back_route": "accounts:admin_accounts"})
+
+
+@role_required(roles.ADMINISTRATOR)
+def admin_courses(request):
+    rows = Course.objects.annotate(section_count=Count("sections")).order_by("subject_prefix", "course_number", "pk")
+    query = request.GET.get("q", "").strip()
+    if query:
+        rows = rows.filter(Q(title__icontains=query) | Q(subject_prefix__icontains=query) | Q(course_number__icontains=query))
+    return render(request, "accounts/admin_courses.html", {"page_obj": _page(request, rows)})
+
+
+@role_required(roles.ADMINISTRATOR)
+def course_detail(request, course_id):
+    course = get_object_or_404(Course, pk=course_id)
+    sections = course.sections.select_related("semester").prefetch_related("meetings", "teaching_assignments__faculty")
+    return render(request, "accounts/admin_course_detail.html", {"record": course, "sections": sections})
+
+
+@role_required(roles.ADMINISTRATOR)
+def course_edit(request, course_id=None):
+    course = get_object_or_404(Course, pk=course_id) if course_id else None
+    form = CourseRecordForm(request.POST or None, instance=course)
+    if request.method == "POST" and form.is_valid():
+        course = form.save()
+        messages.success(request, "Course saved.")
+        return redirect("accounts:admin_course_detail", course_id=course.pk)
+    return render(request, "accounts/management_form.html", {"heading": "Edit course" if course else "Add course", "form": form, "back_route": "accounts:admin_courses"})
+
+
+@role_required(roles.ADMINISTRATOR)
+def admin_imports(request):
+    sources = Course.objects.exclude(source_provider__isnull=True).values("source_provider").annotate(records=Count("pk"), checked_at=Max("source_checked_at")).order_by("source_provider")
+    return render(request, "accounts/admin_imports.html", {"sources": sources, "imported_sections": Section.objects.exclude(source_provider__isnull=True).count()})
+
+
+@login_required
+def help_guidance(request):
+    return render(request, "accounts/help_guidance.html")
+
+
+@role_required(roles.FACULTY)
+def evaluation_document(request, document):
+    if document not in ("form", "review"):
+        raise Http404
+    try:
+        faculty = get_faculty_for_user(request.user)
+    except FacultyLinkError:
+        return render(request, "accounts/faculty_unlinked.html", status=403)
+    summary = faculty_evaluation_summary(faculty)
+    if request.method != "GET":
+        return HttpResponse("This step is not available in the current evaluation workflow.", status=409)
+    return render(request, "accounts/evaluation_document.html", {
+        "faculty": faculty, "faculty_initials": "".join(part[0] for part in faculty.display_name.split()[:2]),
+        "faculty_page": document, "evaluation_summary": summary, "document": document,
+    })

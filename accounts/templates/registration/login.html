@@ -41,6 +41,7 @@
         </label>
 
         <input type="hidden" name="next" value="{{ next }}">
+        <a class="text-link" href="{% url 'accounts:password_reset' %}">Forgot password?</a>
         <button class="auth-submit" type="submit">Sign In</button>
       </form>
     </main>

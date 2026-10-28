@@ -1,0 +1,4 @@
+{% extends 'accounts/faculty_base.html' %}
+{% load static %}
+{% block mobile_navigation %}<nav class="faculty-mobile-nav" aria-label="Workspace navigation">{% for item in workspace_navigation %}<a href="{{ item.url }}" {% if item.active %}aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}</nav>{% endblock %}
+{% block workspace_navigation %}<aside class="sidebar"><div class="sidebar-top"><p class="workspace-label">{{ workspace_label }}</p><nav class="sidebar-nav" aria-label="{{ workspace_label }}">{% for item in workspace_navigation %}<a class="nav-item {% if item.active %}active{% endif %}" href="{{ item.url }}" {% if item.active %}aria-current="page"{% endif %}><img src="{% static 'accounts/figma/5029c.svg' %}" alt=""><span>{{ item.label }}</span></a>{% endfor %}</nav></div><a class="help-item" href="{% url 'accounts:help' %}">Help &amp; guidance</a></aside>{% endblock %}
