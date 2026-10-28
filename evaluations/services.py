@@ -163,12 +163,27 @@ def _lock_assessment(assessment):
     return current
 
 
-def _transition_locked(assessment, new_status):
+def _transition_locked(assessment, new_status, *, observer_request=None):
     """Internal writer; callers hold the assessment lock and authorize the actor."""
     if not isinstance(new_status, str) or new_status not in ALLOWED_STATUS_TRANSITIONS.get(assessment.status, set()):
         raise StatusTransitionError(f"Cannot change evaluation status from {assessment.status} to {new_status}.")
-    if new_status in (Assessment.Status.REQUESTED, Assessment.Status.OBSERVER_ASSIGNED) or assessment.status == Assessment.Status.REQUESTED:
-        raise StatusTransitionError("Change the observer request to perform this workflow transition.")
+    from observations.models import ObserverRequest
+
+    active = ObserverRequest.objects.filter(assessment=assessment, status__in=["pending", "accepted"])
+    request_transition = new_status in (Assessment.Status.REQUESTED, Assessment.Status.OBSERVER_ASSIGNED) or assessment.status == Assessment.Status.REQUESTED
+    if request_transition:
+        if observer_request is None or observer_request.assessment_id != assessment.pk:
+            raise StatusTransitionError("Change the observer request to perform this workflow transition.")
+        if new_status == Assessment.Status.REQUESTED:
+            consistent = observer_request.status == "pending" and active.filter(pk=observer_request.pk).exists()
+        elif new_status == Assessment.Status.OBSERVER_ASSIGNED:
+            consistent = observer_request.status == "accepted" and active.filter(pk=observer_request.pk).exists()
+        else:
+            consistent = observer_request.status in ("declined", "cancelled", "expired") and not active.exists()
+        if not consistent or active.exclude(pk=observer_request.pk).exists():
+            raise StatusTransitionError("The observer request and evaluation states do not agree.")
+    elif active.exists():
+        raise StatusTransitionError("Resolve the active observer request before changing this evaluation.")
     assessment.status = new_status
     assessment.save(update_fields=["status", "updated_at"])
     return assessment
