@@ -11,7 +11,7 @@ from courses.models import TeachingAssignment
 from evaluations.authorization import require_request_actor
 from evaluations.models import Assessment, EvaluationCycle
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, incoming_observer_requests, semester_label as _semester_label
-from evaluations.services import EnrollmentError, StatusTransitionError, course_signup_options, enroll, evaluation_eligibility, signup_deadline_state
+from evaluations.services import CurrentCycleError, EnrollmentError, StatusTransitionError, course_signup_options, current_cycle_for_faculty, enroll, evaluation_eligibility, signup_deadline_state
 from observations.models import ObserverRequest
 from observations.services import ObserverRequestError, list_observer_requests, update_observer_request
 
@@ -48,6 +48,7 @@ def _faculty_context(user):
             "-section__semester__starts_on",
             "section__course__subject_prefix",
             "section__course__course_number",
+            "section__course_id",
             "section__number",
         )
     )
@@ -56,6 +57,13 @@ def _faculty_context(user):
         .select_related("semester")
         .order_by("-semester__starts_on")
     )
+
+    current_cycle_error = ""
+    try:
+        current_cycle = current_cycle_for_faculty(faculty)
+    except CurrentCycleError as exc:
+        current_cycle = None
+        current_cycle_error = str(exc)
 
     name_parts = faculty.display_name.split()
     initials = "".join(part[0] for part in name_parts[:2]).upper() if name_parts else "F"
@@ -73,6 +81,7 @@ def _faculty_context(user):
                 "section_id": section.section_id,
                 "meetings": meetings,
                 "semester": _semester_label(section.semester),
+                "semester_id": section.semester_id,
                 "location": section.location or "Location unknown",
                 "modality": section.modality or "Modality unknown",
             }
@@ -81,6 +90,7 @@ def _faculty_context(user):
     profile_evaluation_cycles = [
         {
             "id": cycle.pk,
+            "cycle_id": cycle.pk,
             "semester": _semester_label(cycle.semester),
             "status": cycle.status,
             "status_label": cycle.get_status_display(),
@@ -89,6 +99,15 @@ def _faculty_context(user):
         }
         for cycle in evaluation_cycles
     ]
+
+    signup_teaching_assignments = [
+        item for item in profile_teaching_assignments
+        if current_cycle and item["semester_id"] == current_cycle.semester_id
+    ]
+    signup_available = bool(
+        current_cycle and current_cycle.status != EvaluationCycle.Status.COMPLETE
+        and signup_teaching_assignments
+    )
 
     return {
         "faculty": faculty,
@@ -100,9 +119,14 @@ def _faculty_context(user):
         # Use presentation-friendly data for Figma-aligned Faculty pages.
         "profile_teaching_assignments": profile_teaching_assignments,
         "profile_evaluation_cycles": profile_evaluation_cycles,
-        "profile_current_cycle": (
-            profile_evaluation_cycles[0] if profile_evaluation_cycles else None
+        "profile_current_cycle": next(
+            (item for item in profile_evaluation_cycles
+             if current_cycle and item["cycle_id"] == current_cycle.cycle_id), None
         ),
+        "current_cycle_error": current_cycle_error,
+        "signup_teaching_assignments": signup_teaching_assignments,
+        "signup_available": signup_available,
+        "signup_deadline": current_cycle.semester.signup_deadline if current_cycle else None,
         "nav": _nav(user),
     }
 
@@ -195,6 +219,7 @@ def faculty_evaluation_signup(request):
     context["signup_assessment"] = existing
     context["signup_status_tone"] = STATUS_COPY[existing.status][3] if existing else "neutral"
     context["signup_can_edit"] = existing is not None and context["signup_eligible"]
+    context["signup_available"] = context["signup_eligible"] and bool(context["signup_courses"])
     context["signup_editing"] = context["signup_can_edit"] and not context["signup_submitted"] and (
         request.GET.get("edit") == "1" if request.method == "GET" else bool(request.POST.get("assessment_id"))
     )

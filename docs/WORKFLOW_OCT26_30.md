@@ -83,7 +83,7 @@ python manage.py test --noinput
 Tests cover enrollment ownership and date validation, deadline boundaries,
 duplicate enrollment, PostgreSQL concurrency, legacy-schema reconciliation,
 request permissions and history, valid status transitions and committee counts.
-All 270 tests passed on October 28 using Python 3.12, Django 5.2.18 and
+All 317 tests passed on October 28 using Python 3.12, Django 5.2.18 and
 PostgreSQL 16.15. System checks passed and no migration drift was found.
 No schema migration is needed for this update.
 

@@ -29,7 +29,7 @@
               <p class="cycle-copy">Your current evaluation cycle and next required action are shown here so you can quickly understand what needs attention.</p>
             {% else %}
               <div><p class="eyebrow">CURRENT EVALUATION CYCLE</p><h2>No current cycle</h2></div>
-              <p class="cycle-copy">No evaluation cycle is currently linked to your faculty record.</p>
+              <p class="cycle-copy">{% if current_cycle_error %}{{ current_cycle_error }}{% else %}No evaluation cycle is recorded for your account in the current semester.{% endif %}</p>
             {% endif %}
           </section>
         </div>

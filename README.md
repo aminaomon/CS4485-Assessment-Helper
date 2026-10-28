@@ -44,6 +44,7 @@ record checks, and the limits that affect the demo.
 | Set up a local checkout | [Setup below](#setup) and [Python environment](VENV_SETUP.md) |
 | Update an existing branch without losing work | [Updating your checkout](docs/TEAM_HANDOFF.md#update-your-checkout) |
 | Inspect tables, validation and the demo | [Database guide](docs/WEEK6_DATABASE.md) |
+| Review Faculty mappings and the earlier demo | [Week 7 Faculty guide](docs/WEEK7_FACULTY_MANAGEMENT.md) and [independent demo](docs/INDEPENDENT_DEMO.md) |
 | Present the Week 6 browser and rollback demo | [Live demo](docs/LIVE_DEMO.md) |
 | See the provider's input/output contract | [Course data provider](docs/COURSE_DATA_PROVIDER.md) |
 
@@ -142,6 +143,11 @@ profile and teaching history, evaluation sign-up, assessment status changes,
 observer requests, committee and administrator screens, role isolation, and
 unlinked Faculty checks. Run `python manage.py test` after migrating.
 
+The Yash branch also retains the reviewed instructor-mapping importer, its
+rollback tests, and the local Faculty demo scripts. The current enrollment
+flow uses a course and preferred day; older section-picker descriptions in
+the Week 7 material describe the earlier interface.
+
 `seed_demo_users` asks for one password and uses it for all the fictional
 accounts: `demo.faculty`, `demo.faculty2`, `demo.committee`, `demo.admin` and
 `demo.unlinked`. Sign in at <http://127.0.0.1:8000/accounts/login/>.
@@ -204,6 +210,12 @@ Committee review can return to candidates ready or cancel the signup. The
 committee can also resume overdue work at a supported post-assignment step.
 
 ### Account-state behavior
+
+For a local Faculty walkthrough, run `python scripts/demo_faculty_management.py`
+after seeding the fictional accounts and foundation data. On Windows,
+`scripts/Start Faculty Demo.cmd` runs the setup checks and opens the local app.
+See the [independent demo guide](docs/INDEPENDENT_DEMO.md) for its database and
+process controls. The script exercises the current saved course/day signup.
 
 - Invalid login attempts remain on the login page with a safe error message.
 - Password changes use Django's built-in password validators and keep the signed-in
