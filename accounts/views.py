@@ -10,6 +10,7 @@ from evaluations.models import EvaluationCycle, EvaluationSignup
 from . import roles
 from .decorators import role_required
 from .faculty_link import FacultyLinkError, get_faculty_for_user
+from .workflow import WorkflowDenied, check_signup_allowed, lock_cycle_for_signup
 
 
 def _nav(user):
@@ -148,6 +149,7 @@ def faculty_evaluation_signup(request):
     context["selected_course"] = request.POST.get("course", "") if request.method == "POST" else ""
     context["selected_sections"] = request.POST.getlist("sections") if request.method == "POST" else []
 
+    status = 200
     if request.method == "POST":
         selected_sections = context["selected_sections"]
         cycle = context["current_evaluation_cycle"]
@@ -155,10 +157,18 @@ def faculty_evaluation_signup(request):
             str(item["section_id"]): item
             for item in context["signup_teaching_assignments"]
         }
+        denied = None
+        if cycle is not None:
+            try:
+                check_signup_allowed(request.user, cycle)
+            except WorkflowDenied as exc:
+                denied = str(exc)
         if cycle is None:
             context["signup_error"] = "No current evaluation cycle is available for sign-up."
-        elif not cycle.workflow_details["allows_signup"]:
-            context["signup_error"] = "Sign-up is not available in the current evaluation status."
+            status = 403
+        elif denied:
+            context["signup_error"] = denied
+            status = 403
         elif not context["selected_course"]:
             context["signup_error"] = "Please select a course before choosing observation sections."
         elif not selected_sections:
@@ -173,14 +183,21 @@ def faculty_evaluation_signup(request):
         ):
             context["signup_error"] = "Choose sections from the selected course only."
         else:
-            with transaction.atomic():
-                signup, _ = EvaluationSignup.objects.get_or_create(evaluation_cycle=cycle)
-                signup.sections.set([int(section_id) for section_id in selected_sections])
-                cycle.status = EvaluationCycle.Status.SIGNUP_COMPLETE
-                cycle.save(update_fields=["status"])
-            context["signup_submitted"] = True
+            try:
+                with transaction.atomic():
+                    # Re-check under a row lock so a double submit cannot sign up twice.
+                    cycle = lock_cycle_for_signup(request.user, cycle.pk)
+                    signup, _ = EvaluationSignup.objects.get_or_create(evaluation_cycle=cycle)
+                    signup.sections.set([int(section_id) for section_id in selected_sections])
+                    cycle.status = EvaluationCycle.Status.SIGNUP_COMPLETE
+                    cycle.save(update_fields=["status"])
+            except WorkflowDenied as exc:
+                context["signup_error"] = str(exc)
+                status = 403
+            else:
+                context["signup_submitted"] = True
 
-    return render(request, "accounts/faculty_evaluation_signup.html", context)
+    return render(request, "accounts/faculty_evaluation_signup.html", context, status=status)
 
 
 @role_required(roles.FACULTY)
