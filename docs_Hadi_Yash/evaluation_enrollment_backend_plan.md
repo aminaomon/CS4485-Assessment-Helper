@@ -1,0 +1,226 @@
+# Evaluation Enrollment Backend — Implementation Plan
+
+**Branch:** `kerk/new-work` (from `main` at `55e0b75`)  
+**Deadline:** October 30, 2026, 1:00 PM  
+**Owners:** Giuseppe and Yash; Hadi for workflow authorization  
+**Status:** Implementation in progress; one commit per card on this branch only.
+
+Implementation uses the proposed defaults below: `due` and `active` cycles are
+eligible; the existing cycle is authoritative for rank/history; aware signup
+deadlines are inclusive. Candidate ranking and list generation remain deferred.
+Committee actions use the committee account role without requiring a faculty
+link. These assumptions do not change seeded data.
+
+## 1. Goal and scope
+
+Implement the backend required for a faculty member to enroll in an evaluation, persist that enrollment, track its initial workflow states, and store observer requests securely.
+
+This plan covers these five Trello cards:
+
+1. Implement Faculty Evaluation Eligibility Check
+2. Implement Evaluation Enrollment Backend
+3. Implement Evaluation Status Tracking
+4. Implement Observer Request Records
+5. Enforce Workflow Authorization Rules
+
+**In scope:** eligibility decisions, `Assessment` persistence, section validation, controlled status transitions, `ObserverRequest` persistence, backend authorization, migrations, and automated tests.
+
+**Out of scope:** redesigning the faculty profile or signup page, changing course imports, selecting five observer candidates, sending emails, building observer-request UI, scheduling observations, forms, signatures, and computing faculty evaluation frequency from rank/history **unless the team confirms that calculation is required here**.
+
+Amina's signup layout stays intact. On successful form validation, its POST handler will call the new enrollment service instead of only setting `signup_submitted = True`.
+
+## 2. Existing implementation
+
+- `EvaluationCycle` represents a faculty member's evaluation cycle for a semester. Current cycle statuses: `due`, `active`, `complete`.
+- `/dashboard/faculty/evaluation-signup/` already validates course selection, 1–3 sections, and teaching-assignment ownership, but does not persist an assessment.
+- `FacultyAccountLink` and `get_faculty_for_user` associate signed-in faculty accounts with `Faculty` records.
+- Existing role and ownership tests reject unrelated faculty, non-faculty roles, logged-out users, and unlinked faculty accounts.
+- No `Assessment` or `ObserverRequest` model exists yet; `observations/models.py` is empty.
+- `docs/OBSERVER_REQUEST_PERMISSIONS.md` is Hadi's draft source for role/state permissions.
+
+Reuse these protections and data relationships rather than replacing them.
+
+## 3. Decisions to confirm before implementation
+
+| Decision | Proposed rule | Owner / action |
+|---|---|---|
+| Cycle eligibility | Current-semester cycle must be `due` or `active`; `complete` is blocked | **Confirm with Hadi/Yash:** Hadi's draft starts at `active`, but Taylor's seeded cycle is `due` |
+| Rank/history | The existing `EvaluationCycle` is authoritative; this feature does not recalculate eligibility from rank/history | **Confirm with Yash:** Trello explicitly mentions level/history |
+| Deadline | Signups and edits are allowed through `signup_deadline` (inclusive); no deadline means no date restriction | Confirm date/datetime field and timezone behavior |
+| Duplicate policy | Exactly one `Assessment` per cycle; a second creation is rejected, but its selected sections can be edited while `signed_up` and before the deadline | Confirm whether cancelled enrollments may ever be reopened; no automatic re-enrollment in this scope |
+| Permissions | Observee owns signup/edit; observer may respond to their request; Assessment Committee operations follow Hadi's matrix | **Confirm with Hadi:** committee accounts must not be required to have a `FacultyAccountLink` unless that is how current auth is designed |
+| Candidate selection | Backend accepts a specific faculty ID; ranking/picking the five candidates belongs to a later feature | Confirmed scope assumption |
+
+**Do not silently invent faculty-rank rules or change seeded data to make the demo pass.** If `due` is disallowed, update the test fixture or seed through an agreed migration instead.
+
+## 4. Data model and invariants
+
+### `Assessment` — `evaluations/models.py`
+
+| Field | Purpose |
+|---|---|
+| `faculty` → `Faculty` | Observee; must equal `cycle.faculty` |
+| `cycle` → `EvaluationCycle` | Unique / one assessment per cycle |
+| `teaching_assignments` → `TeachingAssignment` (many-to-many) | Selected sections (1–3) |
+| `status` | Starts at `signed_up`; uses a defined set of states |
+| `created_at`, `updated_at` | Audit timestamps |
+
+**Validation:** All 1–3 selected assignments must belong to the observee, belong to the same selected course, and match the cycle's semester. Do not rely on the dropdown or view validation alone; enforce this in the service. The assessment's selected course can be derived from the validated assignments rather than stored redundantly.
+
+**Database:** Enforce one assessment per cycle with `OneToOneField` or an equivalent unique constraint. Enforce the assignment count/ownership/cross-table consistency in application code. Save the assessment and its many-to-many rows in one transaction.
+
+### `ObserverRequest` — `observations/models.py`
+
+| Field | Purpose |
+|---|---|
+| `assessment` → `Assessment` | Evaluation being observed |
+| `candidate` → `Faculty` | Proposed observer; cannot equal assessment observee |
+| `status` | `pending`, `accepted`, `declined`, `cancelled`, `expired` |
+| `created_by` → user account | Account that initiated the request |
+| `sent_at`, `answered_at`, `expires_at` | Lifecycle timestamps |
+
+**Database:** Allow at most **one request with status `pending` or `accepted` combined** for an assessment (conditional unique constraint). Keep declined/cancelled/expired requests for history. Never change a request's assessment or candidate after creation. Validate the observee/candidate relationship in the service (it crosses tables).
+
+## 5. Workflow and status rules
+
+These are **assessment** states (separate from `EvaluationCycle.status` and `ObserverRequest.status`):
+
+- `signed_up`: enrollment saved; sections may still be edited before the deadline.
+- `candidates_ready`: an authorized operation has prepared the assessment for an observer request. Candidate-picking UI is not part of this work.
+- `requested`: one observer request is pending.
+- `observer_assigned`: an observer accepted.
+- `needs_ac`: the Assessment Committee must resolve an observer-selection issue.
+- `cancelled`: assessment ended before the observer stage completed; no new assessment is automatically created.
+
+The next phases (`observation_scheduled`, `form_pending`, `signature_pending`, `complete`, `overdue`) are **reserved for later implementation**, not valid destinations in this feature.
+
+| From | To | Trigger / guard |
+|---|---|---|
+| New | `signed_up` | Eligible faculty submits a valid first signup |
+| `signed_up` | `candidates_ready` | Authorized committee/system action; not triggered by signup |
+| `signed_up` | `cancelled` | Observee cancellation, subject to Hadi's permissions matrix |
+| `candidates_ready` | `requested` | Authorized request creation; request is `pending` |
+| `requested` | `observer_assigned` | That request is accepted |
+| `requested` | `candidates_ready` | Pending request is declined/cancelled/expired; no active request remains |
+| `candidates_ready` | `needs_ac` | Authorized committee/system escalation |
+
+All other transitions are rejected until explicitly added. In particular, never jump directly from `signed_up` to `observer_assigned`, `complete`, or `overdue`. Keep status changes and corresponding observer-request changes in the **same database transaction** so the two records cannot disagree.
+
+**Important:** The transitions above are a proposed initial contract; reconcile their actor permissions with `docs/OBSERVER_REQUEST_PERMISSIONS.md` before enabling those operations.
+
+## 6. Implementation sequence — one commit per Trello card
+
+### Commit 1 — Faculty eligibility check
+
+**Card:** Implement Faculty Evaluation Eligibility Check  
+**Primary owners:** Yash, Giuseppe
+
+Create a reusable eligibility service that accepts a faculty record and a reference date/time and returns a structured result (for example, `allowed`, `reason`, `cycle`). Determine the current semester from the application's existing semester logic; do not hardcode Fall 2026.
+
+Rules:
+
+| Situation | May create assessment? |
+|---|---|
+| Current-semester cycle is `due` or `active` and deadline is open | Yes, provisionally pending the `due` decision |
+| Cycle is `complete` | No |
+| No cycle for current semester | No |
+| Signup deadline has passed | No |
+
+Use the check on **both GET and POST**, and return a user-readable reason. A forged POST must not bypass eligibility. Keep authorization (who the current account is) separate from business eligibility (whether this faculty member's cycle can be enrolled).
+
+**Tests / done when:** Eligible faculty may reach signup; complete/no-cycle/expired-deadline faculty are blocked on GET and direct POST, with a useful reason and no database changes.
+
+### Commit 2 — Assessment model and enrollment persistence
+
+**Card:** Implement Evaluation Enrollment Backend  
+**Primary owners:** Giuseppe, Yash
+
+1. Add `Assessment` and its migration using the fields and constraints in Section 4.
+2. Add one enrollment service to **create** an assessment or **edit** its selected assignments. Require the current user/authorized actor and enforce the eligibility result on the server.
+3. The existing signup POST calls this service after its present form checks. On success, persist the assessment and selected assignments, then keep the page's existing success behavior.
+4. A new assessment always begins at `signed_up`. Never create a second assessment for the cycle. Permit editing only if the existing assessment is still `signed_up` and the deadline remains open.
+5. Validate missing course, zero or more than three sections, duplicate section IDs, another faculty member's section, mixed courses, incorrect semester, mismatched faculty/cycle, and unlinked faculty accounts.
+6. Use `transaction.atomic()` and database uniqueness protection so duplicate/concurrent POSTs cannot create inconsistent rows. Catch uniqueness conflicts and return a useful error.
+
+**Tests / done when:** Posting Taylor Morgan's own Fall 2026 section creates **one** assessment connected to Taylor, her cycle, and that assignment. Valid edits change that same row. Bad or repeated creations do not add rows or leave partial many-to-many changes. Jordan Lee's section is rejected.
+
+### Commit 3 — Assessment status tracking
+
+**Card:** Implement Evaluation Status Tracking  
+**Primary owners:** Yash, Giuseppe
+
+Define assessment status choices and one status-transition service. It must verify the current state, allowed next state, and permitted actor; it must not accept arbitrary status values from a browser request. Implement the initial transition contract from Section 5 and tests for valid and invalid moves.
+
+An assessment's state changes only through the transition service, including when observer-request actions are added in Commit 4. Future observation/form/signature/overdue transitions remain unimplemented.
+
+**Tests / done when:** Allowed transitions succeed and are saved. Invalid jumps and stale-state updates are rejected without changing the saved record.
+
+### Commit 4 — Observer request records
+
+**Card:** Implement Observer Request Records  
+**Primary owners:** Yash, Giuseppe
+
+1. Add `ObserverRequest` and its migration (Section 4), including a conditional unique constraint for active requests.
+2. Add services for create/read/respond or cancel; creation requires `candidates_ready` and a valid candidate faculty record who is not the observee.
+3. Start requests as `pending`. Permitted request transitions are `pending → accepted | declined | cancelled | expired`. Terminal requests cannot be edited into another status in this scope.
+4. Synchronize the assessment state in the same transaction: creation sets `requested`; acceptance sets `observer_assigned`; decline/cancellation/expiry returns it to `candidates_ready` if there is no active request.
+5. Keep prior declined/cancelled/expired request rows for an audit trail. Do not build a candidate picker, invitation email, or observer response UI.
+
+**Tests / done when:** A request can be created, fetched, and updated while retaining its assessment/candidate associations. A self-request, second active request, mutation of immutable relationships, illegal transition, or unpermitted actor is rejected; assessment/request statuses remain consistent.
+
+### Commit 5 — Workflow authorization audit and integration
+
+**Card:** Enforce Workflow Authorization Rules  
+**Primary owners:** Hadi, Giuseppe
+
+Centralize and verify permissions for **enroll**, **edit signup**, **transition assessment**, **create observer request**, and **respond/cancel observer request**, using Hadi's approved role/state matrix.
+
+- Resolve Faculty accounts through `FacultyAccountLink` for faculty-only actions.
+- Confirm that a faculty user may act only on their own assessment, or on a request addressed to them when responding as the candidate.
+- Check Assessment Committee permissions separately; do not assume every committee account is linked to a Faculty row.
+- Enforce both actor authorization and current workflow state inside the backend services, even if views already hide controls.
+- Preserve existing redirects to login for anonymous users. Return HTTP 403 for authenticated unauthorized requests; show clear form errors for invalid input/ineligible cycles; handle duplicates and workflow conflicts without leaking another faculty member's data.
+- Add direct endpoint and service-level tests so later UI screens cannot accidentally bypass the rules.
+
+**Security must not be deferred until Commit 5:** Each earlier service must already reject unauthorized actions. This final commit consolidates policy and closes coverage gaps.
+
+**Tests / done when:** Authorized observees and requested observers can perform only their allowed actions; other faculty, committee users acting outside their permissions, unlinked faculty, and logged-out users cannot perform protected actions. Existing Hadi authorization tests remain green.
+
+## 7. Acceptance test matrix
+
+| Scenario | Expected result |
+|---|---|
+| Eligible Taylor submits one owned section | One `Assessment`, status `signed_up` |
+| Taylor edits owned sections while `signed_up` and before deadline | Same assessment updated; still one row |
+| Taylor creates another assessment for the same cycle | Rejected; no duplicate |
+| Taylor submits Jordan's section / mixed course / wrong semester | Rejected; no partial write |
+| No cycle, `complete` cycle, or passed deadline | Cannot create assessment, including direct POST |
+| Unlinked faculty, another faculty, or unauthorized role | Denied |
+| Illegal assessment transition | Rejected; saved status unchanged |
+| Valid request from `candidates_ready` | One `pending` request; assessment becomes `requested` |
+| Another `pending` or `accepted` request exists | Second active request rejected |
+| Observer accepts their pending request | Request `accepted`; assessment `observer_assigned` |
+| Observer declines their pending request | Request `declined`; assessment back to `candidates_ready` |
+| Request targets observee or wrong observer tries to respond | Rejected |
+| Concurrent duplicate enrollment/request attempts | At most one assessment / one active request |
+
+Use Django's existing test framework and database migrations. For concurrency-sensitive rules, rely on database uniqueness as the final guarantee; tests should validate those constraints where the test database supports them.
+
+## 8. Demo and definition of done
+
+1. Apply migrations and run the project test suite.
+2. Sign in as `demo.faculty` and visit `/dashboard/faculty/evaluation-signup/`.
+3. Submit one of Taylor Morgan's own Fall 2026 sections.
+4. Verify exactly one assessment exists with the correct `Faculty`, `EvaluationCycle`, and selected `TeachingAssignment` relation(s), with status `signed_up`.
+5. Edit that selection while permitted; verify the same assessment is updated.
+6. Submit Jordan Lee's section, an invalid course/section combination, or an unauthorized request; verify a useful denial and no additional assessment.
+7. In service tests, move the assessment to `candidates_ready`, create a valid observer request, and verify `pending → accepted` produces `observer_assigned` without duplicate active requests.
+
+**Complete when:** All five Trello acceptance criteria are satisfied, new migrations are committed, relevant tests pass, existing signup/auth tests still pass, and no unapproved changes are made to the faculty profile, course import, or signup design.
+
+## 9. Remaining dependencies and risks
+
+- **Decision blockers:** `due` versus `active`, whether cycle generation already accounts for rank/history, and exact role permissions in Hadi's matrix.
+- **Workflow dependency:** Observer-request transitions must agree with the assessment status model; they must not be implemented as independent status updates.
+- **Deadline risk:** Prioritize eligibility + persistence + authorization tests first; keep candidate selection and downstream observation workflow explicitly out of scope.
+- **Integration ownership:** Yash owns model coordination, Giuseppe owns enrollment/service integration, and Hadi validates permission rules. Coordinate migrations before merging to `main`.

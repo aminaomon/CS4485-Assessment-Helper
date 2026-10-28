@@ -5,6 +5,7 @@ from django.shortcuts import redirect, render
 
 from courses.models import TeachingAssignment
 from evaluations.models import EvaluationCycle
+from evaluations.services import evaluation_eligibility
 
 from . import roles
 from .decorators import role_required
@@ -145,7 +146,12 @@ def faculty_evaluation_signup(request):
     context["selected_course"] = request.POST.get("course", "") if request.method == "POST" else ""
     context["selected_sections"] = request.POST.getlist("sections") if request.method == "POST" else []
 
-    if request.method == "POST":
+    decision = evaluation_eligibility(context["faculty"])
+    context["signup_eligible"] = decision.allowed
+    if not decision.allowed:
+        context["signup_error"] = decision.reason
+
+    if request.method == "POST" and decision.allowed:
         selected_sections = context["selected_sections"]
         valid_section_ids = {
             str(item["section_id"])
