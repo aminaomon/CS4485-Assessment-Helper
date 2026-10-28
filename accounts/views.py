@@ -11,7 +11,7 @@ from courses.models import TeachingAssignment
 from evaluations.authorization import require_request_actor
 from evaluations.models import Assessment, EvaluationCycle
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, incoming_observer_requests, semester_label as _semester_label
-from evaluations.services import EnrollmentError, StatusTransitionError, course_signup_options, enroll, evaluation_eligibility
+from evaluations.services import EnrollmentError, StatusTransitionError, course_signup_options, enroll, evaluation_eligibility, signup_deadline_state
 from observations.models import ObserverRequest
 from observations.services import ObserverRequestError, list_observer_requests, update_observer_request
 
@@ -155,6 +155,7 @@ def faculty_evaluation_signup(request):
     decision = evaluation_eligibility(context["faculty"])
     context["signup_cycle"] = decision.cycle
     context["signup_deadline"] = decision.cycle.semester.signup_deadline if decision.cycle else None
+    context["signup_deadline_state"] = signup_deadline_state(decision.cycle)
     context["signup_semester"] = _semester_label(decision.cycle.semester) if decision.cycle else ""
     existing = Assessment.objects.filter(cycle=decision.cycle).first() if decision.cycle else None
     context["signup_courses"] = course_signup_options(context["faculty"], decision.cycle) if decision.cycle else []

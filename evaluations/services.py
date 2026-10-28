@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -37,8 +38,10 @@ def reference_time(at=None):
 def evaluation_eligibility(faculty, *, at=None):
     """The existing current-semester cycle is authoritative for eligibility.
 
-    Both due and active cycles can enroll; rank/history calculations belong
-    to cycle generation. The signup deadline is inclusive.
+    Both due and active cycles can enroll and the signup deadline is inclusive.
+    History rule: a faculty member whose last completed evaluation falls on or
+    after the semester start, or within EVALUATION_MIN_INTERVAL_DAYS (default
+    365) before it, is not yet due and cannot sign up.
     """
     instant = reference_time(at)
     today = timezone.localdate(instant)
@@ -58,9 +61,40 @@ def evaluation_eligibility(faculty, *, at=None):
         return EligibilityDecision(False, "This evaluation cycle is already complete.", cycle)
     if cycle.status not in (EvaluationCycle.Status.DUE, EvaluationCycle.Status.ACTIVE):
         return EligibilityDecision(False, "This evaluation cycle is not open for sign-up.", cycle)
+    last = faculty.last_completed_evaluation
+    interval = timedelta(days=getattr(settings, "EVALUATION_MIN_INTERVAL_DAYS", 365))
+    if last is not None and last > cycle.semester.starts_on - interval:
+        return EligibilityDecision(False, f"Your last evaluation was completed on {last:%B} {last.day}, {last.year}; you are not yet due for another.", cycle)
     if cycle.semester.signup_deadline is not None and instant > cycle.semester.signup_deadline:
         return EligibilityDecision(False, "The sign-up deadline for this semester has passed.", cycle)
     return EligibilityDecision(True, "", cycle)
+
+
+SIGNUP_DUE_SOON_DAYS = 3
+
+
+def signup_deadline_state(cycle, *, at=None):
+    """Deadline state for reminders and committee reporting.
+
+    Returns one of: none (no cycle/deadline), closed (cycle complete),
+    signed_up, upcoming, due_soon (within SIGNUP_DUE_SOON_DAYS), overdue
+    (deadline passed without a signup; the committee must follow up).
+    """
+    if cycle is None:
+        return "none"
+    if cycle.status == EvaluationCycle.Status.COMPLETE:
+        return "closed"
+    if Assessment.objects.filter(cycle=cycle).exists():
+        return "signed_up"
+    deadline = cycle.semester.signup_deadline
+    if deadline is None:
+        return "none"
+    instant = reference_time(at)
+    if instant > deadline:
+        return "overdue"
+    if deadline - instant <= timedelta(days=getattr(settings, "SIGNUP_DUE_SOON_DAYS", SIGNUP_DUE_SOON_DAYS)):
+        return "due_soon"
+    return "upcoming"
 
 
 class EnrollmentError(Exception):
@@ -196,6 +230,20 @@ ALLOWED_STATUS_TRANSITIONS = {
     Assessment.Status.SIGNED_UP: {Assessment.Status.CANDIDATES_READY, Assessment.Status.CANCELLED},
     Assessment.Status.CANDIDATES_READY: {Assessment.Status.REQUESTED, Assessment.Status.NEEDS_AC},
     Assessment.Status.REQUESTED: {Assessment.Status.OBSERVER_ASSIGNED, Assessment.Status.CANDIDATES_READY},
+    Assessment.Status.OBSERVER_ASSIGNED: {Assessment.Status.OBSERVATION_SCHEDULED, Assessment.Status.OVERDUE},
+    Assessment.Status.OBSERVATION_SCHEDULED: {Assessment.Status.FORM_PENDING, Assessment.Status.OVERDUE},
+    Assessment.Status.FORM_PENDING: {Assessment.Status.SIGNATURE_PENDING, Assessment.Status.OVERDUE},
+    Assessment.Status.SIGNATURE_PENDING: {Assessment.Status.COMPLETE, Assessment.Status.OVERDUE},
+    # Overdue work resumes at any post-assignment step once the committee resolves it.
+    Assessment.Status.OVERDUE: {
+        Assessment.Status.OBSERVATION_SCHEDULED, Assessment.Status.FORM_PENDING, Assessment.Status.SIGNATURE_PENDING,
+    },
+}
+
+# States after an observer accepted; the accepted request must stay active.
+POST_ASSIGNMENT_STATUSES = {
+    Assessment.Status.OBSERVATION_SCHEDULED, Assessment.Status.FORM_PENDING,
+    Assessment.Status.SIGNATURE_PENDING, Assessment.Status.COMPLETE, Assessment.Status.OVERDUE,
 }
 
 
@@ -228,6 +276,9 @@ def _transition_locked(assessment, new_status, *, observer_request=None):
         else:
             consistent = observer_request.status in ("declined", "cancelled", "expired") and not active.exists()
         if not consistent or active.exclude(pk=observer_request.pk).exists():
+            raise StatusTransitionError("The observer request and evaluation states do not agree.")
+    elif new_status in POST_ASSIGNMENT_STATUSES:
+        if active.exclude(status="accepted").exists() or not active.filter(status="accepted").exists():
             raise StatusTransitionError("The observer request and evaluation states do not agree.")
     elif active.exists():
         raise StatusTransitionError("Resolve the active observer request before changing this evaluation.")

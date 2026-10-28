@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 from courses.models import Course, Section, Semester, TeachingAssignment
 from evaluations.models import Assessment, EvaluationCycle, SurveyConfiguration
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, semester_label
-from evaluations.services import StatusTransitionError, change_assessment_status
+from evaluations.services import StatusTransitionError, change_assessment_status, signup_deadline_state
 from faculty.models import Faculty
 from observations.models import ObserverRequest
 from observations.services import ObserverRequestError, update_observer_request
@@ -58,7 +58,10 @@ def _cycle_rows(semester):
             label, _, next_action, tone, _ = STATUS_COPY[assessment.status]
         else:
             label, tone, next_action = "Not signed up", "neutral", "Complete evaluation sign-up"
-        rows.append({"cycle": cycle, "assessment": assessment, "label": label, "tone": tone, "next_action": next_action})
+        overdue = signup_deadline_state(cycle) == "overdue"
+        if overdue:
+            label, tone, next_action = "Sign-up overdue", "rust", "Follow up on missed sign-up"
+        rows.append({"cycle": cycle, "assessment": assessment, "label": label, "tone": tone, "next_action": next_action, "overdue": overdue})
     return rows
 
 
@@ -72,6 +75,7 @@ def committee_overview(request):
         "filter_form": filter_form, "cycle_rows": rows,
         "awaiting_count": sum(row["assessment"] is None and row["cycle"].status != "complete" for row in rows),
         "active_count": sum(row["assessment"] is not None and row["cycle"].status != "complete" and row["assessment"].status != "cancelled" for row in rows),
+        "overdue_count": sum(row["overdue"] for row in rows),
         "complete_count": sum(row["cycle"].status == "complete" for row in rows),
         "survey": survey, "survey_form": SurveyConfigurationForm(instance=survey),
     })

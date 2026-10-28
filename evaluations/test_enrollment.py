@@ -146,7 +146,7 @@ class EnrollmentTests(WorkflowFixtures, TestCase):
         assessment = self.signup()
         with self.assertRaises(IntegrityError), transaction.atomic():
             Assessment.objects.create(faculty=self.jordan, cycle=self.cycle)
-        for changes in ({"status": "complete"}, {"course": None}):
+        for changes in ({"status": "archived"}, {"course": None}):
             with self.subTest(changes=changes), self.assertRaises(IntegrityError), transaction.atomic():
                 Assessment.objects.filter(pk=assessment.pk).update(**changes)
 

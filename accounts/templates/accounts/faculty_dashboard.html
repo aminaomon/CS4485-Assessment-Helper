@@ -8,8 +8,8 @@
 </div>
 
 {% if evaluation_summary.deadline and evaluation_summary.status == 'signup_required' %}
-<div class="workflow-banner {% if evaluation_summary.deadline_passed %}expired{% endif %}">
-  <strong>{% if evaluation_summary.deadline_passed %}Evaluation sign-up has closed{% else %}Evaluation sign-up closes {{ evaluation_summary.deadline|date:'F j' }}{% endif %}</strong>
+<div class="workflow-banner deadline-{{ evaluation_summary.deadline_state }} {% if evaluation_summary.deadline_passed %}expired{% endif %}">
+  <strong>{% if evaluation_summary.deadline_state == 'overdue' %}Sign-up overdue · Evaluation sign-up has closed{% elif evaluation_summary.deadline_passed %}Evaluation sign-up has closed{% elif evaluation_summary.deadline_state == 'due_soon' %}Sign-up closes in {{ evaluation_summary.deadline_days_left }} day{{ evaluation_summary.deadline_days_left|pluralize }}: {{ evaluation_summary.deadline|date:'F j' }}{% else %}Evaluation sign-up closes {{ evaluation_summary.deadline|date:'F j' }}{% endif %}</strong>
   <p>Sign-up deadline: {{ evaluation_summary.deadline|date:'F j, Y, g:i A T' }}. {% if not evaluation_summary.deadline_passed %}Choose a course and your preferred observation day before the deadline.{% else %}Contact the Assessment Committee to review your next step.{% endif %}</p>
 </div>
 {% endif %}

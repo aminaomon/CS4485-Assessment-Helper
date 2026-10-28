@@ -36,6 +36,11 @@ class Assessment(models.Model):
         CANDIDATES_READY = "candidates_ready", "Candidates ready"
         REQUESTED = "requested", "Requested"
         OBSERVER_ASSIGNED = "observer_assigned", "Observer assigned"
+        OBSERVATION_SCHEDULED = "observation_scheduled", "Observation scheduled"
+        FORM_PENDING = "form_pending", "Form pending"
+        SIGNATURE_PENDING = "signature_pending", "Signature pending"
+        COMPLETE = "complete", "Complete"
+        OVERDUE = "overdue", "Overdue"
         NEEDS_AC = "needs_ac", "Needs committee attention"
         CANCELLED = "cancelled", "Cancelled"
 
@@ -60,7 +65,8 @@ class Assessment(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=Q(status__in=[
-                    "signed_up", "candidates_ready", "requested", "observer_assigned", "needs_ac", "cancelled",
+                    "signed_up", "candidates_ready", "requested", "observer_assigned", "observation_scheduled",
+                    "form_pending", "signature_pending", "complete", "overdue", "needs_ac", "cancelled",
                 ]),
                 name="assessment_valid_status",
             ),

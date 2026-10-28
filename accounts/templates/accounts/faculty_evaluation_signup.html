@@ -14,7 +14,7 @@
     {% if signup_assessment_id %}<input type="hidden" name="assessment_id" value="{{ signup_assessment_id }}">{% endif %}
     <div class="workflow-section-heading">
       <div><p class="eyebrow">EVALUATION CYCLE</p><h2>{{ signup_semester|default:'Current cycle' }}</h2></div>
-      {% if signup_deadline %}<span class="status-pill tone-amber">Closes {{ signup_deadline|date:'M j' }}</span>{% endif %}
+      {% if signup_deadline_state == 'overdue' %}<span class="status-pill tone-rust">Sign-up overdue</span>{% elif signup_deadline_state == 'due_soon' %}<span class="status-pill tone-rust">Closes soon · {{ signup_deadline|date:'M j' }}</span>{% elif signup_deadline %}<span class="status-pill tone-amber">Closes {{ signup_deadline|date:'M j' }}</span>{% endif %}
     </div>
     <label class="field-label-control">Course
       <select name="course" id="course-select" required>

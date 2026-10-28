@@ -6,7 +6,7 @@ from django.utils import timezone
 from observations.models import ObserverRequest
 
 from .models import Assessment, EvaluationCycle
-from .services import evaluation_eligibility
+from .services import evaluation_eligibility, signup_deadline_state
 
 
 STATUS_COPY = {
@@ -25,6 +25,25 @@ STATUS_COPY = {
     Assessment.Status.OBSERVER_ASSIGNED: (
         "Observer confirmed", "An observer has accepted. Your preferred day still needs scheduling confirmation.",
         "Review observer details", "green", 4,
+    ),
+    Assessment.Status.OBSERVATION_SCHEDULED: (
+        "Observation scheduled", "Your classroom observation has been scheduled.",
+        "Attend your scheduled observation", "green", 5,
+    ),
+    Assessment.Status.FORM_PENDING: (
+        "Form pending", "Your observation took place. The evaluation form is due next.",
+        "Submit the evaluation form", "amber", 5,
+    ),
+    Assessment.Status.SIGNATURE_PENDING: (
+        "Signature pending", "The evaluation form is submitted and awaits your acknowledgment.",
+        "Sign the evaluation", "amber", 6,
+    ),
+    Assessment.Status.COMPLETE: (
+        "Complete", "This evaluation is complete.", "No action required", "green", 7,
+    ),
+    Assessment.Status.OVERDUE: (
+        "Overdue", "A workflow step is past due. The Assessment Committee will follow up.",
+        "Contact the Assessment Committee", "rust", 4,
     ),
     Assessment.Status.NEEDS_AC: (
         "Committee review needed", "The Assessment Committee is reviewing observer coordination.",
@@ -57,6 +76,8 @@ def faculty_evaluation_summary(faculty):
     summary = {
         "cycle": cycle, "assessment": assessment, "semester_label": semester_label(cycle.semester) if cycle else "",
         "deadline": cycle.semester.signup_deadline if cycle else None,
+        "deadline_state": signup_deadline_state(cycle),
+        "deadline_days_left": max(0, (cycle.semester.signup_deadline - timezone.now()).days) if cycle and cycle.semester.signup_deadline else None,
         "deadline_passed": bool(cycle and cycle.semester.signup_deadline and timezone.now() > cycle.semester.signup_deadline),
         "observer": None, "timeline": [], "can_edit": False,
         "action_url": reverse("accounts:faculty_evaluation_signup"),
@@ -81,10 +102,11 @@ def faculty_evaluation_summary(faculty):
         if assessment.status == Assessment.Status.OBSERVER_ASSIGNED:
             accepted = assessment.observer_requests.filter(status=ObserverRequest.Status.ACCEPTED).select_related("candidate").first()
             summary["observer"] = accepted.candidate if accepted else None
-        labels = ("Sign-up saved", "Candidates prepared", "Observer requested", "Observer confirmed")
+        labels = ("Sign-up saved", "Candidates prepared", "Observer requested", "Observer confirmed",
+                  "Observation scheduled", "Form submitted", "Evaluation signed")
         summary["timeline"] = [
             {"label": text, "number": index + 1, "done": index < completed,
-             "current": index == completed and assessment.status not in (Assessment.Status.NEEDS_AC, Assessment.Status.CANCELLED)}
+             "current": index == completed and assessment.status not in (Assessment.Status.NEEDS_AC, Assessment.Status.CANCELLED, Assessment.Status.OVERDUE)}
             for index, text in enumerate(labels)
         ]
     else:

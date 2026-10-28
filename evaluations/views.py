@@ -6,7 +6,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from .authorization import require_assessment_reader, require_faculty, require_workflow_actor
 from .http import json_body, workflow_api, workflow_record
 from .models import Assessment
-from .services import EnrollmentError, change_assessment_status, course_signup_options, enroll, evaluation_eligibility
+from .services import EnrollmentError, change_assessment_status, course_signup_options, enroll, evaluation_eligibility, signup_deadline_state
 
 
 def _assessment_payload(assessment):
@@ -27,6 +27,7 @@ def eligibility_api(request):
     return JsonResponse({
         "allowed": decision.allowed, "reason": decision.reason,
         "cycle_id": decision.cycle.pk if decision.cycle is not None else None,
+        "deadline_state": signup_deadline_state(decision.cycle),
         "courses": course_signup_options(faculty, decision.cycle) if decision.allowed else [],
     })
 

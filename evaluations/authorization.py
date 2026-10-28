@@ -36,10 +36,24 @@ def require_workflow_actor(user, assessment):
         require_owner(user, assessment)
 
 
+COMMITTEE_STATUSES = {"candidates_ready", "needs_ac", "observation_scheduled", "form_pending", "overdue"}
+OWNER_STATUSES = {"signature_pending", "complete"}
+
+
 def require_status_actor(user, assessment, new_status):
+    """Committee prepares, schedules and flags overdue work (and resumes it);
+    the evaluated faculty member submits the form and signs."""
     require_workflow_actor(user, assessment)
     if new_status in ("candidates_ready", "needs_ac") and not is_committee(user):
         raise WorkflowDenied("Only the Assessment Committee can prepare or escalate candidates.")
+    from .services import ALLOWED_STATUS_TRANSITIONS
+
+    if not isinstance(new_status, str) or new_status not in ALLOWED_STATUS_TRANSITIONS.get(assessment.status, set()):
+        return  # The service rejects invalid transitions with a conflict.
+    if (new_status in COMMITTEE_STATUSES or assessment.status == "overdue") and not is_committee(user):
+        raise WorkflowDenied("Only the Assessment Committee can make this workflow change.")
+    if new_status in OWNER_STATUSES:
+        require_owner(user, assessment)
 
 
 def can_audit(user):

@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404
 
 from observations.services import ObserverRequestError
 
+from .authorization import WorkflowDenied
 from .services import EnrollmentError, StatusTransitionError, positive_id
 
 
@@ -22,6 +23,8 @@ def workflow_api(view):
             return JsonResponse({"error": str(exc)}, status=400)
         except StatusTransitionError as exc:
             return JsonResponse({"error": str(exc)}, status=409)
+        except WorkflowDenied as exc:
+            return JsonResponse({"error": str(exc) or "You do not have permission for this action."}, status=403)
     return wrapped
 
 
