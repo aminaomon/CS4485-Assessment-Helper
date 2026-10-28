@@ -9,11 +9,29 @@ fictional seed data, Faculty Home and Evaluation Sign-Up views, Faculty Profile 
 Teaching History, and Figma-aligned account-state screens for login, password
 changes, access denied, and unlinked Faculty accounts.
 
-Course data can enter through local CourseBook-format JSON (including approved
-scraper output) or the backend-only Nebula adapter. Both feed the same reviewed
-provider/import boundary; see the [course-data contract](docs/COURSE_DATA_PROVIDER.md).
-The Nebula endpoint paths and response fields must be validated against the
-live Swagger contract before an authenticated import.
+## Current working scope
+
+| Capability | What currently works |
+| --- | --- |
+| Authentication and authorization | Django login, logout, password change, role-based dashboards, and server-side denial of unauthorized or unlinked Faculty accounts |
+| Faculty workspace | Home, profile/teaching history, and evaluation sign-up query the signed-in Faculty member's own PostgreSQL records |
+| Evaluation sign-up | A Faculty member can choose one to three eligible sections in the current cycle's semester; choices are saved and the cycle becomes **Sign-up complete** |
+| Workflow status display | Faculty Home displays the database-backed status, next action, and observation summary for all supported evaluation states |
+| Course catalog import | A reviewed local CourseBook JSON export imports courses, sections, recurring meetings, and source metadata into PostgreSQL |
+| Demo data | Repeatable fictional accounts, teaching assignments, meetings, and evaluation cycles can be created with the seed commands |
+
+The project is not yet a finished production observation system. Actual observer
+matching, calendar coordination, evaluator form entry, signature capture, and
+notifications are future workflow features. Their statuses can be recorded and
+shown today, but the corresponding operational screens and integrations have
+not been implemented yet.
+
+Course data currently enters through approved local CourseBook-format JSON
+(including approved scraper output). The backend-only Nebula adapter remains in
+the codebase and uses `NEBULA_API_KEY` only on the server, but its production
+access and endpoint contract must be revalidated before it is used for an
+authenticated import. Both providers use the same reviewed import boundary; see
+the [course-data contract](docs/COURSE_DATA_PROVIDER.md).
 
 ## Start here
 
@@ -135,7 +153,8 @@ The admin gives the person a temporary password, and they change it with the
 fictional semesters, two courses, four sections (including one co-taught
 section), five teaching links, eight recurring meetings and two evaluation
 cycles. Running it again preserves the same records. Semester windows and
-due dates in this dataset are fictional demo values.
+due dates in this dataset are fictional demo values. They are separate from
+any real CourseBook catalog import.
 
 ## Faculty Management UI
 
@@ -213,6 +232,16 @@ do not create real Faculty records or teaching assignments from display names;
 those links require reviewed Faculty identities. See the
 [Course Data Provider guide](docs/COURSE_DATA_PROVIDER.md) for field mappings,
 schedule handling, and the later reviewed-instructor workflow.
+
+After importing, verify the local database with:
+
+```text
+python manage.py shell -c 'from courses.models import Course, Section, SectionMeeting; print(Course.objects.filter(source_provider="coursebook_json", source_id__endswith=".26f").count(), Section.objects.filter(source_provider="coursebook_json", semester__code="26f").count(), SectionMeeting.objects.filter(section__source_provider="coursebook_json", section__semester__code="26f").count())'
+```
+
+For the verified 26f export, the expected output is `71 228 416`. Catalog rows
+will not automatically appear in a Faculty profile until reviewed
+`TeachingAssignment` records connect those sections to a Faculty identity.
 
 **Auth decision (from ER Figure A3):** Django's built-in `auth.User` is the
 Account, and Django Groups are the roles (Faculty, Assessment Committee,
