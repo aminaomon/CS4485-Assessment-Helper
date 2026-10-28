@@ -50,7 +50,7 @@ def require_status_actor(user, assessment, new_status):
 
     if not isinstance(new_status, str) or new_status not in ALLOWED_STATUS_TRANSITIONS.get(assessment.status, set()):
         return  # The service rejects invalid transitions with a conflict.
-    if (new_status in COMMITTEE_STATUSES or assessment.status == "overdue") and not is_committee(user):
+    if (new_status in COMMITTEE_STATUSES or assessment.status in ("overdue", "needs_ac")) and not is_committee(user):
         raise WorkflowDenied("Only the Assessment Committee can make this workflow change.")
     if new_status in OWNER_STATUSES:
         require_owner(user, assessment)
