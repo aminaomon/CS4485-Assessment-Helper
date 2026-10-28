@@ -38,20 +38,26 @@ class ObserverRequest(models.Model):
             ),
         ]
 
-    def _validate_relationships(self):
+    def _validate_origin(self):
         if not self._state.adding:
-            original = type(self).objects.filter(pk=self.pk).values("assessment_id", "candidate_id").first()
+            original = type(self).objects.filter(pk=self.pk).values(
+                "assessment_id", "candidate_id", "created_by_id", "sent_at", "expires_at",
+            ).first()
             if original and (original["assessment_id"], original["candidate_id"]) != (self.assessment_id, self.candidate_id):
                 raise ValidationError("A request's assessment and candidate cannot be changed.")
+            if original:
+                for field in ("created_by_id", "sent_at", "expires_at"):
+                    if original[field] != getattr(self, field):
+                        raise ValidationError("A request's creator, sent time and response deadline cannot be changed.")
 
     def clean(self):
         super().clean()
-        self._validate_relationships()
+        self._validate_origin()
         if self.assessment_id and self.candidate_id == self.assessment.faculty_id:
             raise ValidationError({"candidate": "The observer cannot be the faculty member being evaluated."})
 
     def save(self, *args, **kwargs):
-        self._validate_relationships()
+        self._validate_origin()
         return super().save(*args, **kwargs)
 
     def __str__(self):

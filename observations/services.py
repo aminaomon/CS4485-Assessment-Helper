@@ -102,6 +102,8 @@ def _lock_request(row):
 def _finish_request(row, assessment, new_status, instant):
     if row.status != ObserverRequest.Status.PENDING or assessment.status != Assessment.Status.REQUESTED:
         raise ObserverRequestError("This observer request can no longer be changed.")
+    if instant < row.sent_at:
+        raise ObserverRequestError("An observer request cannot be answered before it was sent.")
     row.status = new_status
     row.answered_at = instant
     row.save(update_fields=["status", "answered_at"])

@@ -141,6 +141,34 @@ class ObserverRequestTests(WorkflowFixtures, TestCase):
         self.assertEqual(row.assessment_id, self.assessment.pk)
         self.assertEqual(row.candidate_id, self.jordan.pk)
 
+    def test_original_creator_and_send_timestamps_cannot_be_rewritten(self):
+        row = self.request_observer()
+        changes = (
+            ("created_by", self.committee),
+            ("sent_at", self.now - timedelta(hours=1)),
+            ("expires_at", row.expires_at + timedelta(days=1)),
+        )
+        for field, value in changes:
+            row.refresh_from_db()
+            setattr(row, field, value)
+            with self.subTest(field=field), self.assertRaises(ValidationError):
+                row.save(update_fields=[field])
+        row.refresh_from_db()
+        self.assertEqual(row.created_by_id, self.owner.pk)
+        self.assertEqual(row.sent_at, self.now)
+        self.assertEqual(row.expires_at, self.now + timedelta(days=7))
+
+    def test_responses_before_the_send_time_leave_both_records_unchanged(self):
+        row = self.request_observer()
+        for actor, status in ((self.observer, "accepted"), (self.observer, "declined"), (self.owner, "cancelled")):
+            with self.subTest(status=status), self.assertRaisesMessage(ObserverRequestError, "before it was sent"):
+                update_observer_request(actor, row, status, at=self.now - timedelta(microseconds=1))
+        row.refresh_from_db()
+        self.assessment.refresh_from_db()
+        self.assertEqual(row.status, "pending")
+        self.assertIsNone(row.answered_at)
+        self.assertEqual(self.assessment.status, "requested")
+
     def test_model_validation_rejects_self_request(self):
         with self.assertRaises(ValidationError):
             ObserverRequest(assessment=self.assessment, candidate=self.taylor, created_by=self.owner).full_clean()
@@ -174,6 +202,15 @@ class ObserverRequestTests(WorkflowFixtures, TestCase):
         self.assertEqual(row.status, "expired")
         self.assertEqual(row.answered_at, row.expires_at)
         self.assertEqual(self.assessment.status, "candidates_ready")
+
+    def test_late_expiry_keeps_the_original_deadline_and_records_processing_time(self):
+        row = self.request_observer()
+        processed_at = row.expires_at + timedelta(hours=2)
+        self.assertEqual(expire_due_requests(at=processed_at), 1)
+        row.refresh_from_db()
+        self.assertEqual(row.status, "expired")
+        self.assertEqual(row.expires_at, self.now + timedelta(days=7))
+        self.assertEqual(row.answered_at, processed_at)
 
     def test_expired_pending_request_cannot_be_accepted(self):
         row = self.request_observer()

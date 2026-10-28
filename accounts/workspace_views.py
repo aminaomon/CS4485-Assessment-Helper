@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from courses.models import Course, Section, Semester, TeachingAssignment
+from evaluations.authorization import WorkflowDenied
 from evaluations.models import Assessment, EvaluationCycle, SurveyConfiguration
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, semester_label
 from evaluations.services import StatusTransitionError, change_assessment_status, signup_deadline_state
@@ -52,16 +53,28 @@ def _cycle_rows(semester):
     rows = []
     for cycle in cycles:
         assessment = getattr(cycle, "assessment", None)
+        complete = cycle.status == EvaluationCycle.Status.COMPLETE or bool(
+            assessment and assessment.status == Assessment.Status.COMPLETE
+        )
+        cancelled = bool(assessment and assessment.status == Assessment.Status.CANCELLED)
         if cycle.status == EvaluationCycle.Status.COMPLETE:
             label, tone, next_action = "Complete", "green", "No action required"
         elif assessment:
             label, _, next_action, tone, _ = STATUS_COPY[assessment.status]
         else:
             label, tone, next_action = "Not signed up", "neutral", "Complete evaluation sign-up"
-        overdue = signup_deadline_state(cycle) == "overdue"
-        if overdue:
+        signup_overdue = not complete and not cancelled and signup_deadline_state(cycle) == "overdue"
+        overdue = signup_overdue or bool(
+            not complete and not cancelled and assessment and assessment.status == Assessment.Status.OVERDUE
+        )
+        if signup_overdue:
             label, tone, next_action = "Sign-up overdue", "rust", "Follow up on missed sign-up"
-        rows.append({"cycle": cycle, "assessment": assessment, "label": label, "tone": tone, "next_action": next_action, "overdue": overdue})
+        rows.append({
+            "cycle": cycle, "assessment": assessment, "label": label, "tone": tone,
+            "next_action": next_action, "overdue": overdue, "complete": complete,
+            "awaiting_signup": assessment is None and not complete,
+            "active": assessment is not None and not complete and not cancelled,
+        })
     return rows
 
 
@@ -73,10 +86,10 @@ def committee_overview(request):
     return render(request, "accounts/committee_dashboard.html", {
         "selected_semester": semester, "semester_label": semester_label(semester) if semester else "No semester",
         "filter_form": filter_form, "cycle_rows": rows,
-        "awaiting_count": sum(row["assessment"] is None and row["cycle"].status != "complete" for row in rows),
-        "active_count": sum(row["assessment"] is not None and row["cycle"].status != "complete" and row["assessment"].status != "cancelled" for row in rows),
+        "awaiting_count": sum(row["awaiting_signup"] for row in rows),
+        "active_count": sum(row["active"] for row in rows),
         "overdue_count": sum(row["overdue"] for row in rows),
-        "complete_count": sum(row["cycle"].status == "complete" for row in rows),
+        "complete_count": sum(row["complete"] for row in rows),
         "survey": survey, "survey_form": SurveyConfigurationForm(instance=survey),
     })
 
@@ -104,7 +117,7 @@ def committee_transition(request, assessment_id):
     assessment = get_object_or_404(Assessment, pk=assessment_id)
     try:
         change_assessment_status(request.user, assessment, request.POST.get("status"), expected_status=request.POST.get("expected_status", ""))
-    except StatusTransitionError as exc:
+    except (StatusTransitionError, WorkflowDenied) as exc:
         messages.error(request, str(exc))
     else:
         messages.success(request, "Evaluation status updated.")

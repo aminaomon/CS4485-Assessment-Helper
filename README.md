@@ -33,6 +33,10 @@ the [course-data contract](docs/COURSE_DATA_PROVIDER.md).
 
 ## Start here
 
+The [October 26 to 30 workflow handoff](docs/WORKFLOW_OCT26_30.md) covers the
+enrollment and eligibility verification, status recovery fixes, observer request
+record checks, and the limits that affect the demo.
+
 | What you need | Where to start |
 | --- | --- |
 | Understand the foundation and each teammate's next step | [Team handoff](docs/TEAM_HANDOFF.md) |
@@ -188,11 +192,16 @@ status: **Sign-up complete**, **Candidates ready**, **Observer requested**,
 **Signature pending**, **Complete**, **Overdue**, **Committee review needed**,
 or **Cancelled**.
 
-A reviewer can move a saved assessment with:
+A reviewer can apply a permitted transition using an existing account:
 
 ```text
-python manage.py set_evaluation_status --cycle-id 1 --status observation_scheduled
+python manage.py set_evaluation_status --cycle-id 1 --actor demo.committee --expected-status observer_assigned --status observation_scheduled
 ```
+
+The command uses the same permissions, transition rules and request consistency
+checks as the web endpoints. It rejects skipped steps and stale statuses.
+Committee review can return to candidates ready or cancel the signup. The
+committee can also resume overdue work at a supported post-assignment step.
 
 ### Account-state behavior
 

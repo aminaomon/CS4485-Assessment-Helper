@@ -94,6 +94,12 @@ def faculty_evaluation_summary(faculty):
         if assessment.status in (Assessment.Status.REQUESTED, Assessment.Status.OBSERVER_ASSIGNED, Assessment.Status.NEEDS_AC):
             summary["action_url"] = reverse("accounts:faculty_observation_requests")
             summary["action_label"] = "View request status"
+        elif assessment.status == Assessment.Status.FORM_PENDING:
+            summary["action_url"] = reverse("accounts:evaluation_form")
+            summary["action_label"] = "View evaluation form"
+        elif assessment.status == Assessment.Status.SIGNATURE_PENDING:
+            summary["action_url"] = reverse("accounts:evaluation_review")
+            summary["action_label"] = "View evaluation review"
         if summary["can_edit"] and not assessment.preferred_date:
             summary["description"] = "Your signup is saved. Add a preferred observation day to finish your availability."
             summary["next_action"] = "Choose your preferred observation day"

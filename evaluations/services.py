@@ -229,6 +229,7 @@ class StatusTransitionError(Exception):
 ALLOWED_STATUS_TRANSITIONS = {
     Assessment.Status.SIGNED_UP: {Assessment.Status.CANDIDATES_READY, Assessment.Status.CANCELLED},
     Assessment.Status.CANDIDATES_READY: {Assessment.Status.REQUESTED, Assessment.Status.NEEDS_AC},
+    Assessment.Status.NEEDS_AC: {Assessment.Status.CANDIDATES_READY, Assessment.Status.CANCELLED},
     Assessment.Status.REQUESTED: {Assessment.Status.OBSERVER_ASSIGNED, Assessment.Status.CANDIDATES_READY},
     Assessment.Status.OBSERVER_ASSIGNED: {Assessment.Status.OBSERVATION_SCHEDULED, Assessment.Status.OVERDUE},
     Assessment.Status.OBSERVATION_SCHEDULED: {Assessment.Status.FORM_PENDING, Assessment.Status.OVERDUE},

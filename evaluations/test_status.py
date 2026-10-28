@@ -54,7 +54,7 @@ class AssessmentStatusTests(WorkflowFixtures, TestCase):
         self.assertEqual(ready.status, "candidates_ready")
 
     def test_terminal_assessments_cannot_change_or_reopen(self):
-        for status in ("cancelled", "observer_assigned", "needs_ac"):
+        for status in ("cancelled", "observer_assigned"):
             Assessment.objects.filter(pk=self.assessment.pk).update(status=status)
             self.assessment.refresh_from_db()
             for target in Assessment.Status.values:
