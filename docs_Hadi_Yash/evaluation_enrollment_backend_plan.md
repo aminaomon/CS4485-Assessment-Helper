@@ -370,5 +370,46 @@ record editing, deadlines, and observer workflows. The preview migration was
 checked against its existing enrollment and preserved the original record and
 historical selections. A real Chromium check passed date selection, month
 navigation, course-change reset, saved-enrollment behavior, and the mobile layout
-at 390px, with no JavaScript errors. The application's original database and
-`main` branch remain unchanged.
+at 390px, with no JavaScript errors. The original database was left untouched
+during this revision; Section 12 records its subsequent compatibility upgrade.
+The `main` branch remains unchanged.
+
+## 12. Upgrading the existing port-8000 database
+
+The local database previously used by `kerk/evaluation-enrollment` had a
+different `evaluations.0002_assessment` definition and an
+`observations.0001_observer_request` migration. Switching code branches does not
+switch or migrate PostgreSQL schemas. Running the new course/day code against
+that database caused `column assessment.course_id does not exist` on port 8000.
+
+The local database was backed up before applying migrations. Its course/date
+fields are now present, and two idempotent compatibility migrations align the
+older constraints with the current model:
+
+- `evaluations.0004_reconcile_legacy_cycle_constraint` ensures a unique cycle,
+  rather than only a unique faculty/cycle pair.
+- `observations.0002_reconcile_legacy_request_schema` retains historical
+  observee values, permits new requests to derive the observee from their
+  assessment, requires the recorded creator, and enforces one pending-or-accepted
+  request combined. Conflicting records require review instead of being deleted
+  or assigned invented audit information.
+
+For another database created by that older branch, take a backup first and run:
+
+```bash
+python manage.py migrate --fake-initial
+python manage.py migrate --check
+```
+
+`--fake-initial` adopts the existing observer-request table; the subsequent
+compatibility migration performs the schema changes. Fresh databases continue
+to use ordinary `python manage.py migrate`.
+
+The upgrade was rehearsed against a private clone of the actual backup. The
+original enrollment and its section history were preserved, and a new observer
+request could be created and accepted on the upgraded clone. Both the signup
+page and calendar edit page on port 8000 were verified over authenticated HTTP.
+Five regression tests cover the old constraints, idempotence, preserved history,
+and refusal to silently change conflicting records. The full project suite now
+passes all **218 tests**, and the upgraded local database has no pending
+migrations or model changes.
