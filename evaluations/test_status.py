@@ -54,12 +54,21 @@ class AssessmentStatusTests(WorkflowFixtures, TestCase):
         self.assertEqual(ready.status, "candidates_ready")
 
     def test_terminal_assessments_cannot_change_or_reopen(self):
-        for status in ("cancelled", "observer_assigned", "needs_ac"):
+        # needs_ac is no longer terminal: the committee can resolve it
+        # (see test_audit_fixes.NeedsCommitteeAttentionTests).
+        for status in ("cancelled", "observer_assigned"):
             Assessment.objects.filter(pk=self.assessment.pk).update(status=status)
             self.assessment.refresh_from_db()
             for target in Assessment.Status.values:
                 with self.subTest(status=status, target=target), self.assertRaises(StatusTransitionError):
                     change_assessment_status(self.committee, self.assessment, target)
+
+    def test_needs_ac_only_returns_to_candidates_or_cancels(self):
+        Assessment.objects.filter(pk=self.assessment.pk).update(status="needs_ac")
+        self.assessment.refresh_from_db()
+        for target in set(Assessment.Status.values) - {"candidates_ready", "cancelled"}:
+            with self.subTest(target=target), self.assertRaises(StatusTransitionError):
+                change_assessment_status(self.committee, self.assessment, target)
 
     def test_request_states_cannot_be_changed_without_request_operations(self):
         for status, target in (("candidates_ready", "requested"), ("requested", "observer_assigned"), ("requested", "candidates_ready")):
