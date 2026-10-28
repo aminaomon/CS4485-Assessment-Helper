@@ -1,10 +1,11 @@
 """Login routing and role-aware dashboards."""
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.shortcuts import redirect, render
 
 from courses.models import TeachingAssignment
-from evaluations.models import EvaluationCycle
+from evaluations.models import EvaluationCycle, EvaluationSignup
 
 from . import roles
 from .decorators import role_required
@@ -27,14 +28,6 @@ def _semester_label(semester):
         if season:
             return f"{season} 20{code[:2]}"
     return code
-
-
-def _next_action(status):
-    return {
-        EvaluationCycle.Status.DUE: "Complete evaluation sign-up",
-        EvaluationCycle.Status.ACTIVE: "Continue the active evaluation workflow",
-        EvaluationCycle.Status.COMPLETE: "No action required",
-    }.get(status, "Review evaluation status")
 
 
 def _faculty_context(user):
@@ -69,24 +62,32 @@ def _faculty_context(user):
             {
                 "course": f"{section.course.subject_prefix} {section.course.course_number}",
                 "title": section.course.title,
+                "course_id": section.course_id,
                 "section": section.number,
                 "section_id": section.section_id,
                 "meetings": meetings,
                 "semester": _semester_label(section.semester),
+                "semester_id": section.semester_id,
                 "location": section.location or "Location unknown",
                 "modality": section.modality or "Modality unknown",
             }
         )
 
+    current_cycle = evaluation_cycles.first()
     profile_evaluation_cycles = [
         {
             "semester": _semester_label(cycle.semester),
             "status": cycle.status,
             "status_label": cycle.get_status_display(),
             "due_date": cycle.due_date,
-            "next_action": _next_action(cycle.status),
+            **cycle.workflow_details,
         }
         for cycle in evaluation_cycles
+    ]
+    signup_teaching_assignments = [
+        assignment
+        for assignment in profile_teaching_assignments
+        if current_cycle and assignment["semester_id"] == current_cycle.semester_id
     ]
 
     return {
@@ -101,6 +102,8 @@ def _faculty_context(user):
         "profile_current_cycle": (
             profile_evaluation_cycles[0] if profile_evaluation_cycles else None
         ),
+        "current_evaluation_cycle": current_cycle,
+        "signup_teaching_assignments": signup_teaching_assignments,
         "nav": _nav(user),
     }
 
@@ -147,19 +150,34 @@ def faculty_evaluation_signup(request):
 
     if request.method == "POST":
         selected_sections = context["selected_sections"]
-        valid_section_ids = {
-            str(item["section_id"])
-            for item in context["profile_teaching_assignments"]
+        cycle = context["current_evaluation_cycle"]
+        valid_sections = {
+            str(item["section_id"]): item
+            for item in context["signup_teaching_assignments"]
         }
-        if not context["selected_course"]:
+        if cycle is None:
+            context["signup_error"] = "No current evaluation cycle is available for sign-up."
+        elif not cycle.workflow_details["allows_signup"]:
+            context["signup_error"] = "Sign-up is not available in the current evaluation status."
+        elif not context["selected_course"]:
             context["signup_error"] = "Please select a course before choosing observation sections."
         elif not selected_sections:
             context["signup_error"] = "Please select at least one section for observation."
         elif len(selected_sections) > 3:
             context["signup_error"] = "You may select up to three sections for observation."
-        elif any(section_id not in valid_section_ids for section_id in selected_sections):
+        elif any(section_id not in valid_sections for section_id in selected_sections):
             context["signup_error"] = "One or more selected sections are not available for this faculty account."
+        elif any(
+            str(valid_sections[section_id]["course_id"]) != context["selected_course"]
+            for section_id in selected_sections
+        ):
+            context["signup_error"] = "Choose sections from the selected course only."
         else:
+            with transaction.atomic():
+                signup, _ = EvaluationSignup.objects.get_or_create(evaluation_cycle=cycle)
+                signup.sections.set([int(section_id) for section_id in selected_sections])
+                cycle.status = EvaluationCycle.Status.SIGNUP_COMPLETE
+                cycle.save(update_fields=["status"])
             context["signup_submitted"] = True
 
     return render(request, "accounts/faculty_evaluation_signup.html", context)

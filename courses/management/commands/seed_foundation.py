@@ -59,7 +59,7 @@ class Command(BaseCommand):
             for person in faculty.values():
                 cycle, _ = EvaluationCycle.objects.get_or_create(
                     faculty=person, semester=semesters["26f"],
-                    defaults={"status": "due", "due_date": date(2026, 11, 20)},
+                    defaults={"status": EvaluationCycle.Status.SIGNUP_DUE, "due_date": date(2026, 11, 20)},
                 )
                 cycle.full_clean()
         except ValidationError as exc:

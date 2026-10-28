@@ -9,11 +9,29 @@ fictional seed data, Faculty Home and Evaluation Sign-Up views, Faculty Profile 
 Teaching History, and Figma-aligned account-state screens for login, password
 changes, access denied, and unlinked Faculty accounts.
 
-Course data can enter through local CourseBook-format JSON (including approved
-scraper output) or the backend-only Nebula adapter. Both feed the same reviewed
-provider/import boundary; see the [course-data contract](docs/COURSE_DATA_PROVIDER.md).
-The Nebula endpoint paths and response fields must be validated against the
-live Swagger contract before an authenticated import.
+## Current working scope
+
+| Capability | What currently works |
+| --- | --- |
+| Authentication and authorization | Django login, logout, password change, role-based dashboards, and server-side denial of unauthorized or unlinked Faculty accounts |
+| Faculty workspace | Home, profile/teaching history, and evaluation sign-up query the signed-in Faculty member's own PostgreSQL records |
+| Evaluation sign-up | A Faculty member can choose one to three eligible sections in the current cycle's semester; choices are saved and the cycle becomes **Sign-up complete** |
+| Workflow status display | Faculty Home displays the database-backed status, next action, and observation summary for all supported evaluation states |
+| Course catalog import | A reviewed local CourseBook JSON export imports courses, sections, recurring meetings, and source metadata into PostgreSQL |
+| Demo data | Repeatable fictional accounts, teaching assignments, meetings, and evaluation cycles can be created with the seed commands |
+
+The project is not yet a finished production observation system. Actual observer
+matching, calendar coordination, evaluator form entry, signature capture, and
+notifications are future workflow features. Their statuses can be recorded and
+shown today, but the corresponding operational screens and integrations have
+not been implemented yet.
+
+Course data currently enters through approved local CourseBook-format JSON
+(including approved scraper output). The backend-only Nebula adapter remains in
+the codebase and uses `NEBULA_API_KEY` only on the server, but its production
+access and endpoint contract must be revalidated before it is used for an
+authenticated import. Both providers use the same reviewed import boundary; see
+the [course-data contract](docs/COURSE_DATA_PROVIDER.md).
 
 ## Start here
 
@@ -34,7 +52,7 @@ Use the team handoff for current integration steps; the original
 ## Setup
 
 Requires Python 3.10–3.14 and local PostgreSQL 14+. Dependencies include Django
-5.2 LTS. The current 119-test suite was verified with Python 3.12 and Django 5.2.
+5.2 LTS. The current 134-test suite was verified with Python 3.12 and Django 5.2.
 Use Python 3.12 to match the development setup used by the team.
 
 1. Follow [VENV_SETUP.md](VENV_SETUP.md) to create your Python environment.
@@ -118,7 +136,7 @@ python manage.py migrate
 python manage.py test
 ```
 
-The current test suite contains 119 tests covering the foundation plus Faculty
+The current test suite contains 134 tests covering the foundation plus Faculty
 Management routing, profile/teaching-history rendering, Evaluation Sign-Up access,
 role isolation, login/password states, access denied behavior, and unlinked
 Faculty safety checks.
@@ -135,7 +153,8 @@ The admin gives the person a temporary password, and they change it with the
 fictional semesters, two courses, four sections (including one co-taught
 section), five teaching links, eight recurring meetings and two evaluation
 cycles. Running it again preserves the same records. Semester windows and
-due dates in this dataset are fictional demo values.
+due dates in this dataset are fictional demo values. They are separate from
+any real CourseBook catalog import.
 
 ## Faculty Management UI
 
@@ -148,23 +167,31 @@ Current Faculty routes:
 
 | Page | Route | Current behavior |
 | --- | --- | --- |
-| Faculty Home | `/dashboard/faculty/` | Shows the current evaluation-cycle summary, next action, profile summary, and an Observation Requests placeholder |
-| Evaluation Sign-Up | `/dashboard/faculty/evaluation-signup/` | Lets Faculty choose a linked course and select up to three observation section/meeting options |
+| Faculty Home | `/dashboard/faculty/` | Shows the current evaluation-cycle status, next action, profile summary, and the observation workflow state |
+| Evaluation Sign-Up | `/dashboard/faculty/evaluation-signup/` | Saves one to three eligible section/meeting choices for the signed-in Faculty's current evaluation cycle |
 | Profile & Teaching History | `/dashboard/faculty/profile/` | Shows Faculty details, teaching assignments, schedules, locations, modalities, and evaluation-cycle history |
 | Login | `/accounts/login/` | Figma-aligned Django authentication screen |
 | Change Password | `/accounts/password/change/` | Uses Django password validation with the Figma-aligned account UI |
 
 The Faculty sidebar currently connects **Home**, **Evaluation sign-up**, and
-**Profile & teaching history**. **Observation requests** remains a visual
-placeholder until the Observer Matching/Observation Workflow work is implemented.
+**Profile & teaching history**. Observer matching remains a later workflow
+feature, but its current state is now displayed on Faculty Home.
 
 ### Evaluation Sign-Up status
 
-The Evaluation Sign-Up page currently validates the Faculty's course/section
-choices and enforces the maximum of three selected sections. It uses only teaching
-assignments linked to the signed-in Faculty. The selection is not yet persisted to
-a dedicated evaluation-signup/workflow model; database persistence belongs to the
-next workflow integration step.
+The Evaluation Sign-Up page validates the Faculty's course/section choices,
+enforces the maximum of three selected sections, and saves the selection to the
+current `EvaluationCycle`. It accepts only teaching assignments linked to the
+signed-in Faculty in that cycle's semester, then changes the cycle from
+**Sign-up due** to **Sign-up complete**.
+
+Supported workflow states are **Sign-up due**, **Sign-up complete**, **Observer
+requested**, **Scheduled**, **Form pending**, **Signature pending**, **Complete**,
+and **Overdue**. An administrator can maintain the status in Django admin or use:
+
+```text
+python manage.py set_evaluation_status --cycle-id 1 --status scheduled
+```
 
 ### Account-state behavior
 
@@ -205,6 +232,16 @@ do not create real Faculty records or teaching assignments from display names;
 those links require reviewed Faculty identities. See the
 [Course Data Provider guide](docs/COURSE_DATA_PROVIDER.md) for field mappings,
 schedule handling, and the later reviewed-instructor workflow.
+
+After importing, verify the local database with:
+
+```text
+python manage.py shell -c 'from courses.models import Course, Section, SectionMeeting; print(Course.objects.filter(source_provider="coursebook_json", source_id__endswith=".26f").count(), Section.objects.filter(source_provider="coursebook_json", semester__code="26f").count(), SectionMeeting.objects.filter(section__source_provider="coursebook_json", section__semester__code="26f").count())'
+```
+
+For the verified 26f export, the expected output is `71 228 416`. Catalog rows
+will not automatically appear in a Faculty profile until reviewed
+`TeachingAssignment` records connect those sections to a Faculty identity.
 
 **Auth decision (from ER Figure A3):** Django's built-in `auth.User` is the
 Account, and Django Groups are the roles (Faculty, Assessment Committee,
