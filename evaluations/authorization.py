@@ -3,7 +3,7 @@
 from django.core.exceptions import PermissionDenied
 
 from accounts.faculty_link import FacultyLinkError, get_faculty_for_user
-from accounts.roles import FACULTY, has_role
+from accounts.roles import ASSESSMENT_COMMITTEE, FACULTY, has_role
 
 
 class WorkflowDenied(PermissionDenied):
@@ -24,3 +24,19 @@ def require_owner(user, assessment):
     if assessment.faculty_id != faculty.pk:
         raise WorkflowDenied("You can only change your own evaluation.")
     return faculty
+
+
+def is_committee(user):
+    return user is not None and has_role(user, ASSESSMENT_COMMITTEE)
+
+
+def require_workflow_actor(user, assessment):
+    """Committee members act by account role, independently of faculty links."""
+    if not is_committee(user):
+        require_owner(user, assessment)
+
+
+def require_status_actor(user, assessment, new_status):
+    require_workflow_actor(user, assessment)
+    if new_status in ("candidates_ready", "needs_ac") and not is_committee(user):
+        raise WorkflowDenied("Only the Assessment Committee can prepare or escalate candidates.")

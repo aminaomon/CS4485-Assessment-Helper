@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from courses.models import TeachingAssignment
 
-from .authorization import WorkflowDenied, require_faculty, require_owner
+from .authorization import WorkflowDenied, require_faculty, require_owner, require_status_actor
 from .models import Assessment, EvaluationCycle
 
 
@@ -139,3 +139,51 @@ def enroll(user, course_id, section_ids, *, assessment_id=None, at=None):
     assessment.teaching_assignments.set(assignments)
     assessment.save(update_fields=["updated_at"])
     return assessment
+
+
+class StatusTransitionError(Exception):
+    """An invalid or stale workflow change; no database changes are committed."""
+
+
+ALLOWED_STATUS_TRANSITIONS = {
+    Assessment.Status.SIGNED_UP: {Assessment.Status.CANDIDATES_READY, Assessment.Status.CANCELLED},
+    Assessment.Status.CANDIDATES_READY: {Assessment.Status.REQUESTED, Assessment.Status.NEEDS_AC},
+    Assessment.Status.REQUESTED: {Assessment.Status.OBSERVER_ASSIGNED, Assessment.Status.CANDIDATES_READY},
+}
+
+
+def _lock_assessment(assessment):
+    if not isinstance(assessment, Assessment) or assessment.pk is None:
+        raise StatusTransitionError("The evaluation was not found.")
+    current = Assessment.objects.select_for_update().filter(pk=assessment.pk).first()
+    if current is None:
+        raise StatusTransitionError("The evaluation was not found.")
+    if (current.faculty_id, current.cycle_id) != (assessment.faculty_id, assessment.cycle_id):
+        raise StatusTransitionError("An evaluation's faculty and cycle cannot be changed.")
+    return current
+
+
+def _transition_locked(assessment, new_status):
+    """Internal writer; callers hold the assessment lock and authorize the actor."""
+    if not isinstance(new_status, str) or new_status not in ALLOWED_STATUS_TRANSITIONS.get(assessment.status, set()):
+        raise StatusTransitionError(f"Cannot change evaluation status from {assessment.status} to {new_status}.")
+    if new_status in (Assessment.Status.REQUESTED, Assessment.Status.OBSERVER_ASSIGNED) or assessment.status == Assessment.Status.REQUESTED:
+        raise StatusTransitionError("Change the observer request to perform this workflow transition.")
+    assessment.status = new_status
+    assessment.save(update_fields=["status", "updated_at"])
+    return assessment
+
+
+@transaction.atomic
+def change_assessment_status(user, assessment, new_status, *, expected_status=None):
+    """Authorize and lock a transition, rejecting stale instances or browser state.
+
+    Request-related states are controlled by observer-request services, so a
+    caller cannot mark an observer assigned without an accepted request.
+    """
+    current = _lock_assessment(assessment)
+    require_status_actor(user, current, new_status)
+    expected = assessment.status if expected_status is None else expected_status
+    if current.status != expected:
+        raise StatusTransitionError("The evaluation status changed. Reload before trying again.")
+    return _transition_locked(current, new_status)
