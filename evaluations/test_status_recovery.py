@@ -69,7 +69,7 @@ class WorkflowRecoveryTests(WorkflowFixtures, TestCase):
         self.assessment = change_assessment_status(self.committee, self.assessment, "needs_ac")
         self.client.force_login(self.committee)
         page = self.client.get(reverse("accounts:committee_cycles"))
-        self.assertContains(page, "Resume observer coordination")
+        self.assertContains(page, "Return to candidates")
         response = self.client.post(reverse("accounts:committee_transition", args=[self.assessment.pk]), {
             "status": "candidates_ready", "expected_status": "needs_ac",
         })

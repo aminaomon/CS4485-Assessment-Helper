@@ -1,7 +1,7 @@
 # Evaluation workflow handoff for October 26 to 30
 
 The enrollment, eligibility, status and observer-request backend runs against
-PostgreSQL. This update builds on the shared implementation at `08ba0fe`.
+PostgreSQL. This update builds on the shared implementation and retains the latest main-branch audit fixes.
 It fixes workflow recovery, request history protection and committee reporting.
 
 ## Assigned work
@@ -53,7 +53,7 @@ rewrite cycle status or faculty evaluation history.
 3. Show the saved course, day and Sign-up complete status. Reload the page and
    show that the signup remains saved and can be edited explicitly.
 4. Sign in as `demo.committee`. Open Manage cycles and mark that assessment's
-   candidates ready, then flag it for review. Use Resume observer coordination
+   candidates ready, then flag it for review. Use Return to candidates
    to return to candidates ready.
 5. The existing observer-request API can create a request from the owner account.
    Sign in as the addressed Faculty user to accept or decline. Use the test suite

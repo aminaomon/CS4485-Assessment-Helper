@@ -119,7 +119,9 @@ def update_observer_request(user, row, new_status, *, at=None):
     if current.status != row.status:
         raise ObserverRequestError("The observer request changed. Reload before trying again.")
     instant = reference_time(at)
-    if new_status == ObserverRequest.Status.ACCEPTED and current.expires_at is not None and instant >= current.expires_at:
+    # Answers (accept or decline) close at the deadline; cancelling stays possible for cleanup.
+    answering = new_status in (ObserverRequest.Status.ACCEPTED, ObserverRequest.Status.DECLINED)
+    if answering and current.expires_at is not None and instant >= current.expires_at:
         raise ObserverRequestError("The response deadline for this observer request has passed.")
     return _finish_request(current, assessment, new_status, instant)
 
