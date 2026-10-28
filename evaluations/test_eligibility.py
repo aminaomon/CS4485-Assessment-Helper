@@ -4,7 +4,7 @@ from unittest.mock import patch
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import EvaluationCycle
+from .models import Assessment, EvaluationCycle
 from .services import evaluation_eligibility
 from .testing import WorkflowFixtures
 
@@ -59,3 +59,5 @@ class EligibilityTests(WorkflowFixtures, TestCase):
                         self.assertEqual(response.status_code, 200)
                         self.assertFalse(response.context["signup_submitted"])
                         self.assertTrue(response.context["signup_error"])
+                        self.assertFalse(Assessment.objects.exists())
+                        self.assertFalse(Assessment.teaching_assignments.through.objects.exists())

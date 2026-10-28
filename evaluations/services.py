@@ -109,6 +109,10 @@ def enroll(user, course_id, section_ids, *, assessment_id=None, at=None):
     The unique cycle relationship is the final protection against duplicates.
     """
     faculty = require_faculty(user)
+    if assessment_id is not None:
+        assessment_id = positive_id(assessment_id, "Invalid evaluation signup.")
+        if not Assessment.objects.filter(pk=assessment_id, faculty=faculty).exists():
+            raise WorkflowDenied("You can only change your own evaluation.")
     decision = evaluation_eligibility(faculty, at=at)
     if not decision.allowed:
         raise EnrollmentError(decision.reason)
@@ -119,7 +123,6 @@ def enroll(user, course_id, section_ids, *, assessment_id=None, at=None):
         raise EnrollmentError(decision.reason or "The evaluation cycle changed. Please reload the form.")
     assignments = _selected_assignments(faculty, cycle, course_id, section_ids)
     if assessment_id is not None:
-        assessment_id = positive_id(assessment_id, "Invalid evaluation signup.")
         assessment = Assessment.objects.select_for_update().filter(pk=assessment_id).first()
         if assessment is None:
             raise WorkflowDenied("You can only change your own evaluation.")

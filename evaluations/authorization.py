@@ -64,3 +64,11 @@ def request_read_scope(user, assessment):
     if assessment.faculty_id == faculty.pk:
         return "owner", faculty
     return "candidate", faculty
+
+
+def require_assessment_reader(user, assessment):
+    scope, faculty = request_read_scope(user, assessment)
+    if scope == "candidate" and not assessment.observer_requests.filter(
+        candidate=faculty, status__in=["pending", "accepted"],
+    ).exists():
+        raise WorkflowDenied("You cannot view this evaluation.")

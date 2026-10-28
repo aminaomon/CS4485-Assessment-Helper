@@ -46,7 +46,7 @@ class WorkflowFixtures:
     @staticmethod
     def make_user(username, role, faculty=None):
         user = get_user_model().objects.create_user(username=username)
-        user.groups.add(Group.objects.get(name=role))
+        user.groups.add(Group.objects.get_or_create(name=role)[0])
         if faculty is not None:
             FacultyAccountLink.objects.create(account=user, faculty=faculty)
         return user

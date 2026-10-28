@@ -1,9 +1,9 @@
 # Evaluation Enrollment Backend — Implementation Plan
 
-**Branch:** `kerk/new-work` (from `main` at `55e0b75`)  
-**Deadline:** October 30, 2026, 1:00 PM  
-**Owners:** Giuseppe and Yash; Hadi for workflow authorization  
-**Status:** Implementation in progress; one commit per card on this branch only.
+**Branch:** `kerk/new-work` (from `main` at `55e0b75`)
+**Deadline:** October 30, 2026, 1:00 PM
+**Owners:** Giuseppe and Yash; Hadi for workflow authorization
+**Status:** Implemented and validated; one commit per card on this branch only.
 
 Implementation uses the proposed defaults below: `due` and `active` cycles are
 eligible; the existing cycle is authoritative for rank/history; aware signup
@@ -41,6 +41,10 @@ Amina's signup layout stays intact. On successful form validation, its POST hand
 Reuse these protections and data relationships rather than replacing them.
 
 ## 3. Decisions to confirm before implementation
+
+**Rules adopted for this implementation:** The proposed defaults are used on
+this branch; this records implementation assumptions, not additional team
+approval. The rules are centralized in the services and authorization module.
 
 | Decision | Proposed rule | Owner / action |
 |---|---|---|
@@ -112,7 +116,7 @@ All other transitions are rejected until explicitly added. In particular, never 
 
 ### Commit 1 — Faculty eligibility check
 
-**Card:** Implement Faculty Evaluation Eligibility Check  
+**Card:** Implement Faculty Evaluation Eligibility Check
 **Primary owners:** Yash, Giuseppe
 
 Create a reusable eligibility service that accepts a faculty record and a reference date/time and returns a structured result (for example, `allowed`, `reason`, `cycle`). Determine the current semester from the application's existing semester logic; do not hardcode Fall 2026.
@@ -132,7 +136,7 @@ Use the check on **both GET and POST**, and return a user-readable reason. A for
 
 ### Commit 2 — Assessment model and enrollment persistence
 
-**Card:** Implement Evaluation Enrollment Backend  
+**Card:** Implement Evaluation Enrollment Backend
 **Primary owners:** Giuseppe, Yash
 
 1. Add `Assessment` and its migration using the fields and constraints in Section 4.
@@ -146,7 +150,7 @@ Use the check on **both GET and POST**, and return a user-readable reason. A for
 
 ### Commit 3 — Assessment status tracking
 
-**Card:** Implement Evaluation Status Tracking  
+**Card:** Implement Evaluation Status Tracking
 **Primary owners:** Yash, Giuseppe
 
 Define assessment status choices and one status-transition service. It must verify the current state, allowed next state, and permitted actor; it must not accept arbitrary status values from a browser request. Implement the initial transition contract from Section 5 and tests for valid and invalid moves.
@@ -157,7 +161,7 @@ An assessment's state changes only through the transition service, including whe
 
 ### Commit 4 — Observer request records
 
-**Card:** Implement Observer Request Records  
+**Card:** Implement Observer Request Records
 **Primary owners:** Yash, Giuseppe
 
 1. Add `ObserverRequest` and its migration (Section 4), including a conditional unique constraint for active requests.
@@ -170,7 +174,7 @@ An assessment's state changes only through the transition service, including whe
 
 ### Commit 5 — Workflow authorization audit and integration
 
-**Card:** Enforce Workflow Authorization Rules  
+**Card:** Enforce Workflow Authorization Rules
 **Primary owners:** Hadi, Giuseppe
 
 Centralize and verify permissions for **enroll**, **edit signup**, **transition assessment**, **create observer request**, and **respond/cancel observer request**, using Hadi's approved role/state matrix.
@@ -224,3 +228,99 @@ Use Django's existing test framework and database migrations. For concurrency-se
 - **Workflow dependency:** Observer-request transitions must agree with the assessment status model; they must not be implemented as independent status updates.
 - **Deadline risk:** Prioritize eligibility + persistence + authorization tests first; keep candidate selection and downstream observation workflow explicitly out of scope.
 - **Integration ownership:** Yash owns model coordination, Giuseppe owns enrollment/service integration, and Hadi validates permission rules. Coordinate migrations before merging to `main`.
+
+## 10. Implementation handoff
+
+All work stays on `kerk/new-work`; no merge or push to `main` is part of this
+implementation. Existing profile and signup redesign work was preserved in a
+named stash on `kerk/evaluation-enrollment`, outside these commits.
+
+### Enrollment and eligibility
+
+- `evaluation_eligibility(faculty, at=...)` returns `allowed`, `reason`, and
+  `cycle`. An aware datetime supplies an exact reference instant; a date means
+  midnight in `TIME_ZONE`. Production HTTP handlers always use the server clock.
+- `enroll(user, course_id, section_ids, assessment_id=None, at=None)` creates a
+  new assessment. Supplying its ID explicitly edits the same assessment and
+  replaces its selected sections; repeating creation is an error.
+- The signup form uses numeric course IDs without changing its layout. GET
+  preselects saved sections and supplies the hidden assessment ID for edits.
+- A unique cycle relationship and a lock on the cycle serialize simultaneous
+  signup attempts. Selection validation happens before writes, and the
+  assessment and many-to-many changes share a transaction.
+
+### Initial workflow and permissions
+
+- `change_assessment_status(user, assessment, new_status, expected_status=...)`
+  checks both the actor and the persisted status under a row lock. The committee
+  may prepare candidates or escalate to `needs_ac`; the observee or committee
+  may cancel from `signed_up`. Only the initial transition table is enabled.
+- Request creation belongs to the observee. Only the requested faculty account
+  can accept/decline; the observee or committee can cancel a pending request.
+  Committee accounts do not need a `FacultyAccountLink`. Administrator accounts
+  may audit records, but have no workflow mutation privilege from that role.
+- Request-related assessment states cannot be changed through the public status
+  service. Observer services update both records atomically, locking assessment
+  before request. The conditional database constraint permits only one request
+  whose status is either `pending` or `accepted` per assessment.
+- The proposed seven-day response window is stored in `expires_at`. Acceptance
+  at or after that instant is rejected. A trusted maintenance command expires
+  due requests and returns assessments to `candidates_ready`:
+
+  ```bash
+  python manage.py expire_observer_requests
+  ```
+
+  Scheduling this command is an operational follow-up; no scheduler is installed.
+- Requested/assigned observers may read their active requests and assessment
+  status. Terminal requests remove that candidate's access. Observee history
+  hides the candidate ID/name for declined requests; committee/admin audit
+  access retains that information.
+
+The plan's specific-faculty-ID contract is used for requests: existence and
+non-self selection are validated, and the assessment must first be prepared by
+the committee. Ranking, candidate-list generation/membership validation,
+`ObserverAssignment`, direct committee assignment/reassignment, withdrawal from
+later states, emails, and downstream observation workflow remain deferred.
+This intentionally implements the initial transition table rather than every
+future action in the draft permission matrix.
+
+### HTTP integration
+
+All endpoints require login and retain CSRF protection. Anonymous users redirect
+to login; unauthorized authenticated accounts receive 403. Input/business-rule
+errors return JSON with a useful `error` and HTTP 400; stale or invalid assessment
+transitions return 409. Unknown record IDs return 404.
+
+| Endpoint | Methods | Use |
+|---|---|---|
+| `/evaluations/eligibility/` | GET | Current faculty eligibility |
+| `/evaluations/enroll/` | POST | Create or explicitly edit signup |
+| `/evaluations/<assessment_id>/status/` | GET, POST | Authorized status read/change |
+| `/evaluations/<assessment_id>/observer-requests/` | GET, POST | Authorized history/create |
+| `/evaluations/observer-requests/<request_id>/` | GET, POST | Read/respond/cancel |
+
+POST bodies are JSON objects. Enrollment accepts `course_id`, `section_ids`, and
+an optional `assessment_id` for an edit. Status changes require `status` and
+`expected_status`. Request creation accepts `candidate_id`; responses accept
+`status`. Actor IDs, client clocks, and client-provided workflow timestamps are
+not used. Request assessment/candidate changes are rejected.
+
+### Validation
+
+Apply the `evaluations.0002_assessment` and `observations.0001_initial` migrations
+with `python manage.py migrate`, then run `python manage.py test --noinput`.
+Tests cover existing signup/auth behavior, eligibility/deadline boundaries,
+selection ownership, atomic rollback, constraints, stale state, role and
+record-level authorization, privacy, request expiry, and concurrent duplicate
+enrollment/request attempts. Concurrency tests require row-lock support and
+run on PostgreSQL; they are skipped on database engines without that support.
+
+Validation on October 28, 2026: all **202 project tests passed** on an isolated
+PostgreSQL 18 instance, including the real concurrency tests. `manage.py check`
+reported no issues, and `makemigrations --check --dry-run` found no pending model
+changes. Both migrations were applied successfully to a fresh demo database;
+the existing fictional seeds then passed signup, same-row edit, foreign-section
+denial, and pending-to-accepted observer workflow checks. The application's
+configured database was left untouched because its local user cannot create
+test databases and it may contain work from another branch.
