@@ -4,8 +4,8 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect, render
 
 from courses.models import TeachingAssignment
-from evaluations.models import EvaluationCycle
-from evaluations.services import evaluation_eligibility
+from evaluations.models import Assessment, EvaluationCycle
+from evaluations.services import EnrollmentError, enroll, evaluation_eligibility
 
 from . import roles
 from .decorators import role_required
@@ -69,6 +69,7 @@ def _faculty_context(user):
         profile_teaching_assignments.append(
             {
                 "course": f"{section.course.subject_prefix} {section.course.course_number}",
+                "course_id": section.course_id,
                 "title": section.course.title,
                 "section": section.number,
                 "section_id": section.section_id,
@@ -150,8 +151,28 @@ def faculty_evaluation_signup(request):
     context["signup_eligible"] = decision.allowed
     if not decision.allowed:
         context["signup_error"] = decision.reason
+    else:
+        current_section_ids = {
+            assignment.section_id for assignment in context["teaching_assignments"]
+            if assignment.section.semester_id == decision.cycle.semester_id
+        }
+        context["profile_teaching_assignments"] = [
+            item for item in context["profile_teaching_assignments"]
+            if item["section_id"] in current_section_ids
+        ]
+        existing = Assessment.objects.filter(cycle=decision.cycle).first()
+        if existing is not None:
+            if existing.status != Assessment.Status.SIGNED_UP:
+                context["signup_error"] = "Sections can only be edited while the evaluation is signed up."
+                context["signup_eligible"] = False
+            elif request.method == "GET":
+                selections = list(existing.teaching_assignments.select_related("section"))
+                context["signup_assessment_id"] = existing.pk
+                context["selected_sections"] = [str(row.section_id) for row in selections]
+                context["selected_course"] = str(selections[0].section.course_id) if selections else ""
 
-    if request.method == "POST" and decision.allowed:
+    if request.method == "POST" and context["signup_eligible"]:
+        context["signup_assessment_id"] = request.POST.get("assessment_id", "")
         selected_sections = context["selected_sections"]
         valid_section_ids = {
             str(item["section_id"])
@@ -166,7 +187,18 @@ def faculty_evaluation_signup(request):
         elif any(section_id not in valid_section_ids for section_id in selected_sections):
             context["signup_error"] = "One or more selected sections are not available for this faculty account."
         else:
-            context["signup_submitted"] = True
+            try:
+                assessment = enroll(
+                    request.user,
+                    context["selected_course"],
+                    selected_sections,
+                    assessment_id=context["signup_assessment_id"] or None,
+                )
+            except EnrollmentError as exc:
+                context["signup_error"] = str(exc)
+            else:
+                context["signup_submitted"] = True
+                context["signup_assessment_id"] = assessment.pk
 
     return render(request, "accounts/faculty_evaluation_signup.html", context)
 

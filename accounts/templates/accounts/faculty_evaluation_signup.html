@@ -56,6 +56,7 @@
         <div class="signup-layout">
           <form method="post" class="signup-form" id="evaluation-signup-form">
             {% csrf_token %}
+            {% if signup_assessment_id %}<input type="hidden" name="assessment_id" value="{{ signup_assessment_id }}">{% endif %}
             <section class="home-card signup-card">
               <div>
                 <h2>Classroom observation</h2>
@@ -67,7 +68,7 @@
                   <option value="">Select a course</option>
                   {% regroup profile_teaching_assignments by course as course_groups %}
                   {% for group in course_groups %}
-                    <option value="{{ group.grouper }}" {% if selected_course == group.grouper %}selected{% endif %}>{{ group.grouper }} · {{ group.list.0.title }}</option>
+                    <option value="{{ group.list.0.course_id }}" {% if selected_course == group.list.0.course_id|stringformat:'s' %}selected{% endif %}>{{ group.grouper }} · {{ group.list.0.title }}</option>
                   {% endfor %}
                 </select>
               </label>
@@ -84,7 +85,7 @@
                 <div id="section-table" class="section-table" hidden>
                   <div class="section-table-head"><span></span><span>Section</span><span>Days</span><span>Time</span><span>Location</span></div>
                   {% for assignment in profile_teaching_assignments %}
-                    <label class="section-option" data-course="{{ assignment.course }}">
+                    <label class="section-option" data-course="{{ assignment.course_id }}">
                       <input type="checkbox" name="sections" value="{{ assignment.section_id }}" {% if assignment.section_id|stringformat:'s' in selected_sections %}checked{% endif %}>
                       <div><span class="mobile-label">Section</span><strong>{{ assignment.course }}.{{ assignment.section }}</strong></div>
                       <div><span class="mobile-label">Days</span><span>{% for meeting in assignment.meetings %}{{ meeting.get_weekday_display }}{% if not forloop.last %} / {% endif %}{% empty %}Unknown{% endfor %}</span></div>
@@ -99,7 +100,7 @@
             {% if signup_error %}<p class="form-error">{{ signup_error }}</p>{% endif %}
             <div class="signup-submit-row">
               <p>{% if profile_current_cycle and profile_current_cycle.due_date %}Sign-up due {{ profile_current_cycle.due_date|date:'F j' }}{% else %}Current evaluation cycle{% endif %}</p>
-              <button class="primary-button" type="submit">Submit sign-up <span>→</span></button>
+              <button class="primary-button" type="submit" {% if not signup_eligible %}disabled{% endif %}>Submit sign-up <span>→</span></button>
             </div>
           </form>
 
@@ -121,7 +122,7 @@
     <div class="confirmation-card">
       <div class="confirmation-check">✓</div>
       <h2>Sign-Up Submitted!</h2>
-      <p>Your evaluation sign-up was accepted for this prototype flow. Persistent sign-up storage will be connected when the workflow data model is implemented.</p>
+      <p>Your evaluation sign-up and selected sections have been saved.</p>
       <a class="primary-button" href="{% url 'accounts:faculty_dashboard' %}">Back to Home</a>
     </div>
   </div>

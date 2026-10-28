@@ -1,5 +1,6 @@
 """A faculty member's evaluation cycle for one semester."""
 
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 
@@ -26,3 +27,43 @@ class EvaluationCycle(models.Model):
 
     def __str__(self):
         return f"{self.faculty}: {self.semester} ({self.get_status_display()})"
+
+
+class Assessment(models.Model):
+    class Status(models.TextChoices):
+        SIGNED_UP = "signed_up", "Sign-up complete"
+        CANDIDATES_READY = "candidates_ready", "Candidates ready"
+        REQUESTED = "requested", "Requested"
+        OBSERVER_ASSIGNED = "observer_assigned", "Observer assigned"
+        NEEDS_AC = "needs_ac", "Needs committee attention"
+        CANCELLED = "cancelled", "Cancelled"
+
+    assessment_id = models.BigAutoField(primary_key=True)
+    faculty = models.ForeignKey("faculty.Faculty", on_delete=models.PROTECT, related_name="assessments")
+    cycle = models.OneToOneField(EvaluationCycle, on_delete=models.PROTECT, related_name="assessment")
+    teaching_assignments = models.ManyToManyField(
+        "courses.TeachingAssignment", related_name="assessments", db_table="assessment_teaching_assignment",
+    )
+    status = models.CharField(max_length=40, choices=Status.choices, default=Status.SIGNED_UP)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "assessment"
+        ordering = ["-created_at", "assessment_id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(status__in=[
+                    "signed_up", "candidates_ready", "requested", "observer_assigned", "needs_ac", "cancelled",
+                ]),
+                name="assessment_valid_status",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.cycle_id and self.faculty_id and self.cycle.faculty_id != self.faculty_id:
+            raise ValidationError({"faculty": "The faculty member must own this evaluation cycle."})
+
+    def __str__(self):
+        return f"{self.faculty} assessment ({self.get_status_display()})"
