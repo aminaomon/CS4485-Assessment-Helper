@@ -71,7 +71,7 @@ class FacultyProfileTests(TestCase):
             faculty=cls.faculty,
             semester=cls.semester,
             due_date=datetime.date(2026, 11, 20),
-            status=EvaluationCycle.Status.ACTIVE,
+            status=EvaluationCycle.Status.OBSERVER_REQUESTED,
         )
 
     def setUp(self):
@@ -98,9 +98,9 @@ class FacultyProfileTests(TestCase):
     def test_profile_renders_current_evaluation_cycle(self):
         response = self.client.get(self.url)
         self.assertContains(response, "Fall 2026")
-        self.assertContains(response, "Active")
+        self.assertContains(response, "Observer requested")
         self.assertContains(response, "November 20, 2026")
-        self.assertContains(response, "Continue the active evaluation workflow")
+        self.assertContains(response, "Await observer response")
 
     def test_profile_does_not_expose_another_faculty_record(self):
         response = self.client.get(self.url)

@@ -58,11 +58,11 @@
             <h2>Your evaluation cycle</h2>
             {% if profile_current_cycle %}
               <div class="home-cycle-title"><strong>{{ profile_current_cycle.semester }}</strong><span class="status-pill status-{{ profile_current_cycle.status }}">{{ profile_current_cycle.status_label }}</span></div>
-              <p>{% if profile_current_cycle.status == 'due' %}Choose a course and select up to three section meeting times for your classroom observation.{% elif profile_current_cycle.status == 'active' %}Your current evaluation workflow is in progress.{% else %}Your current evaluation cycle is complete.{% endif %}</p>
+              <p>{{ profile_current_cycle.description }}</p>
               <div class="home-divider"></div>
               <div class="home-action-row">
                 <div><span>NEXT ACTION</span><strong>{{ profile_current_cycle.next_action }}</strong></div>
-                {% if profile_current_cycle.status != 'complete' %}<a class="primary-button" href="{% url 'accounts:faculty_evaluation_signup' %}">Start sign-up <span>→</span></a>{% endif %}
+                {% if profile_current_cycle.allows_signup %}<a class="primary-button" href="{% url 'accounts:faculty_evaluation_signup' %}">Start sign-up <span>→</span></a>{% endif %}
               </div>
             {% else %}
               <p>No evaluation cycle is currently linked to your faculty record.</p>
@@ -81,8 +81,13 @@
           <h2>Observation request</h2>
           <div class="observation-content">
             <div>
-              <div class="observation-title"><strong>No pending observation requests</strong><span class="semester-pill">Coming in Observer Matching sprint</span></div>
-              <p>Observation invitations will appear here once observer matching is enabled.</p>
+              {% if profile_current_cycle %}
+                <div class="observation-title"><strong>{{ profile_current_cycle.observation_heading }}</strong><span class="status-pill status-{{ profile_current_cycle.status }}">{{ profile_current_cycle.status_label }}</span></div>
+                <p>{{ profile_current_cycle.observation_description }}</p>
+              {% else %}
+                <div class="observation-title"><strong>No active evaluation cycle</strong></div>
+                <p>Observation activity will appear once a cycle is assigned.</p>
+              {% endif %}
             </div>
             <button class="secondary-button" type="button" disabled>Review request</button>
           </div>

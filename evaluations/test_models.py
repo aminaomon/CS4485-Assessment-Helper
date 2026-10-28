@@ -8,7 +8,7 @@ from django.test import TestCase
 from courses.models import Semester
 from faculty.models import Faculty
 
-from .models import EvaluationCycle
+from .models import EvaluationCycle, EvaluationSignup
 
 
 class EvaluationCycleTests(TestCase):
@@ -31,19 +31,25 @@ class EvaluationCycleTests(TestCase):
         cycle = EvaluationCycle.objects.create(faculty=self.taylor, semester=self.fall)
         cycle.refresh_from_db()
         self.assertIsNone(cycle.due_date)
-        self.assertEqual(cycle.status, EvaluationCycle.Status.DUE)
+        self.assertEqual(cycle.status, EvaluationCycle.Status.SIGNUP_DUE)
         cycle.due_date = date(2020, 1, 1)
         cycle.save()
         cycle.refresh_from_db()
-        self.assertEqual(cycle.status, EvaluationCycle.Status.DUE)
+        self.assertEqual(cycle.status, EvaluationCycle.Status.SIGNUP_DUE)
 
     def test_only_agreed_statuses_are_stored(self):
-        for status in ("", "overdue", "unknown"):
+        for status in ("", "due", "active", "unknown"):
             with self.subTest(status=status), self.assertRaises(IntegrityError), transaction.atomic():
                 EvaluationCycle.objects.create(faculty=self.taylor, semester=self.fall, status=status)
         for status in EvaluationCycle.Status.values:
             cycle = EvaluationCycle(faculty=self.taylor, semester=self.fall, status=status)
             cycle.full_clean()
+
+    def test_signup_belongs_to_exactly_one_cycle(self):
+        cycle = EvaluationCycle.objects.create(faculty=self.taylor, semester=self.fall)
+        EvaluationSignup.objects.create(evaluation_cycle=cycle)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            EvaluationSignup.objects.create(evaluation_cycle=cycle)
 
     def test_referenced_faculty_and_semester_are_protected(self):
         EvaluationCycle.objects.create(faculty=self.taylor, semester=self.fall)

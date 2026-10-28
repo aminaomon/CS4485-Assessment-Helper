@@ -66,6 +66,12 @@ button, input, select { font: inherit; }
 .profile-field strong { display: block; margin-top: 4px; font-size: 14px; font-weight: 500; }
 .cycle-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .status-pill, .semester-pill { display: inline-flex; width: fit-content; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 500; }
+.status-signup_due { background: #fff3e8; color: #a15526; }
+.status-signup_complete, .status-observer_requested { background: #eaf1ff; color: #315e9a; }
+.status-scheduled { background: #ede9fe; color: #6843a5; }
+.status-form_pending, .status-signature_pending { background: #fff7d6; color: #805b00; }
+.status-complete { background: var(--green-soft); color: var(--primary); }
+.status-overdue { background: #fff0f0; color: #a53333; }
 .status-active { background: var(--active-soft); color: var(--active-text); }
 .status-due { background: var(--due-soft); color: var(--due-text); }
 .status-complete { background: var(--green-soft); color: var(--primary); }

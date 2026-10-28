@@ -34,7 +34,7 @@ Use the team handoff for current integration steps; the original
 ## Setup
 
 Requires Python 3.10–3.14 and local PostgreSQL 14+. Dependencies include Django
-5.2 LTS. The current 119-test suite was verified with Python 3.12 and Django 5.2.
+5.2 LTS. The current 134-test suite was verified with Python 3.12 and Django 5.2.
 Use Python 3.12 to match the development setup used by the team.
 
 1. Follow [VENV_SETUP.md](VENV_SETUP.md) to create your Python environment.
@@ -118,7 +118,7 @@ python manage.py migrate
 python manage.py test
 ```
 
-The current test suite contains 119 tests covering the foundation plus Faculty
+The current test suite contains 134 tests covering the foundation plus Faculty
 Management routing, profile/teaching-history rendering, Evaluation Sign-Up access,
 role isolation, login/password states, access denied behavior, and unlinked
 Faculty safety checks.
@@ -148,23 +148,31 @@ Current Faculty routes:
 
 | Page | Route | Current behavior |
 | --- | --- | --- |
-| Faculty Home | `/dashboard/faculty/` | Shows the current evaluation-cycle summary, next action, profile summary, and an Observation Requests placeholder |
-| Evaluation Sign-Up | `/dashboard/faculty/evaluation-signup/` | Lets Faculty choose a linked course and select up to three observation section/meeting options |
+| Faculty Home | `/dashboard/faculty/` | Shows the current evaluation-cycle status, next action, profile summary, and the observation workflow state |
+| Evaluation Sign-Up | `/dashboard/faculty/evaluation-signup/` | Saves one to three eligible section/meeting choices for the signed-in Faculty's current evaluation cycle |
 | Profile & Teaching History | `/dashboard/faculty/profile/` | Shows Faculty details, teaching assignments, schedules, locations, modalities, and evaluation-cycle history |
 | Login | `/accounts/login/` | Figma-aligned Django authentication screen |
 | Change Password | `/accounts/password/change/` | Uses Django password validation with the Figma-aligned account UI |
 
 The Faculty sidebar currently connects **Home**, **Evaluation sign-up**, and
-**Profile & teaching history**. **Observation requests** remains a visual
-placeholder until the Observer Matching/Observation Workflow work is implemented.
+**Profile & teaching history**. Observer matching remains a later workflow
+feature, but its current state is now displayed on Faculty Home.
 
 ### Evaluation Sign-Up status
 
-The Evaluation Sign-Up page currently validates the Faculty's course/section
-choices and enforces the maximum of three selected sections. It uses only teaching
-assignments linked to the signed-in Faculty. The selection is not yet persisted to
-a dedicated evaluation-signup/workflow model; database persistence belongs to the
-next workflow integration step.
+The Evaluation Sign-Up page validates the Faculty's course/section choices,
+enforces the maximum of three selected sections, and saves the selection to the
+current `EvaluationCycle`. It accepts only teaching assignments linked to the
+signed-in Faculty in that cycle's semester, then changes the cycle from
+**Sign-up due** to **Sign-up complete**.
+
+Supported workflow states are **Sign-up due**, **Sign-up complete**, **Observer
+requested**, **Scheduled**, **Form pending**, **Signature pending**, **Complete**,
+and **Overdue**. An administrator can maintain the status in Django admin or use:
+
+```text
+python manage.py set_evaluation_status --cycle-id 1 --status scheduled
+```
 
 ### Account-state behavior
 

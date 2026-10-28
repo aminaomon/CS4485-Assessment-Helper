@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.urls import reverse
 
 from courses.models import Course, Section, Semester, TeachingAssignment
-from evaluations.models import EvaluationCycle
+from evaluations.models import EvaluationCycle, EvaluationSignup
 from faculty.models import Faculty
 
 from . import roles
@@ -71,11 +71,11 @@ class FacultyAuthorizationTests(TestCase):
         # Distinct due dates make each evaluation recognizable on the page.
         EvaluationCycle.objects.create(
             faculty=cls.taylor, semester=cls.semester,
-            due_date=datetime.date(2026, 11, 20), status=EvaluationCycle.Status.ACTIVE,
+            due_date=datetime.date(2026, 11, 20), status=EvaluationCycle.Status.SIGNUP_DUE,
         )
         EvaluationCycle.objects.create(
             faculty=cls.jordan, semester=cls.semester,
-            due_date=datetime.date(2026, 12, 3), status=EvaluationCycle.Status.DUE,
+            due_date=datetime.date(2026, 12, 3), status=EvaluationCycle.Status.OBSERVER_REQUESTED,
         )
 
     @classmethod
@@ -168,6 +168,12 @@ class FacultyAuthorizationTests(TestCase):
         response = self.signup(self.taylor_section)
         self.assertTrue(response.context["signup_submitted"])
         self.assertEqual(response.context["signup_error"], "")
+        signup = EvaluationSignup.objects.get(evaluation_cycle__faculty=self.taylor)
+        self.assertEqual(list(signup.sections.all()), [self.taylor_section])
+        signup.evaluation_cycle.refresh_from_db()
+        self.assertEqual(
+            signup.evaluation_cycle.status, EvaluationCycle.Status.SIGNUP_COMPLETE
+        )
 
     def test_signup_rejects_another_faculty_section(self):
         self.login("taylor")
