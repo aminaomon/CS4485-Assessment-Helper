@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
+from evaluations.authorization import WorkflowDenied
 from evaluations.models import Assessment, EvaluationCycle
 from evaluations.presentation import STATUS_COPY, semester_label as _semester_label
 from evaluations.services import (
@@ -88,6 +89,28 @@ def _validate_availability_options(course_options, course_id, raw_value):
     return validated[:3]
 
 
+def _legacy_availability_payload(course_options, course_id, preferred_date):
+    """Translate the pre-Figma single-day POST shape into one concrete option."""
+    if not preferred_date:
+        return "[]"
+    try:
+        parsed_course_id = int(course_id)
+    except (TypeError, ValueError):
+        return "[]"
+    selected_course = next((row for row in course_options if row["id"] == parsed_course_id), None)
+    if selected_course is None:
+        return "[]"
+    meetings = selected_course["meetings"].get(preferred_date, [])
+    if not meetings:
+        return "[]"
+    meeting = meetings[0]
+    return json.dumps([{
+        "date": preferred_date,
+        "time": meeting["time"],
+        "location": meeting["location"],
+    }])
+
+
 def _existing_options(existing, course_options):
     if not existing:
         return []
@@ -139,16 +162,42 @@ def faculty_evaluation_signup(request):
     assessment_id = str(existing.pk) if existing else ""
     if request.method == "POST" and context["signup_eligible"]:
         assessment_id = request.POST.get("assessment_id", assessment_id)
+        raw_options = request.POST.get("availability_options", "")
+        if raw_options in ("", "[]") and request.POST.get("preferred_date"):
+            raw_options = _legacy_availability_payload(
+                context["signup_courses"], selected_course, request.POST.get("preferred_date")
+            )
         try:
             submitted_options = _validate_availability_options(
-                context["signup_courses"], selected_course, request.POST.get("availability_options", "")
+                context["signup_courses"], selected_course, raw_options
             )
-            assessment = enroll(
-                request.user,
-                selected_course,
-                submitted_options[0]["date"],
-                assessment_id=assessment_id or None,
+            owned_existing = None
+            if assessment_id:
+                try:
+                    parsed_assessment_id = int(assessment_id)
+                except (TypeError, ValueError):
+                    raise WorkflowDenied("You can only change your own evaluation.") from None
+                owned_existing = Assessment.objects.filter(pk=parsed_assessment_id).first()
+                if owned_existing is None or owned_existing.faculty_id != context["faculty"].pk:
+                    raise WorkflowDenied("You can only change your own evaluation.")
+            first_date = submitted_options[0]["date"]
+            same_primary_choice = bool(
+                owned_existing
+                and str(owned_existing.course_id) == str(selected_course)
+                and owned_existing.preferred_date
+                and owned_existing.preferred_date.isoformat() == first_date
             )
+            if same_primary_choice:
+                if owned_existing.status != Assessment.Status.SIGNED_UP:
+                    raise EnrollmentError("Your availability can only be edited while the evaluation is signed up.")
+                assessment = owned_existing
+            else:
+                assessment = enroll(
+                    request.user,
+                    selected_course,
+                    first_date,
+                    assessment_id=assessment_id or None,
+                )
         except EnrollmentError as exc:
             context["signup_error"] = str(exc)
         else:
