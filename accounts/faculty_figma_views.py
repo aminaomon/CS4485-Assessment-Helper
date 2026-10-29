@@ -129,6 +129,10 @@ def _existing_options(existing, course_options):
     return [{"date": date_value, "time": meeting["time"], "location": meeting["location"]}]
 
 
+def _option_keys(options):
+    return sorted((row.get("date"), row.get("time"), row.get("location")) for row in options)
+
+
 @role_required(roles.FACULTY)
 def faculty_evaluation_signup(request):
     context = _base_context(request, "signup")
@@ -160,7 +164,11 @@ def faculty_evaluation_signup(request):
             context["signup_error"] = context["signup_error"] or "Your availability can only be edited while the evaluation is signed up."
 
     assessment_id = str(existing.pk) if existing else ""
-    if request.method == "POST" and context["signup_eligible"]:
+    forged_legacy_sections = request.method == "POST" and bool(request.POST.getlist("sections"))
+    if forged_legacy_sections:
+        context["signup_error"] = "Section selections are not accepted by the current evaluation sign-up workflow."
+
+    if request.method == "POST" and context["signup_eligible"] and not forged_legacy_sections:
         assessment_id = request.POST.get("assessment_id", assessment_id)
         raw_options = request.POST.get("availability_options", "")
         if raw_options in ("", "[]") and request.POST.get("preferred_date"):
@@ -180,6 +188,8 @@ def faculty_evaluation_signup(request):
                 owned_existing = Assessment.objects.filter(pk=parsed_assessment_id).first()
                 if owned_existing is None or owned_existing.faculty_id != context["faculty"].pk:
                     raise WorkflowDenied("You can only change your own evaluation.")
+            if owned_existing and str(owned_existing.course_id) == str(selected_course) and _option_keys(existing_options) == _option_keys(submitted_options):
+                raise EnrollmentError("These course and availability options are already saved. Choose a different option to make a change.")
             first_date = submitted_options[0]["date"]
             same_primary_choice = bool(
                 owned_existing
