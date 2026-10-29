@@ -2,71 +2,131 @@
   const courseSelect = document.getElementById('course-select');
   if (!courseSelect) return;
   const data = JSON.parse(document.getElementById('signup-calendar-data').textContent);
-  const input = document.getElementById('preferred-date');
+  const availabilityInput = document.getElementById('availability-options');
   const calendar = document.getElementById('observation-calendar');
   const days = document.getElementById('calendar-days');
   const monthLabel = document.getElementById('calendar-month');
-  const selection = document.getElementById('calendar-selection');
   const previous = document.getElementById('calendar-previous');
   const next = document.getElementById('calendar-next');
   const submit = document.getElementById('signup-submit');
   const placeholder = document.getElementById('course-calendar-placeholder');
-  const selectedEmpty = document.getElementById('selected-day-empty');
-  const selectedOption = document.getElementById('selected-day-option');
   const selectedPanel = document.getElementById('selected-day-panel');
+  const selectedDayHeading = document.getElementById('selected-day-heading');
+  const selectedDayCopy = document.getElementById('selected-day-copy');
   const meetingPreviews = document.getElementById('meeting-previews');
+  const selectedList = document.getElementById('selected-options-list');
+  const selectedEmpty = document.getElementById('selected-options-empty');
+  const selectedCount = document.getElementById('selected-options-count');
+  const inlineCount = document.getElementById('selected-choice-count');
+  const courseSummary = document.getElementById('selected-course-summary');
+
   const parseDate = value => {
     const [year, month, day] = value.split('-').map(Number);
     return new Date(year, month - 1, day);
   };
   const isoDate = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const monthKey = date => date.getFullYear() * 12 + date.getMonth();
+  const formatDate = value => parseDate(value).toLocaleDateString('en-US', {weekday: 'short', month: 'short', day: 'numeric'});
+  const formatLongDate = value => parseDate(value).toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
   const minimum = parseDate(data.min_date);
   const maximum = parseDate(data.max_date);
-  const initial = /^\d{4}-\d{2}-\d{2}$/.test(input.value) ? parseDate(input.value) : minimum;
-  let month = new Date(initial.getFullYear(), initial.getMonth(), 1);
-  if (monthKey(month) < monthKey(minimum) || monthKey(month) > monthKey(maximum)) {
-    month = new Date(minimum.getFullYear(), minimum.getMonth(), 1);
-  }
   const selectedCourse = () => data.courses.find(course => String(course.id) === courseSelect.value);
+  const originalOptions = Array.isArray(data.original_options) ? data.original_options : [];
+  let selectedChoices = originalOptions.map(option => ({date: option.date, time: option.time, location: option.location}));
+  let selectedDay = selectedChoices[0]?.date || '';
+  const initial = selectedDay ? parseDate(selectedDay) : minimum;
+  let month = new Date(initial.getFullYear(), initial.getMonth(), 1);
 
-  function render() {
+  function choiceKey(choice) { return `${choice.date}|${choice.time}|${choice.location}`; }
+  function optionsEqual(a, b) {
+    if (a.length !== b.length) return false;
+    const left = a.map(choiceKey).sort();
+    const right = b.map(choiceKey).sort();
+    return left.every((value, index) => value === right[index]);
+  }
+
+  function renderSelectionSummary() {
     const course = selectedCourse();
-    const available = new Set(course ? course.dates : []);
-    const valid = available.has(input.value);
+    availabilityInput.value = JSON.stringify(selectedChoices);
+    selectedCount.textContent = `${selectedChoices.length}/3`;
+    inlineCount.textContent = `${selectedChoices.length} of 3 selected`;
+    courseSummary.textContent = course ? `${course.label} · ${course.title}` : 'Not selected';
+    selectedEmpty.hidden = selectedChoices.length > 0;
+    selectedList.replaceChildren();
+    selectedChoices.forEach((choice, index) => {
+      const card = document.createElement('div');
+      card.className = 'selected-option';
+      const row = document.createElement('div');
+      row.className = 'workflow-section-heading';
+      const title = document.createElement('strong');
+      title.textContent = `Option ${index + 1}`;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'remove-choice';
+      remove.setAttribute('aria-label', `Remove option ${index + 1}`);
+      remove.textContent = '×';
+      remove.addEventListener('click', () => {
+        selectedChoices = selectedChoices.filter(item => choiceKey(item) !== choiceKey(choice));
+        render();
+      });
+      row.append(title, remove);
+      const date = document.createElement('p');
+      date.textContent = formatDate(choice.date);
+      const detail = document.createElement('p');
+      detail.textContent = `${choice.time} · ${choice.location}`;
+      card.append(row, date, detail);
+      selectedList.append(card);
+    });
+    const unchanged = submit.dataset.editing === 'true' && courseSelect.value === data.original_course && optionsEqual(selectedChoices, originalOptions);
+    submit.disabled = submit.dataset.allowed !== 'true' || !course || selectedChoices.length === 0 || unchanged;
+  }
+
+  function renderSelectedDay() {
+    const course = selectedCourse();
+    meetingPreviews.replaceChildren();
+    if (!course || !selectedDay) {
+      selectedPanel.hidden = true;
+      return;
+    }
+    selectedPanel.hidden = false;
+    selectedDayHeading.textContent = formatLongDate(selectedDay);
+    const meetings = (course.meetings || {})[selectedDay] || [];
+    selectedDayCopy.textContent = meetings.length ? 'Choose one or more available class times for this date.' : 'This course is not scheduled to meet on this date.';
+    meetings.forEach(meeting => {
+      const choice = {date: selectedDay, time: meeting.time, location: meeting.location};
+      const selected = selectedChoices.some(item => choiceKey(item) === choiceKey(choice));
+      const disabled = !selected && selectedChoices.length >= 3;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `meeting-preview meeting-choice${selected ? ' selected' : ''}`;
+      button.disabled = disabled;
+      const time = document.createElement('strong');
+      time.textContent = meeting.time;
+      const location = document.createElement('p');
+      location.textContent = meeting.timezone ? `${meeting.location} · ${meeting.timezone}` : meeting.location;
+      const mark = document.createElement('span');
+      mark.className = 'meeting-choice-mark';
+      mark.textContent = selected ? '✓' : '';
+      button.append(time, location, mark);
+      button.addEventListener('click', () => {
+        if (selected) selectedChoices = selectedChoices.filter(item => choiceKey(item) !== choiceKey(choice));
+        else if (selectedChoices.length < 3) selectedChoices.push(choice);
+        render();
+      });
+      meetingPreviews.append(button);
+    });
+  }
+
+  function renderCalendar() {
+    const course = selectedCourse();
     calendar.hidden = !course;
     placeholder.hidden = Boolean(course);
-    selectedEmpty.hidden = valid;
-    selectedOption.hidden = !valid;
-    selectedPanel.hidden = !valid;
-    document.getElementById('selected-day-count').textContent = valid ? '1 selected' : '0 selected';
-    meetingPreviews.replaceChildren();
-    if (valid) {
-      const label = parseDate(input.value).toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
-      document.getElementById('selected-day-label').textContent = label;
-      document.getElementById('selected-day-heading').textContent = label;
-      document.getElementById('selected-course-label').textContent = `${course.label} · ${course.title}`;
-      ((course.meetings || {})[input.value] || []).forEach(meeting => {
-        const preview = document.createElement('div');
-        preview.className = 'meeting-preview';
-        const time = document.createElement('strong');
-        time.textContent = meeting.time;
-        const location = document.createElement('p');
-        location.textContent = meeting.timezone ? `${meeting.location} · ${meeting.timezone}` : meeting.location;
-        preview.append(time, location);
-        meetingPreviews.append(preview);
-      });
-    }
-    const unchanged = submit.dataset.editing === 'true' && courseSelect.value === data.original_course && input.value === data.original_date;
-    submit.disabled = submit.dataset.allowed !== 'true' || !valid || unchanged;
-    if (!course) selection.textContent = 'Choose a course to see available days.';
-    else if (!available.size) selection.textContent = 'No upcoming meeting days are available. Ask the committee to confirm this course’s schedule.';
-    else if (valid) selection.textContent = `Preferred day: ${parseDate(input.value).toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'})}`;
-    else selection.textContent = 'Choose a highlighted day for your observation.';
     monthLabel.textContent = month.toLocaleDateString('en-US', {month: 'long', year: 'numeric'});
     previous.disabled = monthKey(month) <= monthKey(minimum);
     next.disabled = monthKey(month) >= monthKey(maximum);
     days.replaceChildren();
+    if (!course) return;
+    const available = new Set(course.dates || []);
     for (let blank = 0; blank < month.getDay(); blank += 1) {
       const spacer = document.createElement('span');
       spacer.className = 'calendar-spacer';
@@ -77,9 +137,13 @@
     for (let day = 1; day <= count; day += 1) {
       const date = new Date(month.getFullYear(), month.getMonth(), day);
       const value = isoDate(date);
+      const inRange = date >= minimum && date <= maximum;
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'calendar-day';
+      button.disabled = !inRange || submit.dataset.allowed !== 'true';
+      button.dataset.date = value;
+      button.classList.toggle('is-selected', selectedDay === value);
       const number = document.createElement('span');
       number.className = 'calendar-day-number';
       number.textContent = String(day);
@@ -87,27 +151,17 @@
       if (available.has(value)) {
         const marker = document.createElement('span');
         marker.className = 'calendar-class-marker';
-        marker.setAttribute('aria-hidden', 'true');
-        const dot = document.createElement('span');
-        dot.className = 'calendar-class-dot';
-        const label = document.createElement('span');
-        label.className = 'calendar-class-label';
-        label.textContent = 'Class';
-        marker.append(dot, label);
+        marker.innerHTML = '<span class="calendar-class-dot"></span><span class="calendar-class-label">Class</span>';
         button.append(marker);
       }
-      button.dataset.date = value;
-      button.disabled = submit.dataset.allowed !== 'true' || !available.has(value);
-      button.classList.toggle('is-selected', value === input.value && valid);
-      button.classList.toggle('is-today', value === data.today);
-      button.setAttribute('aria-pressed', String(value === input.value && valid));
-      button.setAttribute('aria-label', date.toLocaleDateString('en-US', {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'}));
-      if (value === data.today) button.setAttribute('aria-current', 'date');
-      button.addEventListener('click', () => {
-        input.value = value;
-        render();
-        days.querySelector(`[data-date="${value}"]`).focus();
-      });
+      const chosen = selectedChoices.filter(choice => choice.date === value).length;
+      if (chosen) {
+        const badge = document.createElement('span');
+        badge.className = 'calendar-choice-count';
+        badge.textContent = String(chosen);
+        button.append(badge);
+      }
+      button.addEventListener('click', () => { selectedDay = value; render(); });
       days.append(button);
     }
     const remaining = (7 - (days.children.length % 7)) % 7;
@@ -119,23 +173,21 @@
     }
   }
 
+  function render() {
+    renderCalendar();
+    renderSelectedDay();
+    renderSelectionSummary();
+  }
+
   courseSelect.addEventListener('change', () => {
-    input.value = '';
+    selectedChoices = [];
+    selectedDay = '';
     const course = selectedCourse();
     const first = course && course.dates.length ? parseDate(course.dates[0]) : minimum;
     month = new Date(first.getFullYear(), first.getMonth(), 1);
     render();
   });
-  previous.addEventListener('click', () => { month.setMonth(month.getMonth() - 1); render(); });
-  next.addEventListener('click', () => { month.setMonth(month.getMonth() + 1); render(); });
-  document.getElementById('clear-preferred-date').addEventListener('click', () => {
-    input.value = '';
-    render();
-    courseSelect.focus();
-  });
-  input.type = 'hidden';
-  input.required = false;
-  document.getElementById('date-fallback').hidden = true;
-  calendar.hidden = false;
+  previous.addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); selectedDay = ''; render(); });
+  next.addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); selectedDay = ''; render(); });
   render();
 })();
