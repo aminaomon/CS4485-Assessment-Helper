@@ -1,6 +1,7 @@
 """Faculty-owned evaluation form and acknowledgment screens from the Figma workflow."""
 
 from django.contrib import messages
+from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
@@ -16,7 +17,6 @@ from .faculty_link import FacultyLinkError, get_faculty_for_user
 @role_required(roles.FACULTY)
 def evaluation_document(request, document):
     if document not in ("form", "review"):
-        from django.http import Http404
         raise Http404
     try:
         faculty = get_faculty_for_user(request.user)
@@ -35,16 +35,20 @@ def evaluation_document(request, document):
         "form_error": "",
     }
     if assessment is None:
+        if request.method != "GET":
+            return HttpResponse("This step is not available in the current workflow.", status=409)
         context["form_error"] = "Complete evaluation sign-up before this step becomes available."
         return render(request, "accounts/evaluation_document.html", context)
+
+    expected_status = Assessment.Status.FORM_PENDING if document == "form" else Assessment.Status.SIGNATURE_PENDING
+    if request.method != "GET" and assessment.status != expected_status:
+        return HttpResponse("This step is not available in the current workflow.", status=409)
 
     if request.method == "POST" and document == "form":
         strengths = request.POST.get("strengths", "").strip()
         growth = request.POST.get("growth", "").strip()
         additional = request.POST.get("additional", "").strip()
-        if assessment.status != Assessment.Status.FORM_PENDING:
-            context["form_error"] = "The evaluation form is not available at the current workflow step."
-        elif not strengths or not growth or not additional:
+        if not strengths or not growth or not additional:
             context["form_error"] = "Complete all required reflection fields before submitting."
         else:
             assessment.reflection_strengths = strengths
@@ -68,9 +72,7 @@ def evaluation_document(request, document):
                 return redirect("accounts:evaluation_review")
 
     if request.method == "POST" and document == "review":
-        if assessment.status != Assessment.Status.SIGNATURE_PENDING:
-            context["form_error"] = "This evaluation is not ready for acknowledgment."
-        elif request.POST.get("acknowledge") != "on":
+        if request.POST.get("acknowledge") != "on":
             context["form_error"] = "Confirm that you reviewed the evaluation before acknowledging it."
         else:
             assessment.acknowledged_at = timezone.now()
