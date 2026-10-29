@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
-from . import faculty_figma_views, views, workspace_views
+from . import faculty_figma_views, faculty_workflow_views, views, workspace_views
 
 app_name = "accounts"
 
@@ -38,21 +38,13 @@ urlpatterns = [
     path("dashboard/faculty/", views.faculty_dashboard, name="faculty_dashboard"),
     path("dashboard/faculty/my-evaluations/", faculty_figma_views.faculty_my_evaluations, name="faculty_my_evaluations"),
     path("dashboard/faculty/my-observations/", faculty_figma_views.faculty_my_observations, name="faculty_my_observations"),
-    path(
-        "dashboard/faculty/evaluation-signup/",
-        faculty_figma_views.faculty_evaluation_signup,
-        name="faculty_evaluation_signup",
-    ),
-    path(
-        "dashboard/faculty/profile/",
-        views.faculty_profile,
-        name="faculty_profile",
-    ),
+    path("dashboard/faculty/evaluation-signup/", faculty_figma_views.faculty_evaluation_signup, name="faculty_evaluation_signup"),
+    path("dashboard/faculty/profile/", views.faculty_profile, name="faculty_profile"),
     path("dashboard/faculty/observation-requests/", views.faculty_observation_requests, name="faculty_observation_requests"),
     path("dashboard/faculty/observation-requests/<int:request_id>/respond/", views.faculty_observation_request_action, name="faculty_observation_request_action"),
     path("help/", workspace_views.help_guidance, name="help"),
-    path("dashboard/faculty/evaluation-form/", workspace_views.evaluation_document, {"document": "form"}, name="evaluation_form"),
-    path("dashboard/faculty/evaluation-review/", workspace_views.evaluation_document, {"document": "review"}, name="evaluation_review"),
+    path("dashboard/faculty/evaluation-form/", faculty_workflow_views.evaluation_document, {"document": "form"}, name="evaluation_form"),
+    path("dashboard/faculty/evaluation-review/", faculty_workflow_views.evaluation_document, {"document": "review"}, name="evaluation_review"),
     path("dashboard/committee/", workspace_views.committee_overview, name="committee_dashboard"),
     path("dashboard/committee/cycles/", workspace_views.committee_cycles, name="committee_cycles"),
     path("dashboard/committee/cycles/new/", workspace_views.cycle_edit, name="committee_cycle_create"),
