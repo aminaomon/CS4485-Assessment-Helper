@@ -55,6 +55,10 @@ class Assessment(models.Model):
     # preferred_date as the first option for backwards compatibility with the
     # existing committee and observer coordination services.
     availability_options = models.JSONField(default=list, blank=True)
+    reflection_strengths = models.TextField(blank=True)
+    reflection_growth = models.TextField(blank=True)
+    reflection_additional = models.TextField(blank=True)
+    acknowledged_at = models.DateTimeField(null=True, blank=True)
     # Preserve historical section selections; new signups use course/date only.
     teaching_assignments = models.ManyToManyField(
         "courses.TeachingAssignment", related_name="assessments", db_table="assessment_teaching_assignment",
