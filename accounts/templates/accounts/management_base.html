@@ -2,7 +2,7 @@
 {% block account_menu_primary %}{% endblock %}
 {% block mobile_navigation %}
 <nav class="faculty-mobile-nav" aria-label="Workspace navigation">
-  {% if '/dashboard/committee/' in request.path %}
+  {% if workspace_role == 'committee' or '/dashboard/committee/' in request.path %}
     <a href="{% url 'accounts:committee_dashboard' %}" {% if request.resolver_match.url_name == 'committee_dashboard' %}aria-current="page"{% endif %}>Overview</a>
     <a href="{% url 'accounts:committee_cycles' %}" {% if 'cycle' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Evaluation cycles</a>
     <a href="{% url 'accounts:committee_assignments' %}" {% if 'assignment' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Observer assignments</a>
@@ -19,7 +19,7 @@
 {% block workspace_navigation %}
 <aside class="sidebar management-sidebar">
   <div class="sidebar-top">
-    {% if '/dashboard/committee/' in request.path %}
+    {% if workspace_role == 'committee' or '/dashboard/committee/' in request.path %}
       <p class="workspace-label">ASSESSMENT COMMITTEE</p>
       <nav class="sidebar-nav" aria-label="Assessment Committee">
         <a class="nav-item {% if request.resolver_match.url_name == 'committee_dashboard' %}active{% endif %}" href="{% url 'accounts:committee_dashboard' %}">{% include 'accounts/_nav_icon.html' with icon='overview' %}<span>Overview</span></a>
@@ -38,6 +38,10 @@
       </nav>
     {% endif %}
   </div>
-  <a class="help-item" href="{% url 'accounts:help' %}">{% include 'accounts/_nav_icon.html' with icon='help' %}Help &amp; guidance</a>
+  {% if workspace_role == 'committee' or '/dashboard/committee/' in request.path %}
+    <a class="help-item {% if request.resolver_match.url_name == 'help' %}active{% endif %}" href="{% url 'accounts:help' %}?workspace=committee">{% include 'accounts/_nav_icon.html' with icon='help' %}Help &amp; guidance</a>
+  {% else %}
+    <a class="help-item {% if request.resolver_match.url_name == 'help' %}active{% endif %}" href="{% url 'accounts:help' %}?workspace=admin">{% include 'accounts/_nav_icon.html' with icon='help' %}Help &amp; guidance</a>
+  {% endif %}
 </aside>
 {% endblock %}
