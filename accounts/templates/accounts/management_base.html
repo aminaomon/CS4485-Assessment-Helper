@@ -1,4 +1,44 @@
 {% extends 'accounts/faculty_base.html' %}
 {% load static %}
-{% block mobile_navigation %}<nav class="faculty-mobile-nav" aria-label="Workspace navigation">{% for item in workspace_navigation %}<a href="{{ item.url }}" {% if item.active %}aria-current="page"{% endif %}>{{ item.label }}</a>{% endfor %}</nav>{% endblock %}
-{% block workspace_navigation %}<aside class="sidebar"><div class="sidebar-top"><p class="workspace-label">{{ workspace_label }}</p><nav class="sidebar-nav" aria-label="{{ workspace_label }}">{% for item in workspace_navigation %}<a class="nav-item {% if item.active %}active{% endif %}" href="{{ item.url }}" {% if item.active %}aria-current="page"{% endif %}><img src="{% static 'accounts/figma/5029c.svg' %}" alt=""><span>{{ item.label }}</span></a>{% endfor %}</nav></div><a class="help-item" href="{% url 'accounts:help' %}">Help &amp; guidance</a></aside>{% endblock %}
+{% block account_menu_primary %}{% endblock %}
+{% block mobile_navigation %}
+<nav class="faculty-mobile-nav" aria-label="Workspace navigation">
+  {% if 'committee' in request.resolver_match.url_name %}
+    <a href="{% url 'accounts:committee_dashboard' %}" {% if request.resolver_match.url_name == 'committee_dashboard' %}aria-current="page"{% endif %}>Overview</a>
+    <a href="{% url 'accounts:committee_cycles' %}" {% if 'cycle' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Evaluation cycles</a>
+    <a href="{% url 'accounts:committee_assignments' %}" {% if 'assignment' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Observer assignments</a>
+    <a href="{% url 'accounts:committee_reports' %}" {% if 'report' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Reports</a>
+  {% else %}
+    <a href="{% url 'accounts:admin_dashboard' %}" {% if request.resolver_match.url_name == 'admin_dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
+    <a href="{% url 'accounts:admin_faculty' %}" {% if 'faculty' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Faculty</a>
+    <a href="{% url 'accounts:admin_courses' %}" {% if 'course' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Courses &amp; sections</a>
+    <a href="{% url 'accounts:admin_accounts' %}" {% if 'account' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Users &amp; roles</a>
+    <a href="{% url 'accounts:admin_imports' %}" {% if 'import' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Data imports</a>
+  {% endif %}
+</nav>
+{% endblock %}
+{% block workspace_navigation %}
+<aside class="sidebar management-sidebar">
+  <div class="sidebar-top">
+    {% if 'committee' in request.resolver_match.url_name %}
+      <p class="workspace-label">ASSESSMENT COMMITTEE</p>
+      <nav class="sidebar-nav" aria-label="Assessment Committee">
+        <a class="nav-item {% if request.resolver_match.url_name == 'committee_dashboard' %}active{% endif %}" href="{% url 'accounts:committee_dashboard' %}"><img src="{% static 'accounts/figma/nav-overview.svg' %}" alt=""><span>Overview</span></a>
+        <a class="nav-item {% if 'cycle' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:committee_cycles' %}"><img src="{% static 'accounts/figma/nav-cycles.svg' %}" alt=""><span>Evaluation cycles</span></a>
+        <a class="nav-item {% if 'assignment' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:committee_assignments' %}"><img src="{% static 'accounts/figma/nav-assignments.svg' %}" alt=""><span>Observer assignments</span></a>
+        <a class="nav-item {% if 'report' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:committee_reports' %}"><img src="{% static 'accounts/figma/nav-reports.svg' %}" alt=""><span>Reports</span></a>
+      </nav>
+    {% else %}
+      <p class="workspace-label">ADMINISTRATION</p>
+      <nav class="sidebar-nav" aria-label="Administration">
+        <a class="nav-item {% if request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}" href="{% url 'accounts:admin_dashboard' %}"><img src="{% static 'accounts/figma/nav-overview.svg' %}" alt=""><span>Dashboard</span></a>
+        <a class="nav-item {% if 'faculty' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:admin_faculty' %}"><img src="{% static 'accounts/figma/nav-faculty.svg' %}" alt=""><span>Faculty</span></a>
+        <a class="nav-item {% if 'course' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:admin_courses' %}"><img src="{% static 'accounts/figma/nav-courses.svg' %}" alt=""><span>Courses &amp; sections</span></a>
+        <a class="nav-item {% if 'account' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:admin_accounts' %}"><img src="{% static 'accounts/figma/nav-users.svg' %}" alt=""><span>Users &amp; roles</span></a>
+        <a class="nav-item {% if 'import' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:admin_imports' %}"><img src="{% static 'accounts/figma/nav-imports.svg' %}" alt=""><span>Data imports</span></a>
+      </nav>
+    {% endif %}
+  </div>
+  <a class="help-item" href="{% url 'accounts:help' %}"><img src="{% static 'accounts/figma/97a30.svg' %}" alt="">Help &amp; guidance</a>
+</aside>
+{% endblock %}
