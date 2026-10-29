@@ -1,9 +1,20 @@
-"""Figma-aligned faculty record pages backed by the existing demo database."""
+"""Figma-aligned faculty pages backed by the existing demo database."""
+
+import json
 
 from django.contrib import messages
 from django.shortcuts import redirect, render
+from django.utils import timezone
 
 from evaluations.models import Assessment, EvaluationCycle
+from evaluations.presentation import STATUS_COPY, semester_label as _semester_label
+from evaluations.services import (
+    EnrollmentError,
+    course_signup_options,
+    enroll,
+    evaluation_eligibility,
+    signup_deadline_state,
+)
 from observations.models import ObserverRequest
 
 from . import roles
@@ -41,6 +52,135 @@ def _base_context(request, page):
     return context
 
 
+def _validate_availability_options(course_options, course_id, raw_value):
+    try:
+        parsed_course_id = int(course_id)
+    except (TypeError, ValueError):
+        raise EnrollmentError("Select a course before continuing.") from None
+    selected_course = next((row for row in course_options if row["id"] == parsed_course_id), None)
+    if selected_course is None:
+        raise EnrollmentError("This course is not available for your current evaluation semester.")
+    try:
+        options = json.loads(raw_value or "[]")
+    except json.JSONDecodeError:
+        raise EnrollmentError("Your observation options could not be read. Please select them again.") from None
+    if not isinstance(options, list) or not 1 <= len(options) <= 3:
+        raise EnrollmentError("Select between one and three proposed observation dates and times.")
+
+    validated = []
+    seen = set()
+    for option in options:
+        if not isinstance(option, dict):
+            raise EnrollmentError("Choose observation options from the available class times.")
+        date_value = option.get("date", "")
+        time_value = option.get("time", "")
+        meetings = selected_course["meetings"].get(date_value, [])
+        match = next((meeting for meeting in meetings if meeting["time"] == time_value), None)
+        if date_value not in selected_course["dates"] or match is None:
+            raise EnrollmentError("Choose observation options from the available class dates and times.")
+        key = (date_value, time_value, match["location"])
+        if key in seen:
+            continue
+        seen.add(key)
+        validated.append({"date": date_value, "time": time_value, "location": match["location"]})
+    if not validated:
+        raise EnrollmentError("Select at least one proposed observation date and time.")
+    return validated[:3]
+
+
+def _existing_options(existing, course_options):
+    if not existing:
+        return []
+    if existing.availability_options:
+        return existing.availability_options
+    if not existing.course_id or not existing.preferred_date:
+        return []
+    selected_course = next((row for row in course_options if row["id"] == existing.course_id), None)
+    if not selected_course:
+        return []
+    date_value = existing.preferred_date.isoformat()
+    meetings = selected_course["meetings"].get(date_value, [])
+    if not meetings:
+        return []
+    meeting = meetings[0]
+    return [{"date": date_value, "time": meeting["time"], "location": meeting["location"]}]
+
+
+@role_required(roles.FACULTY)
+def faculty_evaluation_signup(request):
+    context = _base_context(request, "signup")
+    if context is None:
+        return render(request, "accounts/faculty_unlinked.html", status=403)
+
+    context.update(signup_submitted=False, signup_updated=False, signup_error="")
+    decision = evaluation_eligibility(context["faculty"])
+    cycle = decision.cycle
+    context["signup_cycle"] = cycle
+    context["signup_deadline"] = cycle.semester.signup_deadline if cycle else None
+    context["signup_deadline_state"] = signup_deadline_state(cycle)
+    context["signup_semester"] = _semester_label(cycle.semester) if cycle else ""
+    context["signup_courses"] = course_signup_options(context["faculty"], cycle) if cycle else []
+    context["signup_eligible"] = decision.allowed
+    if not decision.allowed:
+        context["signup_error"] = decision.reason
+
+    existing = Assessment.objects.filter(cycle=cycle).first() if cycle else None
+    selected_course = request.POST.get("course", "") if request.method == "POST" else (
+        str(existing.course_id) if existing and existing.course_id else ""
+    )
+    existing_options = _existing_options(existing, context["signup_courses"])
+    submitted_options = existing_options
+
+    if existing is not None and existing.status != Assessment.Status.SIGNED_UP:
+        context["signup_eligible"] = False
+        if request.method == "POST" or request.GET.get("edit") == "1":
+            context["signup_error"] = context["signup_error"] or "Your availability can only be edited while the evaluation is signed up."
+
+    assessment_id = str(existing.pk) if existing else ""
+    if request.method == "POST" and context["signup_eligible"]:
+        assessment_id = request.POST.get("assessment_id", assessment_id)
+        try:
+            submitted_options = _validate_availability_options(
+                context["signup_courses"], selected_course, request.POST.get("availability_options", "")
+            )
+            assessment = enroll(
+                request.user,
+                selected_course,
+                submitted_options[0]["date"],
+                assessment_id=assessment_id or None,
+            )
+        except EnrollmentError as exc:
+            context["signup_error"] = str(exc)
+        else:
+            assessment.availability_options = submitted_options
+            assessment.save(update_fields=["availability_options", "updated_at"])
+            context["signup_submitted"] = True
+            context["signup_updated"] = bool(assessment_id)
+            existing = assessment
+            assessment_id = str(assessment.pk)
+
+    context["selected_course"] = selected_course
+    context["signup_assessment_id"] = assessment_id
+    context["signup_assessment"] = existing
+    context["signup_status_tone"] = STATUS_COPY[existing.status][3] if existing else "neutral"
+    context["signup_can_edit"] = existing is not None and context["signup_eligible"] and existing.status == Assessment.Status.SIGNED_UP
+    context["signup_editing"] = context["signup_can_edit"] and not context["signup_submitted"] and (
+        request.GET.get("edit") == "1" if request.method == "GET" else bool(request.POST.get("assessment_id"))
+    )
+    context["signup_show_form"] = existing is None or context["signup_editing"]
+    today = timezone.localdate()
+    context["signup_calendar"] = {
+        "today": today.isoformat(),
+        "min_date": max(today, cycle.semester.starts_on).isoformat() if cycle else today.isoformat(),
+        "max_date": cycle.semester.ends_on.isoformat() if cycle else today.isoformat(),
+        "courses": context["signup_courses"],
+        "original_course": str(existing.course_id) if existing and existing.course_id else "",
+        "original_options": submitted_options if context["signup_submitted"] else _existing_options(existing, context["signup_courses"]),
+    }
+    context["submitted_options"] = submitted_options
+    return render(request, "accounts/faculty_evaluation_signup.html", context)
+
+
 @role_required(roles.FACULTY)
 def faculty_my_evaluations(request):
     context = _base_context(request, "my_evaluations")
@@ -67,7 +207,7 @@ def faculty_my_evaluations(request):
             valid_keys.add(key)
         records.append({
             "key": key,
-            "semester": str(cycle.semester),
+            "semester": _semester_label(cycle.semester),
             "course": assessment.course if assessment else None,
             "complete": is_complete,
             "survey_completed": key in completed_surveys,
