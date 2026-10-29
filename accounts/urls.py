@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
-from . import views, workspace_views
+from . import faculty_figma_views, views, workspace_views
 
 app_name = "accounts"
 
@@ -36,8 +36,8 @@ urlpatterns = [
     ),
     path("", views.dashboard, name="dashboard"),
     path("dashboard/faculty/", views.faculty_dashboard, name="faculty_dashboard"),
-    path("dashboard/faculty/my-evaluations/", views.faculty_my_evaluations, name="faculty_my_evaluations"),
-    path("dashboard/faculty/my-observations/", views.faculty_my_observations, name="faculty_my_observations"),
+    path("dashboard/faculty/my-evaluations/", faculty_figma_views.faculty_my_evaluations, name="faculty_my_evaluations"),
+    path("dashboard/faculty/my-observations/", faculty_figma_views.faculty_my_observations, name="faculty_my_observations"),
     path(
         "dashboard/faculty/evaluation-signup/",
         views.faculty_evaluation_signup,
