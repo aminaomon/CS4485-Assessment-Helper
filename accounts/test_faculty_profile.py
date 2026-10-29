@@ -88,12 +88,13 @@ class FacultyProfileTests(TestCase):
     def test_profile_renders_teaching_assignment_and_meeting(self):
         response = self.client.get(self.url)
         self.assertContains(response, "ENG 101")
-        self.assertContains(response, "001")
         self.assertContains(response, "Introduction to Composition")
         self.assertContains(response, "Monday")
         self.assertContains(response, "9:00 AM")
         self.assertContains(response, "JO 4.102")
         self.assertContains(response, "In person")
+        # The Figma-aligned teaching-history table intentionally omits section number.
+        self.assertNotContains(response, ">001<")
 
     def test_profile_renders_current_evaluation_cycle(self):
         response = self.client.get(self.url)
