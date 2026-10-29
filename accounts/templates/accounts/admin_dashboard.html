@@ -1,13 +1,31 @@
 {% extends 'accounts/management_base.html' %}
 {% block title %}Administrator dashboard{% endblock %}
 {% block faculty_content %}
-<div class="workflow-section-heading"><div class="page-intro"><p class="breadcrumb">Administration / Overview</p><h1>Keep faculty records connected.</h1><p>Manage accounts, teaching data, and the faculty directory.</p></div><a class="primary-button" href="{% url 'accounts:admin_faculty_create' %}">Add Faculty +</a></div>
-<div class="metrics-grid">
-  <section class="home-card metric"><p>Faculty records</p><strong>{{ faculty_count }}</strong><a class="text-link" href="{% url 'accounts:admin_faculty' %}">View faculty →</a></section>
-  <section class="home-card metric"><p>Login accounts</p><strong>{{ account_count }}</strong><a class="text-link" href="{% url 'accounts:admin_accounts' %}">Manage users &amp; roles →</a></section>
-  <section class="home-card metric"><p>Course records</p><strong>{{ course_count }}</strong><a class="text-link" href="{% url 'accounts:admin_courses' %}">View courses →</a></section>
-  <section class="home-card metric"><p>Faculty without account links</p><strong>{{ unlinked_count }}</strong><a class="text-link" href="{% url 'accounts:admin_faculty' %}?status=unlinked">Review links →</a></section>
+<div class="management-hero">
+  <div class="page-intro"><p class="breadcrumb">Administration / Dashboard</p><h1>Administrator Dashboard</h1><p>Manage faculty records, course data, user access, and institutional setup from one workspace.</p></div>
+  <a class="primary-button" href="{% url 'accounts:admin_faculty_create' %}">Add Faculty +</a>
 </div>
-<section class="table-card"><div class="section-heading workflow-section-heading"><div><h2>Faculty directory</h2><p>Current records linked to teaching history and accounts.</p></div><a class="text-link" href="{% url 'accounts:admin_faculty' %}">View all faculty →</a></div>{% include 'accounts/_faculty_records.html' %}</section>
-<section class="home-card"><h2>Administration tools</h2><div class="workflow-actions"><a class="secondary-button" href="{% url 'accounts:admin_courses' %}">Courses &amp; sections</a><a class="secondary-button" href="{% url 'accounts:admin_accounts' %}">Users &amp; roles</a><a class="secondary-button" href="{% url 'accounts:admin_imports' %}">Data imports</a></div></section>
+
+{% if unlinked_count %}
+<div class="management-alert"><div><strong>{{ unlinked_count }} faculty record{{ unlinked_count|pluralize }} need account linking</strong><p>Teaching history can exist without a login, but faculty workspace access requires an account link.</p></div><a class="secondary-button" href="{% url 'accounts:admin_faculty' %}?status=unlinked">Review links</a></div>
+{% endif %}
+
+<div class="management-metrics admin-metrics">
+  <a class="management-metric-card" href="{% url 'accounts:admin_faculty' %}"><span>Total faculty</span><strong>{{ faculty_count }}</strong><small>Faculty directory records</small></a>
+  <a class="management-metric-card" href="{% url 'accounts:admin_courses' %}"><span>Course records</span><strong>{{ course_count }}</strong><small>Courses available for section management</small></a>
+  <a class="management-metric-card" href="{% url 'accounts:admin_accounts' %}"><span>User accounts</span><strong>{{ account_count }}</strong><small>Accounts available for role assignment</small></a>
+  <a class="management-metric-card {% if unlinked_count %}attention{% endif %}" href="{% url 'accounts:admin_faculty' %}?status=unlinked"><span>Unlinked faculty</span><strong>{{ unlinked_count }}</strong><small>Faculty records without a login account</small></a>
+</div>
+
+<section class="table-card management-tracking-card">
+  <div class="section-heading workflow-section-heading"><div><h2>Faculty Management</h2><p>Current faculty records, account links, and teaching assignments.</p></div><div class="tracking-heading-actions"><a class="secondary-button" href="{% url 'accounts:admin_faculty_create' %}">Add Faculty</a><a class="text-link" href="{% url 'accounts:admin_faculty' %}">View all faculty →</a></div></div>
+  {% include 'accounts/_faculty_records.html' %}
+</section>
+
+<div class="management-tool-grid admin-tool-grid">
+  <a class="management-tool-card" href="{% url 'accounts:admin_courses' %}"><div class="tool-icon">▤</div><div><h2>Course &amp; Section Management</h2><p>Maintain courses and review the section structure used for teaching assignments and evaluation sign-up.</p></div><span>View courses →</span></a>
+  <a class="management-tool-card" href="{% url 'accounts:admin_accounts' %}"><div class="tool-icon">◎</div><div><h2>User &amp; Role Management</h2><p>Create accounts, assign authorized roles, and manage access without changing faculty teaching records.</p></div><span>Manage users &amp; roles →</span></a>
+  <a class="management-tool-card" href="{% url 'accounts:admin_imports' %}"><div class="tool-icon">↓</div><div><h2>CourseBook Data Import</h2><p>Review imported course/section sources and the latest verification timestamps stored in the system.</p></div><span>Review data imports →</span></a>
+  <a class="management-tool-card" href="{% url 'accounts:admin_faculty' %}"><div class="tool-icon">⌕</div><div><h2>Faculty Directory &amp; History</h2><p>Search faculty records and open teaching history, linked account, and evaluation-cycle details.</p></div><span>Open faculty directory →</span></a>
+</div>
 {% endblock %}
