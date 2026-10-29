@@ -1,13 +1,39 @@
 {% extends 'accounts/management_base.html' %}
 {% block title %}Assessment Committee dashboard{% endblock %}
 {% block faculty_content %}
-<div class="workflow-section-heading"><div class="page-intro"><p class="breadcrumb">Assessment Committee / Overview</p><h1>A clear view of the cycle.</h1><p>Coordinate observations and keep faculty evaluations moving.</p></div><a class="secondary-button" href="{% url 'accounts:committee_reports' %}">View reports ↗</a></div>
-<form class="filter-bar" method="get">{{ filter_form.as_p }}<button class="secondary-button">Apply semester</button><span>{{ cycle_rows|length }} faculty in {{ semester_label }}</span></form>
-<div class="metrics-grid committee-metrics">
-  <section class="home-card metric"><p>Awaiting sign-up</p><strong>{{ awaiting_count }}</strong><p>{% if selected_semester.signup_deadline %}Sign-up closes {{ selected_semester.signup_deadline|date:'F j, Y, g:i A T' }}{% else %}No signup deadline set{% endif %}</p></section>
-  <section class="home-card metric"><p>In progress</p><strong>{{ active_count }}</strong><p>Enrollment or observer coordination underway.</p></section>
-  <section class="home-card metric"><p>Completed</p><strong>{{ complete_count }}</strong><p>Cycles recorded as complete.</p></section>
+<div class="management-hero">
+  <div class="page-intro"><p class="breadcrumb">Assessment Committee / Overview</p><h1>A clear view of the cycle.</h1><p>Coordinate faculty evaluations, observer assignments, deadlines, and completion from one workspace.</p></div>
+  <div class="management-hero-actions"><a class="secondary-button" href="{% url 'accounts:committee_reports' %}">View reports ↗</a><a class="primary-button" href="{% url 'accounts:committee_cycles' %}">Manage cycles</a></div>
 </div>
-<section class="table-card"><div class="section-heading workflow-section-heading"><div><h2>Evaluation tracking</h2><p>Live records for the selected semester.</p></div>{% if overdue_count %}<span class="status-pill tone-rust">{{ overdue_count }} overdue</span>{% endif %}<a class="text-link" href="{% url 'accounts:committee_cycles' %}">Manage cycles →</a></div>{% include 'accounts/_cycle_records.html' %}</section>
-<section class="home-card"><div class="workflow-section-heading"><div><h2>Post-completion survey</h2><p>Approved questions for the selected evaluation semester.</p></div>{% if selected_semester %}<a class="primary-button" href="{% url 'accounts:committee_survey' selected_semester.pk %}">Manage Survey</a>{% endif %}</div>{% if survey %}<div class="workflow-detail-grid"><div class="summary-box"><p>SYSTEM EXPERIENCE</p><strong>{{ survey.system_experience }}</strong></div><div class="summary-box"><p>OVERALL FEEDBACK</p><strong>{{ survey.overall_feedback }}</strong></div></div><p>Last updated {{ survey.updated_at|date:'F j, Y, g:i A T' }}</p>{% else %}<p>No approved survey questions are configured for this semester.</p>{% endif %}</section>
+
+<section class="management-cycle-bar">
+  <div><p class="eyebrow">CURRENT VIEW</p><strong>{{ semester_label }}</strong><span>{{ cycle_rows|length }} faculty evaluation record{{ cycle_rows|length|pluralize }}</span></div>
+  <form class="management-semester-filter" method="get">{{ filter_form.semester }}<button class="secondary-button" type="submit">Apply semester</button></form>
+</section>
+
+<div class="management-metrics ac-metrics">
+  <a class="management-metric-card" href="{% url 'accounts:committee_cycles' %}"><span>Awaiting sign-up</span><strong>{{ awaiting_count }}</strong><small>{% if selected_semester.signup_deadline %}Sign-up closes {{ selected_semester.signup_deadline|date:'M j, Y' }}{% else %}No sign-up deadline set{% endif %}</small></a>
+  <a class="management-metric-card" href="{% url 'accounts:committee_cycles' %}"><span>In progress</span><strong>{{ active_count }}</strong><small>Evaluation or observer coordination underway</small></a>
+  <a class="management-metric-card" href="{% url 'accounts:committee_cycles' %}"><span>Completed</span><strong>{{ complete_count }}</strong><small>Evaluation reviewed and closed</small></a>
+  <a class="management-metric-card {% if overdue_count %}attention{% endif %}" href="{% url 'accounts:committee_cycles' %}"><span>Needs attention</span><strong>{{ overdue_count }}</strong><small>Required sign-up action past due</small></a>
+</div>
+
+<section class="table-card management-tracking-card">
+  <div class="section-heading workflow-section-heading">
+    <div><h2>Evaluation tracking</h2><p>Live faculty records for {{ semester_label }}. Status changes continue through the real workflow controls below.</p></div>
+    <div class="tracking-heading-actions">{% if overdue_count %}<span class="status-pill tone-rust">{{ overdue_count }} overdue</span>{% endif %}<a class="text-link" href="{% url 'accounts:committee_cycles' %}">View all cycles →</a></div>
+  </div>
+  {% include 'accounts/_cycle_records.html' %}
+</section>
+
+<div class="management-tool-grid committee-tool-grid">
+  <a class="management-tool-card" href="{% url 'accounts:committee_assignments' %}"><div class="tool-icon">↔</div><div><h2>Observer assignments</h2><p>Review requests, responses, and active observer coordination.</p></div><span>Open assignments →</span></a>
+  <a class="management-tool-card" href="{% url 'accounts:committee_reports' %}"><div class="tool-icon">▥</div><div><h2>Reports</h2><p>Review cycle status and export the selected semester as CSV.</p></div><span>Open reports →</span></a>
+  <section class="management-tool-card survey-management-card">
+    <div class="tool-icon">✓</div>
+    <div><h2>Post-completion survey</h2><p>Maintain the approved questions shown after an evaluation is complete.</p></div>
+    {% if survey %}<div class="survey-config-summary"><span class="status-pill tone-green">Configured</span><small>Last updated {{ survey.updated_at|date:'M j, Y' }}</small></div>{% else %}<div class="survey-config-summary"><span class="status-pill tone-neutral">Not configured</span><small>No approved survey wording for this semester.</small></div>{% endif %}
+    {% if selected_semester %}<a class="primary-button" href="{% url 'accounts:committee_survey' selected_semester.pk %}">Manage Survey</a>{% endif %}
+  </section>
+</div>
 {% endblock %}
