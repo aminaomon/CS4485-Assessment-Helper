@@ -129,7 +129,11 @@ class WorkspaceTests(WorkflowFixtures, TestCase):
         survey = SurveyConfiguration.objects.get(semester=self.semester)
         self.assertEqual(survey.system_experience, "Revised approved question?")
         self.assertEqual(survey.updated_by, self.committee)
-        self.assertContains(self.client.get(response.url), "Revised approved question?")
+        overview = self.client.get(response.url)
+        self.assertContains(overview, "Configured")
+        self.assertContains(overview, "Manage Survey")
+        edit_page = self.client.get(url)
+        self.assertContains(edit_page, "Revised approved question?")
 
     def test_reports_csv_contains_current_backend_records(self):
         self.client.force_login(self.committee)
