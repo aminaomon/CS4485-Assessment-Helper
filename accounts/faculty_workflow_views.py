@@ -51,6 +51,9 @@ def evaluation_document(request, document):
             assessment.reflection_growth = growth
             assessment.reflection_additional = additional
             assessment.save(update_fields=["reflection_strengths", "reflection_growth", "reflection_additional", "updated_at"])
+            if request.POST.get("action") == "save_draft":
+                messages.success(request, "Draft saved.")
+                return redirect("accounts:evaluation_form")
             try:
                 change_assessment_status(
                     request.user,
