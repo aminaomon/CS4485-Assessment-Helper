@@ -40,7 +40,7 @@ urlpatterns = [
     path("dashboard/faculty/my-observations/", faculty_figma_views.faculty_my_observations, name="faculty_my_observations"),
     path(
         "dashboard/faculty/evaluation-signup/",
-        views.faculty_evaluation_signup,
+        faculty_figma_views.faculty_evaluation_signup,
         name="faculty_evaluation_signup",
     ),
     path(
