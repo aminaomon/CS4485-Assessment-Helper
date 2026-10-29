@@ -19,8 +19,6 @@ urlpatterns = [
     path("accounts/password/reset/done/", auth_views.PasswordResetDoneView.as_view(template_name="accounts/password_reset_done.html"), name="password_reset_done"),
     path("accounts/password/reset/<uidb64>/<token>/", auth_views.PasswordResetConfirmView.as_view(template_name="accounts/password_reset_confirm.html", success_url=reverse_lazy("accounts:password_reset_complete")), name="password_reset_confirm"),
     path("accounts/password/reset/complete/", auth_views.PasswordResetCompleteView.as_view(template_name="accounts/password_reset_complete.html"), name="password_reset_complete"),
-    # Signed-in users change their own password. Django keeps this session
-    # signed in and ends the account's other sessions.
     path(
         "accounts/password/change/",
         auth_views.PasswordChangeView.as_view(
@@ -38,6 +36,8 @@ urlpatterns = [
     ),
     path("", views.dashboard, name="dashboard"),
     path("dashboard/faculty/", views.faculty_dashboard, name="faculty_dashboard"),
+    path("dashboard/faculty/my-evaluations/", views.faculty_my_evaluations, name="faculty_my_evaluations"),
+    path("dashboard/faculty/my-observations/", views.faculty_my_observations, name="faculty_my_observations"),
     path(
         "dashboard/faculty/evaluation-signup/",
         views.faculty_evaluation_signup,
