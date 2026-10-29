@@ -51,6 +51,10 @@ class Assessment(models.Model):
         "courses.Course", on_delete=models.PROTECT, related_name="evaluation_signups", null=True, blank=True,
     )
     preferred_date = models.DateField(null=True, blank=True)
+    # The Figma workflow collects up to three concrete date/time options. Keep
+    # preferred_date as the first option for backwards compatibility with the
+    # existing committee and observer coordination services.
+    availability_options = models.JSONField(default=list, blank=True)
     # Preserve historical section selections; new signups use course/date only.
     teaching_assignments = models.ManyToManyField(
         "courses.TeachingAssignment", related_name="assessments", db_table="assessment_teaching_assignment",
@@ -84,6 +88,10 @@ class Assessment(models.Model):
             raise ValidationError({"course": "Choose a course for the preferred observation day."})
         if self.preferred_date and self.cycle_id and not self.cycle.semester.starts_on <= self.preferred_date <= self.cycle.semester.ends_on:
             raise ValidationError({"preferred_date": "Choose a day within the evaluation semester."})
+        if not isinstance(self.availability_options, list):
+            raise ValidationError({"availability_options": "Availability options must be a list."})
+        if len(self.availability_options) > 3:
+            raise ValidationError({"availability_options": "Choose no more than three observation options."})
 
     def __str__(self):
         return f"{self.faculty} assessment ({self.get_status_display()})"
