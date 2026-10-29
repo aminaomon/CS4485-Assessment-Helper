@@ -3,7 +3,7 @@
 {% block account_menu_primary %}{% endblock %}
 {% block mobile_navigation %}
 <nav class="faculty-mobile-nav" aria-label="Workspace navigation">
-  {% if 'committee' in request.resolver_match.url_name %}
+  {% if '/dashboard/committee/' in request.path %}
     <a href="{% url 'accounts:committee_dashboard' %}" {% if request.resolver_match.url_name == 'committee_dashboard' %}aria-current="page"{% endif %}>Overview</a>
     <a href="{% url 'accounts:committee_cycles' %}" {% if 'cycle' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Evaluation cycles</a>
     <a href="{% url 'accounts:committee_assignments' %}" {% if 'assignment' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Observer assignments</a>
@@ -20,7 +20,7 @@
 {% block workspace_navigation %}
 <aside class="sidebar management-sidebar">
   <div class="sidebar-top">
-    {% if 'committee' in request.resolver_match.url_name %}
+    {% if '/dashboard/committee/' in request.path %}
       <p class="workspace-label">ASSESSMENT COMMITTEE</p>
       <nav class="sidebar-nav" aria-label="Assessment Committee">
         <a class="nav-item {% if request.resolver_match.url_name == 'committee_dashboard' %}active{% endif %}" href="{% url 'accounts:committee_dashboard' %}"><img src="{% static 'accounts/figma/nav-overview.svg' %}" alt=""><span>Overview</span></a>
