@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
-from . import views, workspace_views
+from . import faculty_figma_views, faculty_workflow_views, views, workspace_views
 
 app_name = "accounts"
 
@@ -19,8 +19,6 @@ urlpatterns = [
     path("accounts/password/reset/done/", auth_views.PasswordResetDoneView.as_view(template_name="accounts/password_reset_done.html"), name="password_reset_done"),
     path("accounts/password/reset/<uidb64>/<token>/", auth_views.PasswordResetConfirmView.as_view(template_name="accounts/password_reset_confirm.html", success_url=reverse_lazy("accounts:password_reset_complete")), name="password_reset_confirm"),
     path("accounts/password/reset/complete/", auth_views.PasswordResetCompleteView.as_view(template_name="accounts/password_reset_complete.html"), name="password_reset_complete"),
-    # Signed-in users change their own password. Django keeps this session
-    # signed in and ends the account's other sessions.
     path(
         "accounts/password/change/",
         auth_views.PasswordChangeView.as_view(
@@ -38,21 +36,15 @@ urlpatterns = [
     ),
     path("", views.dashboard, name="dashboard"),
     path("dashboard/faculty/", views.faculty_dashboard, name="faculty_dashboard"),
-    path(
-        "dashboard/faculty/evaluation-signup/",
-        views.faculty_evaluation_signup,
-        name="faculty_evaluation_signup",
-    ),
-    path(
-        "dashboard/faculty/profile/",
-        views.faculty_profile,
-        name="faculty_profile",
-    ),
+    path("dashboard/faculty/my-evaluations/", faculty_figma_views.faculty_my_evaluations, name="faculty_my_evaluations"),
+    path("dashboard/faculty/my-observations/", faculty_figma_views.faculty_my_observations, name="faculty_my_observations"),
+    path("dashboard/faculty/evaluation-signup/", faculty_figma_views.faculty_evaluation_signup, name="faculty_evaluation_signup"),
+    path("dashboard/faculty/profile/", views.faculty_profile, name="faculty_profile"),
     path("dashboard/faculty/observation-requests/", views.faculty_observation_requests, name="faculty_observation_requests"),
     path("dashboard/faculty/observation-requests/<int:request_id>/respond/", views.faculty_observation_request_action, name="faculty_observation_request_action"),
     path("help/", workspace_views.help_guidance, name="help"),
-    path("dashboard/faculty/evaluation-form/", workspace_views.evaluation_document, {"document": "form"}, name="evaluation_form"),
-    path("dashboard/faculty/evaluation-review/", workspace_views.evaluation_document, {"document": "review"}, name="evaluation_review"),
+    path("dashboard/faculty/evaluation-form/", faculty_workflow_views.evaluation_document, {"document": "form"}, name="evaluation_form"),
+    path("dashboard/faculty/evaluation-review/", faculty_workflow_views.evaluation_document, {"document": "review"}, name="evaluation_review"),
     path("dashboard/committee/", workspace_views.committee_overview, name="committee_dashboard"),
     path("dashboard/committee/cycles/", workspace_views.committee_cycles, name="committee_cycles"),
     path("dashboard/committee/cycles/new/", workspace_views.cycle_edit, name="committee_cycle_create"),

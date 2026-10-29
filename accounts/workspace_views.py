@@ -283,7 +283,30 @@ def admin_imports(request):
 
 @login_required
 def help_guidance(request):
-    return render(request, "accounts/help_guidance.html")
+    requested_workspace = request.GET.get("workspace", "")
+    allowed = roles.user_roles(request.user)
+    if requested_workspace == "committee" and roles.ASSESSMENT_COMMITTEE in allowed:
+        workspace_role = "committee"
+        workspace_shell = "accounts/management_base.html"
+        breadcrumb = "Assessment Committee / Help & guidance"
+        intro = "Quick guidance for Assessment Committee evaluation-cycle and observer coordination tasks."
+    elif requested_workspace == "admin" and roles.ADMINISTRATOR in allowed:
+        workspace_role = "admin"
+        workspace_shell = "accounts/management_base.html"
+        breadcrumb = "Administration / Help & guidance"
+        intro = "Quick guidance for administrator faculty, course, account, and import tasks."
+    else:
+        workspace_role = "faculty"
+        workspace_shell = "accounts/faculty_base.html"
+        breadcrumb = "Faculty / Help & guidance"
+        intro = "Quick guidance for common Faculty workspace tasks."
+    return render(request, "accounts/help_guidance.html", {
+        "workspace_role": workspace_role,
+        "workspace_shell": workspace_shell,
+        "help_breadcrumb": breadcrumb,
+        "help_intro": intro,
+        "faculty_page": "help" if workspace_role == "faculty" else "",
+    })
 
 
 @role_required(roles.FACULTY)

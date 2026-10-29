@@ -35,13 +35,12 @@
         </div>
 
         <section class="table-card">
-          <div class="section-heading"><h2>Teaching history</h2><p>Current and prior linked teaching assignments by course, section, semester, and meeting schedule.</p></div>
+          <div class="section-heading"><h2>Teaching history</h2><p>Current and prior linked teaching assignments by course, semester, and meeting schedule.</p></div>
           {% if profile_teaching_assignments %}
-            <div class="teaching-header"><span>Course</span><span>Section</span><span>Meeting time</span><span>Semester</span><span>Location</span><span>Modality</span></div>
+            <div class="teaching-header"><span>Course</span><span>Meeting time</span><span>Semester</span><span>Location</span><span>Modality</span></div>
             {% for assignment in profile_teaching_assignments %}
               <div class="teaching-row">
                 <div class="course-cell"><strong>{{ assignment.course }}</strong><span>{{ assignment.title }}</span></div>
-                <div class="data-cell"><span class="mobile-label">Section</span><span>{{ assignment.section }}</span></div>
                 <div class="data-cell"><span class="mobile-label">Meeting time</span><div class="meeting-lines">{% for meeting in assignment.meetings %}<span>{{ meeting.get_weekday_display }}{% if meeting.start_time and meeting.end_time %} · {{ meeting.start_time|time:"g:i A" }}–{{ meeting.end_time|time:"g:i A" }}{% else %} · Time unknown{% endif %}</span>{% empty %}<span>Schedule unknown</span>{% endfor %}</div></div>
                 <div class="data-cell"><span class="mobile-label">Semester</span><span class="semester-pill">{{ assignment.semester }}</span></div>
                 <div class="data-cell"><span class="mobile-label">Location</span><span>{{ assignment.location }}</span></div>
@@ -54,10 +53,26 @@
         </section>
 
         <section class="table-card">
-          <div class="section-heading"><h2>Evaluation cycles</h2><p>Current and previous evaluation-cycle records linked to this faculty profile.</p></div>
+          <div class="section-heading"><h2>Evaluation cycles</h2><p>Select a cycle to review its details.</p></div>
           {% if profile_evaluation_cycles %}
             {% for cycle in profile_evaluation_cycles %}
-              <button type="button" class="evaluation-row cycle-row-button" data-dialog-open="cycle-{{ cycle.id }}"><strong>{{ cycle.semester }}</strong><span class="status-pill status-{{ cycle.status }}">{{ cycle.status_label }}</span><span>{% if cycle.due_date %}Due {{ cycle.due_date|date:"M j, Y" }}{% else %}Due date not set{% endif %}</span><span>{{ cycle.next_action }}</span></button><dialog id="cycle-{{ cycle.id }}" class="workflow-dialog" aria-labelledby="cycle-title-{{ cycle.id }}"><div class="dialog-content"><div class="dialog-heading"><h2 id="cycle-title-{{ cycle.id }}">{{ cycle.semester }} evaluation cycle</h2><button type="button" class="dialog-close" data-dialog-close aria-label="Close cycle details">×</button></div><p>Status: {{ cycle.status_label }}</p><p>Due: {{ cycle.due_date|date:"F j, Y"|default:"Not set" }}</p><p>{{ cycle.next_action }}</p><a class="text-link" href="{% url 'accounts:faculty_evaluation_signup' %}">View current sign-up →</a></div></dialog>
+              <button type="button" class="evaluation-row cycle-row-button" data-dialog-open="cycle-{{ cycle.id }}"><strong>{{ cycle.semester }}</strong><span class="status-pill status-{{ cycle.status }}">{{ cycle.status_label }}</span><span>{% if cycle.due_date %}Due {{ cycle.due_date|date:"M j, Y" }}{% else %}Due date not set{% endif %}</span><span>{{ cycle.next_action }}</span></button>
+              <dialog id="cycle-{{ cycle.id }}" class="workflow-dialog cycle-detail-dialog" aria-labelledby="cycle-title-{{ cycle.id }}">
+                <div class="cycle-dialog-content">
+                  <div class="cycle-dialog-heading">
+                    <div><p class="eyebrow">EVALUATION CYCLE</p><h2 id="cycle-title-{{ cycle.id }}">{{ cycle.semester }}</h2></div>
+                    <button type="button" class="dialog-close" data-dialog-close aria-label="Close cycle details">×</button>
+                  </div>
+                  <div class="cycle-detail-list">
+                    <div class="cycle-detail-card"><p>STATUS</p><strong>{{ cycle.status_label }}</strong></div>
+                    <div class="cycle-detail-card"><p>TIMELINE</p><strong>{% if cycle.due_date %}Due {{ cycle.due_date|date:"F j, Y" }}{% else %}Due date not set{% endif %}</strong></div>
+                    <div class="cycle-detail-card"><p>NEXT ACTION</p><strong>{{ cycle.next_action }}</strong></div>
+                  </div>
+                  {% if profile_current_cycle and cycle.id == profile_current_cycle.id %}
+                    <a class="primary-button cycle-dialog-action" href="{% url 'accounts:faculty_dashboard' %}">Go to current evaluation</a>
+                  {% endif %}
+                </div>
+              </dialog>
             {% endfor %}
           {% else %}
             <div class="empty-state"><strong>No evaluation cycles available</strong><p>Evaluation-cycle records will appear here when they are created for your faculty profile.</p></div>

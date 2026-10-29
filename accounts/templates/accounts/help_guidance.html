@@ -1,2 +1,28 @@
-{% extends workspace_shell %}{% block title %}Help and guidance{% endblock %}
-{% block faculty_content %}<div class="page-intro"><p class="breadcrumb">Workspace / Help</p><h1>Help &amp; guidance</h1><p>Guidance for your faculty evaluation and account.</p></div><section class="home-card faq-list"><details open><summary>How do I sign up for an evaluation?</summary><p>Open Evaluation sign-up, choose one of your current-semester courses, and select a highlighted class day. Submit your preferred day before the displayed signup deadline.</p></details><details><summary>Can I change a signup I already submitted?</summary><p>Open your saved signup and choose Edit course or day. Editing is available before the deadline while your assessment remains at the sign-up stage.</p></details><details><summary>When will I see my observer?</summary><p>Observer information appears after the requested faculty member accepts the invitation. A preferred observation day still needs scheduling confirmation.</p></details><details><summary>What are observation requests?</summary><p>They are invitations for you to observe another faculty member. Review the course, preferred day, and response deadline before accepting or declining.</p></details><details><summary>Why are the evaluation form and review unavailable?</summary><p>Those screens become actionable when the observation and evaluation record are supported by the workflow. They do not mark an evaluation complete before that record exists.</p></details><details><summary>How do I recover or change my password?</summary><p>Choose Forgot password on the sign-in page to request recovery instructions, or Change password in the account menu while signed in.</p></details></section>{% endblock %}
+{% extends workspace_shell %}
+{% block title %}Help and guidance{% endblock %}
+{% block faculty_content %}
+<div class="page-intro"><p class="breadcrumb">{{ help_breadcrumb }}</p><h1>Help &amp; guidance</h1><p>{{ help_intro }}</p></div>
+{% if workspace_role == 'committee' %}
+<section class="table-card figma-page-card faq-list">
+  <details open><summary>How do I review the current evaluation cycle?</summary><p>Use Overview for the cycle summary, then open Evaluation cycles for faculty-level status and next actions.</p></details>
+  <details><summary>Where do I manage observer coordination?</summary><p>Open Observer assignments to review invitations, responses, deadlines, and accepted observers.</p></details>
+  <details><summary>How do I export evaluation records?</summary><p>Open Reports, choose the semester, and use Download CSV.</p></details>
+  <details><summary>Where is the post-completion survey configured?</summary><p>Survey configuration is managed from the Assessment Committee Overview for the selected semester.</p></details>
+</section>
+{% elif workspace_role == 'admin' %}
+<section class="table-card figma-page-card faq-list">
+  <details open><summary>Where do I manage faculty records?</summary><p>Open Faculty to search records, review account links and teaching history, or add a Faculty record.</p></details>
+  <details><summary>Where do I manage application access?</summary><p>Open Users &amp; roles to create accounts, assign authorized roles, and review account status.</p></details>
+  <details><summary>Where do I review courses and sections?</summary><p>Open Courses &amp; sections to search the course catalog and review linked section records.</p></details>
+  <details><summary>Where can I check imported CourseBook data?</summary><p>Open Data imports to review source coverage and the most recent verification timestamps.</p></details>
+</section>
+{% else %}
+<section class="table-card figma-page-card faq-list">
+  <details open><summary>How do I sign up for my evaluation?</summary><p>Open Evaluation sign-up, choose a course, choose a class date from the calendar, and select up to three proposed times.</p></details>
+  <details><summary>When will I see my observer?</summary><p>Observer information appears after an eligible observer accepts the committee's request.</p></details>
+  <details><summary>What are observation requests?</summary><p>These are invitations for you to serve as an observer for another faculty member. You can accept or decline each request.</p></details>
+  <details><summary>What happens after my observation?</summary><p>Any required evaluation form and acknowledgment steps appear as your next action on the Faculty Home page.</p></details>
+</section>
+{% endif %}
+<section class="home-card help-contact-card"><h2>Still need help?</h2><p>Contact your Assessment Helper administrator or Assessment Committee contact for account, scheduling, or evaluation questions.</p></section>
+{% endblock %}

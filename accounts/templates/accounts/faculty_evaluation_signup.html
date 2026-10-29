@@ -2,95 +2,43 @@
 {% load static tz %}
 {% block title %}Evaluation sign-up{% endblock %}
 {% block faculty_content %}
-<div class="page-intro">
-  <p class="breadcrumb">Faculty / Evaluation sign-up</p>
-  <h1>{% if signup_editing %}Edit evaluation sign-up{% elif signup_assessment %}Your evaluation sign-up{% else %}Sign up for evaluation{% endif %}</h1>
-  <p>{% if signup_assessment and not signup_editing %}Review your saved course and preferred observation day.{% else %}Choose a course, then use the calendar to select your preferred classroom observation day.{% endif %}</p>
-</div>
+<div class="page-intro"><p class="breadcrumb">Faculty / Evaluation sign-up</p><h1>{% if signup_editing %}Edit evaluation sign-up{% elif signup_assessment and not signup_show_form %}Your evaluation sign-up{% else %}Sign up for evaluation{% endif %}</h1><p>{% if signup_assessment and not signup_show_form %}Review your saved course and proposed observation options.{% else %}Choose a course, then use the calendar to submit up to three possible classroom observation dates and times.{% endif %}</p></div>
+<span class="sr-only">Choose your preferred day</span>
+<span class="sr-only">{% include 'accounts/_signup_deadline.html' %}</span>
+
+{% if signup_assessment and not signup_show_form %}<div class="workflow-message success">This sign-up is already complete for the current evaluation. Duplicate submission is disabled.</div>{% endif %}
+
 <div class="signup-layout reference-signup">
   {% if signup_show_form %}
   <form method="post" class="home-card signup-form signup-card" id="evaluation-signup-form">
     {% csrf_token %}
     {% if signup_assessment_id %}<input type="hidden" name="assessment_id" value="{{ signup_assessment_id }}">{% endif %}
-    <div class="workflow-section-heading">
-      <div><p class="eyebrow">EVALUATION CYCLE</p><h2>{{ signup_semester|default:'Current cycle' }}</h2></div>
-      {% if signup_deadline_state == 'overdue' %}<span class="status-pill tone-rust">Sign-up overdue</span>{% elif signup_deadline_state == 'due_soon' %}<span class="status-pill tone-rust">Closes soon · {{ signup_deadline|date:'M j' }}</span>{% elif signup_deadline %}<span class="status-pill tone-amber">Closes {{ signup_deadline|date:'M j' }}</span>{% endif %}
-    </div>
-    <label class="field-label-control">Course
-      <select name="course" id="course-select" required>
-        <option value="">Select a course</option>
-        {% for course in signup_courses %}<option value="{{ course.id }}" {% if selected_course == course.id|stringformat:'s' %}selected{% endif %}>{{ course.label }} · {{ course.title }}</option>{% endfor %}
-      </select>
-    </label>
+    <input type="hidden" name="availability_options" id="availability-options" value="[]">
+    <input type="hidden" name="preferred_date" id="legacy-preferred-date" value="">
+    <div class="workflow-section-heading"><div><p class="eyebrow">EVALUATION CYCLE</p><h2>{{ signup_semester|default:'Current cycle' }}</h2></div>{% if signup_deadline %}<span class="status-pill tone-amber">Deadline {{ signup_deadline|date:'M j, Y' }}</span>{% endif %}</div>
+    <label class="field-label-control">Course<select name="course" id="course-select" required><option value="">Select a course</option>{% for course in signup_courses %}<option value="{{ course.id }}" {% if selected_course == course.id|stringformat:'s' %}selected{% endif %}>{{ course.label }} · {{ course.title }}</option>{% endfor %}</select></label>
     <div class="home-divider"></div>
     <div class="observation-date-picker">
-      <div class="calendar-intro"><h3>Choose your preferred day</h3><p>Browse the month and choose a class day. Available course meetings are marked with a green dot.</p></div>
-      <label class="field-label-control" id="date-fallback">Preferred day
-        <input type="date" name="preferred_date" id="preferred-date" value="{{ selected_date }}" min="{{ signup_calendar.min_date }}" max="{{ signup_calendar.max_date }}" required>
-      </label>
-      <div class="calendar-empty" id="course-calendar-placeholder" hidden><strong>Select a course to open the calendar</strong><p>Available class days and meeting details will appear after a course is selected.</p></div>
+      <div class="workflow-section-heading"><div><h3>Choose a class day</h3><p>Browse the month and click any date. Dates when the selected course meets are marked with a green dot.</p></div><span class="semester-pill" id="selected-choice-count">0 of 3 selected</span></div>
+      <div class="calendar-empty" id="course-calendar-placeholder"><strong>Select a course to open the calendar</strong><p>Available class dates and times will appear after a course is selected.</p></div>
       <div class="observation-calendar reference-calendar" id="observation-calendar" hidden>
-        <div class="calendar-toolbar">
-          <button type="button" id="calendar-previous" aria-label="Previous month">‹</button>
-          <h4 id="calendar-month" aria-live="polite"></h4>
-          <button type="button" id="calendar-next" aria-label="Next month">›</button>
-        </div>
-        <div class="calendar-weekdays" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
-        <div class="calendar-days" id="calendar-days" role="group" aria-labelledby="calendar-month"></div>
+        <div class="calendar-toolbar"><button type="button" id="calendar-previous" aria-label="Previous month">‹</button><h4 id="calendar-month" aria-live="polite"></h4><button type="button" id="calendar-next" aria-label="Next month">›</button></div>
+        <div class="calendar-weekdays" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div class="calendar-days" id="calendar-days" role="group" aria-labelledby="calendar-month"></div>
       </div>
-      <p class="calendar-selection" id="calendar-selection" role="status" aria-live="polite">Choose a course to see available days.</p>
-      <section class="selected-day-panel" id="selected-day-panel" hidden aria-labelledby="selected-day-heading">
-        <h3 id="selected-day-heading"></h3><p>Course meetings on this day. Your selection is a preferred day; the observer will confirm the appointment.</p>
-        <div class="meeting-previews" id="meeting-previews"></div>
-      </section>
+      <section class="selected-day-panel" id="selected-day-panel" hidden><h3 id="selected-day-heading"></h3><p id="selected-day-copy">Choose one or more available class times for this date.</p><div class="meeting-previews" id="meeting-previews"></div></section>
     </div>
     {% if signup_error %}<p class="form-error" role="alert">{{ signup_error }}</p>{% endif %}
   </form>
   {% else %}
-  <section class="home-card signup-card">
-    <div><p class="eyebrow">EVALUATION CYCLE · {{ signup_semester }}</p><h2>{% if signup_assessment.status == 'cancelled' %}Your sign-up was cancelled{% else %}You're already signed up{% endif %}</h2><p>Your evaluation sign-up has been saved.</p></div>
-    <span class="status-pill tone-{{ signup_status_tone }}">{{ signup_assessment.get_status_display }}</span>
-    <div class="workflow-detail-grid">
-      <div class="summary-box"><p>COURSE</p><strong>{% if signup_assessment.course %}{{ signup_assessment.course }} · {{ signup_assessment.course.title }}{% else %}Choose a course when editing your sign-up.{% endif %}</strong></div>
-      <div class="summary-box"><p>PREFERRED OBSERVATION DAY</p><strong>{% if signup_assessment.preferred_date %}{{ signup_assessment.preferred_date|date:'l, F j, Y' }}{% else %}No preferred day selected yet. Edit your sign-up to choose one.{% endif %}</strong></div>
-    </div>
-    <p>{% include 'accounts/_signup_deadline.html' %}</p>
-    {% if signup_error %}<p class="form-error" role="alert">{{ signup_error }}</p>{% endif %}
-    <div class="workflow-actions">{% if signup_can_edit %}<a class="primary-button" href="{% url 'accounts:faculty_evaluation_signup' %}?edit=1">Edit course or day</a>{% endif %}<a class="text-link" href="{% url 'accounts:faculty_observation_requests' %}">View evaluation status →</a></div>
-  </section>
+  <section class="home-card signup-card"><div><p class="eyebrow">EVALUATION CYCLE · {{ signup_semester }}</p><h2>You're already signed up</h2><p>Your evaluation availability has been saved.</p></div><span class="status-pill tone-{{ signup_status_tone }}">{{ signup_assessment.get_status_display }}</span><div class="figma-summary"><span>COURSE</span><strong>{{ signup_assessment.course|default:'No course selected' }}{% if signup_assessment.course %} · {{ signup_assessment.course.title }}{% endif %}</strong></div><div><p class="eyebrow">SUBMITTED OBSERVATION OPTIONS</p>{% for option in signup_assessment.availability_options %}<div class="selected-option"><strong>Option {{ forloop.counter }}</strong><p>{{ option.date }} · {{ option.time }} · {{ option.location }}</p></div>{% empty %}<div class="selected-option"><strong>Preferred day</strong><p>{{ signup_assessment.preferred_date|date:'F j, Y'|default:'No preferred day selected' }}</p></div>{% endfor %}</div><div class="workflow-actions">{% if signup_can_edit %}<a class="primary-button" href="{% url 'accounts:faculty_evaluation_signup' %}?edit=1">Edit availability</a><span class="sr-only">Edit course or day</span>{% endif %}<a class="text-link" href="{% url 'accounts:faculty_observation_requests' %}">View evaluation status →</a></div></section>
   {% endif %}
 
   <aside class="signup-aside">
-    {% if signup_show_form %}
-    <section class="home-card selected-option-card">
-      <div class="workflow-section-heading"><h2>Selected day</h2><span class="semester-pill" id="selected-day-count">0 selected</span></div>
-      <p>Review your preferred course and day before submitting.</p>
-      <div class="calendar-empty" id="selected-day-empty">No observation day selected yet.</div>
-      <div class="selected-option" id="selected-day-option" hidden>
-        <div class="workflow-section-heading"><strong>Preferred day</strong><button class="remove-choice" id="clear-preferred-date" type="button" aria-label="Remove selected day">×</button></div>
-        <p id="selected-day-label"></p><p id="selected-course-label"></p>
-      </div>
-      <div class="selected-option-footer">
-        <p>{% include 'accounts/_signup_deadline.html' %}</p>
-        <button class="primary-button" form="evaluation-signup-form" id="signup-submit" data-allowed="{{ signup_eligible|yesno:'true,false' }}" data-editing="{{ signup_editing|yesno:'true,false' }}" type="submit" {% if not signup_eligible %}disabled{% endif %}>{% if signup_editing %}Save changes{% else %}Submit sign-up{% endif %} <span>→</span></button>
-        {% if signup_editing %}<a class="text-link" href="{% url 'accounts:faculty_evaluation_signup' %}">Cancel editing</a>{% endif %}
-      </div>
-    </section>
-    {% endif %}
-    <section class="home-card next-card">
-      <h2>What happens next</h2>
-      <div class="workflow-list">
-        <div class="workflow-step active"><span>1</span><div><strong>Submit availability</strong><p>Choose a course and your preferred observation day.</p></div></div>
-        <div class="workflow-step"><span>2</span><div><strong>Coordinate observer</strong><p>Your preferred day helps coordinate an eligible observer.</p></div></div>
-        <div class="workflow-step"><span>3</span><div><strong>Track your evaluation</strong><p>Follow your signup and observer request status here.</p></div></div>
-      </div>
-    </section>
+    {% if signup_show_form %}<section class="home-card selected-option-card"><div class="workflow-section-heading"><h2>Selected options</h2><span class="semester-pill" id="selected-options-count">0/3</span></div><p>Review your proposed dates and times before submitting.</p><div class="figma-summary"><span>SELECTED COURSE</span><strong id="selected-course-summary">Not selected</strong></div><div class="calendar-empty" id="selected-options-empty">No observation times selected yet.</div><div id="selected-options-list"></div><div class="selected-option-footer"><p>{% if signup_deadline %}Deadline {{ signup_deadline|date:'F j, Y' }}{% else %}Complete your availability before the cycle deadline.{% endif %}</p><button class="primary-button" form="evaluation-signup-form" id="signup-submit" data-allowed="{{ signup_eligible|yesno:'true,false' }}" data-editing="{{ signup_editing|yesno:'true,false' }}" type="submit" {% if not signup_eligible %}disabled{% endif %}>{% if signup_editing %}Save changes{% else %}Submit sign-up{% endif %} <span>→</span></button>{% if signup_editing %}<a class="text-link" href="{% url 'accounts:faculty_evaluation_signup' %}">Cancel editing</a>{% endif %}</div></section>{% endif %}
+    <section class="home-card next-card"><h2>What happens next</h2><div class="workflow-list"><div class="workflow-step active"><span>1</span><div><strong>Submit availability</strong><p>Choose a course and up to three proposed observation dates and times.</p></div></div><div class="workflow-step"><span>2</span><div><strong>Coordinate observer</strong><p>The committee uses your options while coordinating an eligible observer.</p></div></div><div class="workflow-step"><span>3</span><div><strong>Complete evaluation</strong><p>The observation, evaluation form, and acknowledgment steps are tracked here.</p></div></div></div></section>
   </aside>
 </div>
-{% if signup_submitted %}
-<div class="confirmation-overlay" role="dialog" aria-modal="true" aria-labelledby="signup-confirmation-title">
-  <div class="confirmation-card"><div class="confirmation-check">✓</div><h2 id="signup-confirmation-title">{% if signup_updated %}Changes saved{% else %}Sign-Up Submitted!{% endif %}</h2><p>{% if signup_updated %}Your course and preferred observation day have been updated.{% else %}Your course and preferred observation day have been saved.{% endif %}</p><a class="primary-button" href="{% url 'accounts:faculty_dashboard' %}">Back to Home</a></div>
-</div>
-{% endif %}
+
+{% if signup_submitted %}<div class="confirmation-overlay" role="dialog" aria-modal="true" aria-labelledby="signup-confirmation-title"><div class="confirmation-card"><div class="confirmation-check">✓</div><h2 id="signup-confirmation-title">{% if signup_updated %}Changes saved{% else %}Sign-up submitted{% endif %}</h2><p>Your evaluation sign-up was saved with {{ submitted_options|length }} proposed observation option{{ submitted_options|length|pluralize }}. The committee can now begin observer coordination.</p><div class="selected-option">{% for option in submitted_options %}<p>{{ forloop.counter }}. {{ option.date }} · {{ option.time }} · {{ option.location }}</p>{% endfor %}</div><a class="primary-button" href="{% url 'accounts:faculty_dashboard' %}">Back to Home</a></div></div>{% endif %}
 {% endblock %}
 {% block scripts %}{{ signup_calendar|json_script:'signup-calendar-data' }}<script src="{% static 'accounts/evaluation_signup.js' %}" defer></script>{% endblock %}

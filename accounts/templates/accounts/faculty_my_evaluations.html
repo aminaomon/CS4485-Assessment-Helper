@@ -1,0 +1,19 @@
+{% extends 'accounts/faculty_base.html' %}
+{% block title %}My Evaluations{% endblock %}
+{% block faculty_content %}
+<div class="page-intro"><p class="breadcrumb">Faculty / My evaluations</p><h1>My Evaluations</h1><p>Review observations where you were the Observee and complete available post-completion surveys.</p></div>
+<section class="table-card figma-page-card">
+  <div class="section-heading"><h2>Evaluation records</h2><p>Survey completion is tracked separately from your Observer role.</p></div>
+  <div class="figma-record-list">
+    {% for record in records %}
+    <div class="figma-record-row">
+      <div><p><strong>{{ record.semester }}{% if record.course %} · {{ record.course }}{% endif %}</strong></p><p class="meta">{% if record.complete %}Completed evaluation · Documents and signatures complete{% else %}Current evaluation · Survey opens after all required steps{% endif %}</p></div>
+      {% if record.survey_completed %}<span class="status-pill tone-green">Survey Completed</span>
+      {% elif record.complete %}<button class="primary-button" type="button" data-dialog-open="survey-{{ record.key }}">Complete Survey</button>
+      {% else %}<span class="status-pill tone-neutral">Not Yet Available</span>{% endif %}
+    </div>
+    {% if record.complete and not record.survey_completed %}{% include 'accounts/_faculty_post_completion_survey.html' with survey_role='observee' survey_description=record.semester %}{% endif %}
+    {% empty %}<div class="request-empty"><strong>No evaluation records yet</strong><p>Your evaluation-cycle records will appear here when they are created.</p></div>{% endfor %}
+  </div>
+</section>
+{% endblock %}

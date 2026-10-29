@@ -1,2 +1,14 @@
-{% extends 'accounts/management_base.html' %}{% block title %}Evaluation reports{% endblock %}
-{% block faculty_content %}<div class="workflow-section-heading"><div class="page-intro"><p class="breadcrumb">Assessment Committee / Reports</p><h1>Evaluation reports</h1><p>Review and export the selected semester's live evaluation records.</p></div>{% if selected_semester %}<a class="primary-button" href="?semester={{ selected_semester.pk }}&amp;format=csv">Download CSV ↗</a>{% endif %}</div><form class="filter-bar" method="get">{{ filter_form.as_p }}<button class="secondary-button">Apply semester</button></form><section class="table-card">{% include 'accounts/_cycle_records.html' %}</section>{% endblock %}
+{% extends 'accounts/management_base.html' %}
+{% block title %}Evaluation reports{% endblock %}
+{% block faculty_content %}
+<div class="workflow-section-heading">
+  <div class="page-intro"><p class="breadcrumb">Assessment Committee / Reports</p><h1>Evaluation reports</h1><p>Review and export the selected semester's live evaluation records.</p></div>
+  {% if selected_semester %}<a class="primary-button" href="?semester={{ selected_semester.pk }}&amp;format=csv">Download CSV ↗</a>{% endif %}
+</div>
+<section class="management-cycle-bar">
+  <div><p class="eyebrow">SEMESTER</p><strong>{{ selected_semester|default:'No semester' }}</strong><span>{{ cycle_rows|length }} faculty evaluation record{{ cycle_rows|length|pluralize }}</span></div>
+  <form class="management-semester-filter" method="get">{{ filter_form.semester }}<button class="secondary-button" type="submit">Apply semester</button></form>
+</section>
+<section class="table-card management-tracking-card">{% include 'accounts/_cycle_records.html' %}</section>
+<p class="management-footnote">CSV export includes Faculty, Semester, Course, Preferred day, Status, and Next action.</p>
+{% endblock %}
