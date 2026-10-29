@@ -219,6 +219,11 @@ def faculty_evaluation_signup(request):
             assessment_id = str(assessment.pk)
 
     context["selected_course"] = selected_course
+    context["selected_date"] = (
+        submitted_options[0]["date"] if submitted_options else (
+            existing.preferred_date.isoformat() if existing and existing.preferred_date else ""
+        )
+    )
     context["signup_assessment_id"] = assessment_id
     context["signup_assessment"] = existing
     context["signup_status_tone"] = STATUS_COPY[existing.status][3] if existing else "neutral"
