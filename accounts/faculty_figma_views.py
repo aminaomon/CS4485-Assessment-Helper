@@ -37,6 +37,7 @@ def _base_context(request, page):
     except FacultyLinkError:
         return None
     context["faculty_page"] = page
+    context["survey_yes_no_partial"] = ["Yes", "No", "Partially"]
     return context
 
 
