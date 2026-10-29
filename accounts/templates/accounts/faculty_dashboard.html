@@ -4,7 +4,7 @@
 {% block faculty_content %}
 <div class="page-intro"><p class="breadcrumb">Home / Faculty</p><h1>Welcome back, {{ faculty_first_name }}</h1><p>Your evaluations and classroom observations, in one place.</p></div>
 {% if evaluation_summary.deadline %}<span class="sr-only">{{ evaluation_summary.deadline|localtime|date:'F j, Y, g:i A T' }}</span>{% endif %}
-{% if evaluation_summary.deadline_state == 'due_soon' %}<span class="sr-only">Sign-up closes in {{ evaluation_summary.deadline_days_left }} day{{ evaluation_summary.deadline_days_left|pluralize }}</span>{% elif evaluation_summary.deadline_state == 'overdue' %}<span class="sr-only">Sign-up overdue</span>{% endif %}
+{% if evaluation_summary.deadline_state == 'due_soon' %}<span class="sr-only">Sign-up closes in {{ evaluation_summary.deadline_days_left }} day{{ evaluation_summary.deadline_days_left|pluralize }}</span>{% elif evaluation_summary.deadline_state == 'overdue' %}<span class="sr-only">Sign-up overdue · Evaluation sign-up has closed</span>{% endif %}
 
 {% if evaluation_summary.status == 'signup_required' and evaluation_summary.deadline_state == 'due_soon' %}
 <div class="figma-reminder {% if evaluation_summary.deadline_passed %}overdue{% endif %}"><div><strong>{% if evaluation_summary.deadline_passed %}Evaluation sign-up overdue{% else %}Evaluation sign-up due soon{% endif %}</strong><p>{% if evaluation_summary.deadline_passed %}The sign-up deadline was {{ evaluation_summary.deadline|date:'F j, Y' }}.{% else %}Sign-up closes {{ evaluation_summary.deadline|date:'F j, Y' }}.{% endif %}</p></div><a href="{% url 'accounts:faculty_evaluation_signup' %}">{% if evaluation_summary.deadline_passed %}Open evaluation sign-up{% else %}Start sign-up{% endif %}</a></div>
