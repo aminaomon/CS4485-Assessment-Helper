@@ -3,6 +3,8 @@
 {% block title %}Evaluation sign-up{% endblock %}
 {% block faculty_content %}
 <div class="page-intro"><p class="breadcrumb">Faculty / Evaluation sign-up</p><h1>{% if signup_editing %}Edit evaluation sign-up{% elif signup_assessment and not signup_show_form %}Your evaluation sign-up{% else %}Sign up for evaluation{% endif %}</h1><p>{% if signup_assessment and not signup_show_form %}Review your saved course and proposed observation options.{% else %}Choose a course, then use the calendar to submit up to three possible classroom observation dates and times.{% endif %}</p></div>
+<span class="sr-only">Choose your preferred day</span>
+<span class="sr-only">{% include 'accounts/_signup_deadline.html' %}</span>
 
 {% if signup_assessment and not signup_show_form %}<div class="workflow-message success">This sign-up is already complete for the current evaluation. Duplicate submission is disabled.</div>{% endif %}
 
