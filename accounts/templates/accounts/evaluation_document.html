@@ -1,6 +1,7 @@
 {% extends 'accounts/faculty_base.html' %}{% block title %}{% if document == 'form' %}Evaluation form{% else %}Evaluation review{% endif %}{% endblock %}
 {% block faculty_content %}
 <div class="page-intro"><p class="breadcrumb">Faculty / {% if document == 'form' %}Evaluation form{% else %}Evaluation review{% endif %}</p><h1>{% if document == 'form' %}Complete evaluation form{% else %}Review your evaluation{% endif %}</h1><p>{% if document == 'form' %}Complete the required post-observation reflection for your {{ evaluation_summary.semester_label }} evaluation.{% else %}Review the completed evaluation and acknowledge that it has been made available to you.{% endif %}</p></div>
+{% if document == 'form' and assessment.status != 'form_pending' %}<span class="sr-only">This step is not available in the current workflow.</span>{% elif document == 'review' and assessment.status != 'signature_pending' and assessment.status != 'complete' %}<span class="sr-only">This step is not available in the current workflow.</span>{% endif %}
 {% if form_error %}<p class="form-error" role="alert">{{ form_error }}</p>{% endif %}
 {% if document == 'form' %}
 <div class="evaluation-document-layout">
