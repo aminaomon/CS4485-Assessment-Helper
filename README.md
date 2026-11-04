@@ -42,6 +42,7 @@ the [course-data contract](docs/COURSE_DATA_PROVIDER.md).
 | Inspect tables, validation and the demo | [Database guide](docs/WEEK6_DATABASE.md) |
 | Present the Week 6 browser and rollback demo | [Live demo](docs/LIVE_DEMO.md) |
 | See the provider's input/output contract | [Course data provider](docs/COURSE_DATA_PROVIDER.md) |
+| Use Yash's academic observer pool and fictional matching checks | [Observer eligibility](docs/OBSERVER_ELIGIBILITY.md) |
 
 The existing provider, Faculty model and account links are already integrated.
 Use the team handoff for current integration steps; the original
