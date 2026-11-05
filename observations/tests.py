@@ -70,8 +70,8 @@ class ObserverRequestTests(WorkflowFixtures, TestCase):
                 self.request_observer(candidate_id=candidate_id)
         self.assertFalse(ObserverRequest.objects.exists())
 
-    def test_only_owner_with_faculty_role_can_send(self):
-        for actor in (self.observer, self.unrelated, self.committee, self.admin, self.unlinked, AnonymousUser(), None):
+    def test_only_owner_or_committee_can_send(self):
+        for actor in (self.observer, self.unrelated, self.admin, self.unlinked, AnonymousUser(), None):
             with self.subTest(actor=actor), self.assertRaises(WorkflowDenied):
                 self.request_observer(user=actor)
         self.assertFalse(ObserverRequest.objects.exists())

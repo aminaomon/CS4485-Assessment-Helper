@@ -10,7 +10,7 @@
     <div class="request-preview">
       <div>
         <div class="observation-title"><strong>{{ invitation.faculty_name }}{% if invitation.course %} · {{ invitation.course }}{% endif %}</strong><span class="status-pill {% if invitation.accepted %}tone-green{% else %}tone-amber{% endif %}">{% if invitation.accepted %}Accepted{% elif invitation.expired %}Response deadline passed{% else %}Response needed{% endif %}</span></div>
-        <p>Preferred day: {{ invitation.preferred_date|date:'l, F j, Y'|default:'To be confirmed' }}</p>
+        {% if invitation.options %}<p>Proposed times: {% for option in invitation.options %}{{ option.date }} {{ option.time }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% else %}<p>Preferred day: {{ invitation.preferred_date|date:'l, F j, Y'|default:'To be confirmed' }}</p>{% endif %}
         {% if invitation.expires_at and not invitation.accepted %}<p class="request-deadline">Respond by {{ invitation.expires_at|date:'F j, Y, g:i A T' }}</p>{% endif %}
       </div>
       <button class="primary-button" type="button" data-dialog-open="review-request-{{ invitation.id }}">{% if invitation.accepted %}View details{% else %}Review request{% endif %}</button>
@@ -22,13 +22,14 @@
       <div class="workflow-detail-grid">
         <div class="summary-box"><p>FACULTY</p><strong>{{ invitation.faculty_name }}</strong></div>
         <div class="summary-box"><p>COURSE</p><strong>{{ invitation.course|default:'To be confirmed' }}</strong>{% if invitation.course %}<p>{{ invitation.course.title }}</p>{% endif %}</div>
-        <div class="summary-box"><p>PREFERRED DAY</p><strong>{{ invitation.preferred_date|date:'l, F j, Y'|default:'To be confirmed' }}</strong></div>
+        {% if invitation.selected_option %}<div class="summary-box"><p>CHOSEN TIME</p><strong>{{ invitation.selected_option.date }} · {{ invitation.selected_option.time }}</strong><p>{{ invitation.selected_option.location }}</p></div>{% elif not invitation.options %}<div class="summary-box"><p>PREFERRED DAY</p><strong>{{ invitation.preferred_date|date:'l, F j, Y'|default:'To be confirmed' }}</strong></div>{% endif %}
         {% if invitation.expires_at %}<div class="summary-box"><p>RESPONSE DUE</p><strong>{{ invitation.expires_at|date:'F j, Y, g:i A T' }}</strong></div>{% endif %}
       </div>
       <p class="workflow-note">{% if invitation.accepted %}You accepted this observer invitation. Scheduling still needs to be confirmed with the Assessment Committee.{% elif invitation.expired %}The response deadline has passed. This invitation can no longer be accepted. You may decline it or contact the Assessment Committee.{% else %}Accepting confirms your willingness to serve as this faculty member's observer. The observation appointment will be confirmed separately. Declining returns the evaluation to observer coordination.{% endif %}</p>
       {% if invitation.can_decline %}
       <form class="dialog-actions" method="post" action="{% url 'accounts:faculty_observation_request_action' invitation.id %}">
         {% csrf_token %}
+        {% if invitation.options and invitation.can_accept %}<fieldset class="observer-time-options"><legend>Proposed observation times (choose one to accept)</legend>{% for option in invitation.options %}<label><input type="radio" name="option" value="{{ forloop.counter0 }}" {% if forloop.first %}checked{% endif %}> {{ option.date }} · {{ option.time }}{% if option.location %} · {{ option.location }}{% endif %}</label><br>{% endfor %}</fieldset>{% endif %}
         <button class="secondary-button" type="submit" name="status" value="declined">Decline</button>
         <button class="primary-button" type="submit" name="status" value="accepted" {% if not invitation.can_accept %}disabled{% endif %}>Accept request</button>
       </form>

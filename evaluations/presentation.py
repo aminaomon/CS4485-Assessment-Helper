@@ -128,6 +128,7 @@ def incoming_observer_requests(faculty):
         {
             "id": row.pk, "faculty_name": row.assessment.faculty.display_name,
             "course": row.assessment.course, "preferred_date": row.assessment.preferred_date,
+            "options": row.assessment.availability_options or [], "selected_option": row.selected_option,
             "expires_at": row.expires_at, "status": row.status,
             "accepted": row.status == ObserverRequest.Status.ACCEPTED,
             "expired": row.status == ObserverRequest.Status.PENDING and row.expires_at is not None and now >= row.expires_at,

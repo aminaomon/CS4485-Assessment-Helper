@@ -19,7 +19,8 @@ from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, se
 from evaluations.services import StatusTransitionError, change_assessment_status, signup_deadline_state
 from faculty.models import Faculty
 from observations.models import ObserverRequest
-from observations.services import ObserverRequestError, update_observer_request
+from evaluations.authorization import WorkflowDenied
+from observations.services import ObserverRequestError, create_observer_request, eligible_observers, update_observer_request
 
 from . import roles
 from .decorators import role_required
@@ -109,6 +110,25 @@ def committee_transition(request, assessment_id):
     else:
         messages.success(request, "Evaluation status updated.")
     return redirect("accounts:committee_cycles")
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+def committee_coordinate_observer(request, assessment_id):
+    assessment = get_object_or_404(Assessment.objects.select_related("faculty", "course"), pk=assessment_id)
+    if request.method == "POST":
+        try:
+            row = create_observer_request(request.user, assessment, request.POST.get("candidate_id"))
+        except (ObserverRequestError, StatusTransitionError, WorkflowDenied) as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, f"Observer request sent to {row.candidate.display_name}.")
+            return redirect("accounts:committee_assignments")
+        return redirect("accounts:committee_coordinate_observer", assessment.pk)
+    return render(request, "accounts/committee_coordinate_observer.html", {
+        "assessment": assessment, "eligible": eligible_observers(assessment),
+        "can_send": assessment.status == Assessment.Status.CANDIDATES_READY,
+        "options": assessment.availability_options or [],
+    })
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)

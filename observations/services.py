@@ -3,8 +3,9 @@
 from datetime import timedelta
 
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
-from evaluations.authorization import WorkflowDenied, request_read_scope, require_owner, require_request_actor
+from evaluations.authorization import WorkflowDenied, request_read_scope, require_request_actor, require_workflow_actor
 from evaluations.models import Assessment
 from evaluations.services import EnrollmentError, _lock_assessment, _transition_locked, positive_id, reference_time
 from faculty.models import Faculty
@@ -60,7 +61,8 @@ def get_observer_request(user, request_id):
 @transaction.atomic
 def create_observer_request(user, assessment, candidate_id, *, at=None):
     current = _lock_assessment(assessment)
-    require_owner(user, current)
+    # The Assessment Committee coordinates observers; the owner may still request.
+    require_workflow_actor(user, current)
     if current.status != Assessment.Status.CANDIDATES_READY:
         raise ObserverRequestError("An observer can only be requested while candidates are ready.")
     candidate = Faculty.objects.filter(pk=_candidate_id(candidate_id)).first()
@@ -85,6 +87,21 @@ def create_observer_request(user, assessment, candidate_id, *, at=None):
     return row
 
 
+def eligible_observers(assessment, *, as_of=None):
+    """Faculty who pass the academic eligibility rules for this assessment's course."""
+    from .eligibility import EligibilityPolicy, assess_observer_eligibility
+
+    if assessment.course_id is None:
+        return []
+    candidates = list(Faculty.objects.exclude(pk=assessment.faculty_id).order_by("display_name"))
+    result = assess_observer_eligibility(
+        assessment.faculty, assessment.course, candidates,
+        as_of=as_of or timezone.localdate(), policy=EligibilityPolicy(organization="school"),
+    )
+    eligible = set(result.eligible_ids)
+    return [person for person in candidates if person.pk in eligible]
+
+
 def _lock_request(row):
     if not isinstance(row, ObserverRequest) or row.pk is None:
         raise ObserverRequestError("The observer request was not found.")
@@ -99,19 +116,27 @@ def _lock_request(row):
     return current, assessment
 
 
-def _finish_request(row, assessment, new_status, instant):
+def _finish_request(row, assessment, new_status, instant, option=None):
     if row.status != ObserverRequest.Status.PENDING or assessment.status != Assessment.Status.REQUESTED:
         raise ObserverRequestError("This observer request can no longer be changed.")
     row.status = new_status
     row.answered_at = instant
-    row.save(update_fields=["status", "answered_at"])
+    fields = ["status", "answered_at"]
+    if new_status == ObserverRequest.Status.ACCEPTED and option not in (None, ""):
+        options = assessment.availability_options or []
+        try:
+            row.selected_option = options[int(option)]
+        except (TypeError, ValueError, IndexError):
+            raise ObserverRequestError("Choose one of the proposed observation times.") from None
+        fields.append("selected_option")
+    row.save(update_fields=fields)
     target = Assessment.Status.OBSERVER_ASSIGNED if new_status == ObserverRequest.Status.ACCEPTED else Assessment.Status.CANDIDATES_READY
     _transition_locked(assessment, target, observer_request=row)
     return row
 
 
 @transaction.atomic
-def update_observer_request(user, row, new_status, *, at=None):
+def update_observer_request(user, row, new_status, *, at=None, option=None):
     current, assessment = _lock_request(row)
     require_request_actor(user, current, new_status)
     if current.status != row.status:
@@ -121,7 +146,7 @@ def update_observer_request(user, row, new_status, *, at=None):
     answering = new_status in (ObserverRequest.Status.ACCEPTED, ObserverRequest.Status.DECLINED)
     if answering and current.expires_at is not None and instant >= current.expires_at:
         raise ObserverRequestError("The response deadline for this observer request has passed.")
-    return _finish_request(current, assessment, new_status, instant)
+    return _finish_request(current, assessment, new_status, instant, option)
 
 
 @transaction.atomic

@@ -50,6 +50,7 @@ urlpatterns = [
     path("dashboard/committee/cycles/new/", workspace_views.cycle_edit, name="committee_cycle_create"),
     path("dashboard/committee/cycles/<int:cycle_id>/", workspace_views.cycle_edit, name="committee_cycle_edit"),
     path("dashboard/committee/assessments/<int:assessment_id>/status/", workspace_views.committee_transition, name="committee_transition"),
+    path("dashboard/committee/assessments/<int:assessment_id>/coordinate/", workspace_views.committee_coordinate_observer, name="committee_coordinate_observer"),
     path("dashboard/committee/assignments/", workspace_views.committee_assignments, name="committee_assignments"),
     path("dashboard/committee/assignments/<int:request_id>/cancel/", workspace_views.committee_cancel_request, name="committee_cancel_request"),
     path("dashboard/committee/reports/", workspace_views.committee_reports, name="committee_reports"),

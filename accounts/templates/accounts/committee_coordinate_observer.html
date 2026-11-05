@@ -1,0 +1,21 @@
+{% extends 'accounts/management_base.html' %}
+{% block title %}Coordinate observer{% endblock %}
+{% block faculty_content %}
+<div class="page-intro"><p class="breadcrumb">Assessment Committee / Evaluation cycles / Coordinate observer</p><h1>Coordinate observer</h1><p>Choose an eligible observer for {{ assessment.faculty.display_name }}{% if assessment.course %} ({{ assessment.course }}){% endif %} and send the observer request.</p></div>
+<section class="table-card">
+  <p class="eyebrow">PROPOSED OBSERVATION TIMES</p>
+  {% if options %}<ul>{% for option in options %}<li>{{ option.date }} · {{ option.time }}{% if option.location %} · {{ option.location }}{% endif %}</li>{% endfor %}</ul>{% else %}<p>{{ assessment.preferred_date|date:'l, F j, Y'|default:'No times proposed yet.' }}</p>{% endif %}
+</section>
+<section class="table-card">
+  <p class="eyebrow">ELIGIBLE OBSERVERS ({{ eligible|length }})</p>
+  <p>Same school, same course level, and taught within the last two years. The faculty member being evaluated is never listed.</p>
+  {% if not can_send %}<p class="workflow-note">Requests can be sent only while the evaluation is in "Candidates ready" (current status: {{ assessment.get_status_display }}).</p>{% endif %}
+  <form method="post">{% csrf_token %}
+    <div class="data-table-wrap"><table class="data-table"><thead><tr><th></th><th>Faculty</th><th>Rank</th><th>Department</th></tr></thead><tbody>
+    {% for person in eligible %}<tr><td><input type="radio" name="candidate_id" value="{{ person.pk }}" id="candidate-{{ person.pk }}" {% if forloop.first %}checked{% endif %}></td><td><label for="candidate-{{ person.pk }}"><strong>{{ person.display_name }}</strong></label></td><td>{{ person.rank }}</td><td>{{ person.department }}</td></tr>
+    {% empty %}<tr><td colspan="4">No eligible observers were found for this course.</td></tr>{% endfor %}
+    </tbody></table></div>
+    <div class="dialog-actions"><a class="secondary-button" href="{% url 'accounts:committee_cycles' %}">Back to cycles</a>{% if can_send and eligible %}<button class="primary-button" type="submit">Send observer request</button>{% endif %}</div>
+  </form>
+</section>
+{% endblock %}

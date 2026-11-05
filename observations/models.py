@@ -23,6 +23,8 @@ class ObserverRequest(models.Model):
     sent_at = models.DateTimeField(default=timezone.now)
     answered_at = models.DateTimeField(null=True, blank=True)
     expires_at = models.DateTimeField(null=True, blank=True)
+    # The observee's proposed time the observer picked when accepting.
+    selected_option = models.JSONField(null=True, blank=True)
 
     class Meta:
         db_table = "observer_request"

@@ -240,7 +240,7 @@ def faculty_observation_request_action(request, request_id):
         require_request_actor(request.user, row, request.POST.get("status"))
         return HttpResponseBadRequest("A request's assessment and candidate cannot be changed.")
     try:
-        updated = update_observer_request(request.user, row, request.POST.get("status"))
+        updated = update_observer_request(request.user, row, request.POST.get("status"), option=request.POST.get("option"))
     except (ObserverRequestError, StatusTransitionError) as exc:
         messages.error(request, str(exc))
     else:
