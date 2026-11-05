@@ -70,6 +70,8 @@ def create_observer_request(user, assessment, candidate_id, *, at=None):
         raise ObserverRequestError("Select an existing observer faculty record.")
     if candidate.pk == current.faculty_id:
         raise ObserverRequestError("The observer cannot be the faculty member being evaluated.")
+    if candidate.pk not in {person.pk for person in eligible_observers(current, as_of=timezone.localdate(at) if at else None)}:
+        raise ObserverRequestError("The selected faculty member is not an eligible observer for this evaluation.")
     if ObserverRequest.objects.filter(assessment=current, status__in=["pending", "accepted"]).exists():
         raise ObserverRequestError("This assessment already has an active observer request.")
     instant = reference_time(at)
@@ -87,19 +89,67 @@ def create_observer_request(user, assessment, candidate_id, *, at=None):
     return row
 
 
+RECOMMENDED_OBSERVERS = 5
+
+
+def _same_school(left, right):
+    return bool(left and right) and left.strip().casefold() == right.strip().casefold()
+
+
+def same_school_candidates(assessment):
+    """Step 1: narrow the faculty pool to the observee course's school (case/space-insensitive)."""
+    school = (assessment.course.school or "").strip() if assessment.course_id else ""
+    if not school:
+        return Faculty.objects.none()
+    ids = [pk for pk, value in Faculty.objects.exclude(pk=assessment.faculty_id).values_list("pk", "school")
+           if _same_school(value, school)]
+    return Faculty.objects.filter(pk__in=ids)
+
+
 def eligible_observers(assessment, *, as_of=None):
-    """Faculty who pass the academic eligibility rules for this assessment's course."""
+    """The single candidate service: ranked eligible faculty with qualifying evidence.
+
+    Pool: same school as the course, minus the observee, anyone who declined or
+    was cancelled for this assessment, and faculty without an active login.
+    Each returned Faculty gets ``evidence`` (e.g. "Taught CS 3300 · Fall 2026")
+    and ``latest_teaching`` (start date). Ranked most recent teaching first, then name.
+    """
+    from courses.models import TeachingAssignment
     from .eligibility import EligibilityPolicy, assess_observer_eligibility
 
     if assessment.course_id is None:
         return []
-    candidates = list(Faculty.objects.exclude(pk=assessment.faculty_id).order_by("display_name"))
+    excluded = ObserverRequest.objects.filter(
+        assessment_id=assessment.pk, status__in=[ObserverRequest.Status.DECLINED, ObserverRequest.Status.CANCELLED],
+    ).values("candidate_id")
+    candidates = list(
+        same_school_candidates(assessment).exclude(pk__in=excluded)
+        .filter(account_link__account__is_active=True).order_by("display_name")
+    )
     result = assess_observer_eligibility(
         assessment.faculty, assessment.course, candidates,
         as_of=as_of or timezone.localdate(), policy=EligibilityPolicy(organization="school"),
     )
-    eligible = set(result.eligible_ids)
-    return [person for person in candidates if person.pk in eligible]
+    evidence = {row.faculty_id: row.evidence_assignment_ids for row in result.eligible}
+    eligible = []
+    for person in candidates:
+        if person.pk not in evidence:
+            continue
+        latest = (TeachingAssignment.objects.filter(pk__in=evidence[person.pk])
+                  .select_related("section__course", "section__semester")
+                  .order_by("-section__semester__starts_on").first())
+        person.latest_teaching = latest.section.semester.starts_on
+        person.evidence = f"Taught {latest.section.course} · {latest.section.semester}"
+        eligible.append(person)
+    eligible.sort(key=lambda person: person.display_name)
+    eligible.sort(key=lambda person: person.latest_teaching, reverse=True)
+    return eligible
+
+
+def recommended_observers(assessment, *, as_of=None):
+    """Top five ranked eligible observers plus the true eligible count (never padded)."""
+    eligible = eligible_observers(assessment, as_of=as_of)
+    return eligible[:RECOMMENDED_OBSERVERS], len(eligible)
 
 
 def _lock_request(row):

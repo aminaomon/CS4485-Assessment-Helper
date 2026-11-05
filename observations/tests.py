@@ -56,9 +56,14 @@ class ObserverRequestTests(WorkflowFixtures, TestCase):
             self.request_observer(candidate_id=self.other.pk)
 
     def test_decline_and_permitted_cancellations_return_to_candidates_ready(self):
-        for actor, status in ((self.observer, "declined"), (self.owner, "cancelled"), (self.committee, "cancelled")):
+        for index, (actor, status) in enumerate(((self.observer, "declined"), (self.owner, "cancelled"), (self.committee, "cancelled"))):
             with self.subTest(status=status, actor=actor):
-                row = self.request_observer()
+                # Declined/cancelled observers are excluded afterwards, so each round uses a fresh peer.
+                peer = self.jordan if index == 0 else self.make_faculty(f"Peer {index}")
+                if index:
+                    self.make_user(f"peer{index}", roles.FACULTY, peer)
+                    self.teach(peer, f"10{index}")
+                row = self.request_observer(candidate_id=peer.pk)
                 self.assertEqual(update_observer_request(actor, row, status, at=self.now).status, status)
                 self.assessment.refresh_from_db()
                 self.assertEqual(self.assessment.status, "candidates_ready")

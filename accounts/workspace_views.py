@@ -20,7 +20,7 @@ from evaluations.services import StatusTransitionError, change_assessment_status
 from faculty.models import Faculty
 from observations.models import ObserverRequest
 from evaluations.authorization import WorkflowDenied
-from observations.services import ObserverRequestError, create_observer_request, eligible_observers, update_observer_request
+from observations.services import ObserverRequestError, create_observer_request, recommended_observers, update_observer_request
 
 from . import roles
 from .decorators import role_required
@@ -124,8 +124,9 @@ def committee_coordinate_observer(request, assessment_id):
             messages.success(request, f"Observer request sent to {row.candidate.display_name}.")
             return redirect("accounts:committee_assignments")
         return redirect("accounts:committee_coordinate_observer", assessment.pk)
+    eligible, eligible_count = recommended_observers(assessment)
     return render(request, "accounts/committee_coordinate_observer.html", {
-        "assessment": assessment, "eligible": eligible_observers(assessment),
+        "assessment": assessment, "eligible": eligible, "eligible_count": eligible_count,
         "can_send": assessment.status == Assessment.Status.CANDIDATES_READY,
         "options": assessment.availability_options or [],
     })

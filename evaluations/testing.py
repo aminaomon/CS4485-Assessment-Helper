@@ -36,14 +36,14 @@ class WorkflowFixtures:
         cls.admin = cls.make_user("administrator", roles.ADMINISTRATOR)
         cls.unlinked = cls.make_user("unlinked", roles.FACULTY)
         cls.cycle = EvaluationCycle.objects.create(faculty=cls.taylor, semester=cls.semester)
-        cls.course = Course.objects.create(subject_prefix="CS", course_number="3300", title="Fictional Course")
+        cls.course = Course.objects.create(subject_prefix="CS", course_number="3300", title="Fictional Course", course_level=3, school="ECS")
         cls.assignment = cls.teach(cls.taylor, "001")
         cls.second = cls.teach(cls.taylor, "002")
         cls.jordans = cls.teach(cls.jordan, "003")
 
     @staticmethod
     def make_faculty(name):
-        return Faculty.objects.create(display_name=name, department="Computer Science", rank="Assistant Professor")
+        return Faculty.objects.create(display_name=name, department="Computer Science", school="ECS", rank="Assistant Professor")
 
     @staticmethod
     def make_user(username, role, faculty=None):
