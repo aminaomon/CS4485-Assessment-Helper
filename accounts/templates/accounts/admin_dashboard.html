@@ -23,6 +23,7 @@
 </section>
 
 <div class="management-tool-grid admin-tool-grid">
+  <a class="management-tool-card" href="{% url 'accounts:admin_security' %}"><div class="tool-icon">{% include 'accounts/_nav_icon.html' with icon='security' %}</div><div><h2>Security Activity</h2><p>See sign-ins, failed passwords, locked accounts and blocked page visits, and unlock accounts.</p></div><span>Open →</span></a>
   <a class="management-tool-card" href="{% url 'accounts:admin_courses' %}"><div class="tool-icon">{% include 'accounts/_nav_icon.html' with icon='courses' %}</div><div><h2>Course &amp; Section Management</h2><p>Maintain courses and review the section structure used for teaching assignments and evaluation sign-up.</p></div><span>Open →</span></a>
   <a class="management-tool-card" href="{% url 'accounts:admin_accounts' %}"><div class="tool-icon">{% include 'accounts/_nav_icon.html' with icon='users' %}</div><div><h2>User &amp; Role Management</h2><p>Create accounts, assign authorized roles, and manage access separately from faculty teaching records.</p></div><span>Open →</span></a>
   <a class="management-tool-card" href="{% url 'accounts:admin_imports' %}"><div class="tool-icon">{% include 'accounts/_nav_icon.html' with icon='imports' %}</div><div><h2>CourseBook Data Import</h2><p>Review imported course and section sources and their verification status.</p></div><span>Open →</span></a>

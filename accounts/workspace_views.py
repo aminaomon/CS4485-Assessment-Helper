@@ -1,5 +1,6 @@
 """Backend-connected committee, administration, and supporting screens."""
 import csv
+from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
@@ -11,7 +12,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from courses.models import Course, Section, Semester, TeachingAssignment
 from evaluations.models import Assessment, EvaluationCycle, SurveyConfiguration
@@ -22,11 +23,11 @@ from observations.models import ObserverRequest
 from evaluations.authorization import WorkflowDenied
 from observations.services import ObserverRequestError, create_observer_request, recommended_observers, update_observer_request
 
-from . import roles
+from . import roles, security
 from .decorators import role_required
 from .faculty_link import FacultyLinkError, get_faculty_for_user
 from .forms import AccountCreateForm, AccountEditForm, CourseRecordForm, CycleRecordForm, FacultyRecordForm, SemesterFilterForm, SurveyConfigurationForm
-from .models import FacultyAccountLink
+from .models import FacultyAccountLink, SecurityEvent
 
 
 def _page(request, queryset):
@@ -124,12 +125,25 @@ def committee_coordinate_observer(request, assessment_id):
             messages.success(request, f"Observer request sent to {row.candidate.display_name}.")
             return redirect("accounts:committee_assignments")
         return redirect("accounts:committee_coordinate_observer", assessment.pk)
+    return _render_recommendations(request, assessment, read_only=False)
+
+
+def _render_recommendations(request, assessment, *, read_only):
     eligible, eligible_count = recommended_observers(assessment)
     return render(request, "accounts/committee_coordinate_observer.html", {
         "assessment": assessment, "eligible": eligible, "eligible_count": eligible_count,
-        "can_send": assessment.status == Assessment.Status.CANDIDATES_READY,
+        "can_send": not read_only and assessment.status == Assessment.Status.CANDIDATES_READY,
+        "read_only": read_only,
         "options": assessment.availability_options or [],
     })
+
+
+@role_required(roles.ADMINISTRATOR)
+@require_GET
+def admin_observer_recommendations(request, assessment_id):
+    """Administrators see the same recommendations, view only (permission matrix, decision 8)."""
+    assessment = get_object_or_404(Assessment.objects.select_related("faculty", "course"), pk=assessment_id)
+    return _render_recommendations(request, assessment, read_only=True)
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
@@ -345,3 +359,39 @@ def evaluation_document(request, document):
         "faculty": faculty, "faculty_initials": "".join(part[0] for part in faculty.display_name.split()[:2]),
         "faculty_page": document, "evaluation_summary": summary, "document": document,
     })
+
+
+@role_required(roles.ADMINISTRATOR)
+def admin_security(request):
+    """Security activity log: sign-ins, failed tries, lockouts and access denials."""
+    rows = SecurityEvent.objects.select_related("user")
+    event = request.GET.get("event", "")
+    if event in SecurityEvent.Event.values:
+        rows = rows.filter(event=event)
+    query = request.GET.get("q", "").strip()
+    if query:
+        rows = rows.filter(username__icontains=query)
+    since = timezone.now() - timedelta(hours=24)
+    recent = SecurityEvent.objects.filter(created_at__gte=since)
+    return render(request, "accounts/admin_security.html", {
+        "page_obj": _page(request, rows), "events": SecurityEvent.Event.choices,
+        "selected_event": event, "query": query,
+        "locked": security.locked_usernames(),
+        "signin_count": recent.filter(event=SecurityEvent.Event.LOGIN_SUCCESS).count(),
+        "failed_count": recent.filter(event__in=[SecurityEvent.Event.LOGIN_FAILED, SecurityEvent.Event.LOGIN_BLOCKED]).count(),
+        "denied_count": recent.filter(event=SecurityEvent.Event.PERMISSION_DENIED).count(),
+        "max_attempts": security.MAX_FAILED_ATTEMPTS,
+        "window_minutes": int(security.LOCKOUT_WINDOW.total_seconds() // 60),
+    })
+
+
+@role_required(roles.ADMINISTRATOR)
+@require_POST
+def admin_security_unlock(request):
+    username = request.POST.get("username", "").strip()
+    if username and security.is_locked(username):
+        security.unlock(username, request=request, by=request.user)
+        messages.success(request, f"{username} can sign in again.")
+    else:
+        messages.error(request, "That account is not locked.")
+    return redirect("accounts:admin_security")

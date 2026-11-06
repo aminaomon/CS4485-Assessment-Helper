@@ -1,5 +1,6 @@
 """Login routing and role-aware dashboards."""
 from django.contrib import messages
+from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponseBadRequest
@@ -15,9 +16,10 @@ from evaluations.services import EnrollmentError, StatusTransitionError, course_
 from observations.models import ObserverRequest
 from observations.services import ObserverRequestError, list_observer_requests, update_observer_request
 
-from . import roles
+from . import roles, security
 from .decorators import role_required
 from .faculty_link import FacultyLinkError, get_faculty_for_user
+from .models import SecurityEvent
 
 
 def _nav(user):
@@ -279,3 +281,20 @@ def admin_dashboard(request):
     return render(
         request, "accounts/admin_dashboard.html", {"nav": _nav(request.user)}
     )
+
+
+class AuditedPasswordChangeView(auth_views.PasswordChangeView):
+    """Django's password change, also written to the security activity log."""
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        security.record(SecurityEvent.Event.PASSWORD_CHANGED, request=self.request, user=form.user)
+        return response
+
+
+class AuditedPasswordResetConfirmView(auth_views.PasswordResetConfirmView):
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        security.record(SecurityEvent.Event.PASSWORD_CHANGED, request=self.request, user=form.user,
+                        detail="Set through a password reset link")
+        return response

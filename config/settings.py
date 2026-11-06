@@ -49,6 +49,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "accounts.middleware.SecurityAuditMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -88,6 +89,9 @@ DATABASES = {
 # Groups are the Faculty / Assessment Committee / Administrator roles, and
 # accounts.FacultyAccountLink maps an account to one Faculty record. No custom
 # AUTH_USER_MODEL.
+# Same as Django's default backend, plus the 5-tries lockout (accounts/security.py).
+AUTHENTICATION_BACKENDS = ["accounts.backends.LockoutModelBackend"]
+
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "accounts:dashboard"
 LOGOUT_REDIRECT_URL = "accounts:login"

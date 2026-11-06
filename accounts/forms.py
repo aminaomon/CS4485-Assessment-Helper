@@ -1,6 +1,6 @@
 from django import forms
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth.models import Group
 from django.db.models import Q
 
@@ -102,3 +102,25 @@ class SurveyConfigurationForm(forms.ModelForm):
 
 class SemesterFilterForm(forms.Form):
     semester = forms.ModelChoiceField(queryset=Semester.objects.all(), required=False)
+
+
+class LockoutAuthenticationForm(AuthenticationForm):
+    """Sign-in form that explains a lockout instead of saying "wrong password"."""
+
+    locked = False
+
+    def clean(self):
+        from . import security
+        from .models import SecurityEvent
+
+        username = self.cleaned_data.get("username")
+        if username and security.is_locked(username):
+            self.locked = True
+            security.record(SecurityEvent.Event.LOGIN_BLOCKED, request=self.request, username=username)
+            minutes = security.minutes_left(username)
+            raise forms.ValidationError(
+                f"Too many failed sign-in attempts. Try again in {minutes} minute{'s' if minutes != 1 else ''}, "
+                "or ask an administrator to unlock your account.",
+                code="locked",
+            )
+        return super().clean()

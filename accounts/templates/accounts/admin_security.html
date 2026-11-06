@@ -1,0 +1,37 @@
+{% extends 'accounts/management_base.html' %}
+{% block title %}Security activity{% endblock %}
+{% block faculty_content %}
+<div class="page-intro"><p class="breadcrumb">Administration / Security activity</p><h1>Security activity</h1><p>Every sign-in, wrong password and blocked page visit is recorded here. {{ max_attempts }} wrong passwords within {{ window_minutes }} minutes locks that username for {{ window_minutes }} minutes.</p></div>
+
+<div class="management-metrics admin-metrics">
+  <a class="management-metric-card" href="?event=login_success"><span>Sign-ins (24 h)</span><strong>{{ signin_count }}</strong><small>Successful sign-ins</small></a>
+  <a class="management-metric-card {% if failed_count %}attention{% endif %}" href="?event=login_failed"><span>Failed sign-ins (24 h)</span><strong>{{ failed_count }}</strong><small>Wrong passwords and blocked tries</small></a>
+  <a class="management-metric-card {% if denied_count %}attention{% endif %}" href="?event=permission_denied"><span>Access denied (24 h)</span><strong>{{ denied_count }}</strong><small>Pages refused by role or record checks</small></a>
+  <div class="management-metric-card {% if locked %}attention{% endif %}"><span>Locked accounts</span><strong>{{ locked|length }}</strong><small>Locked right now</small></div>
+</div>
+
+<section class="home-card">
+  <h2>Locked accounts</h2>
+  {% for row in locked %}
+    <div class="request-history-row"><div><strong>{{ row.username }}</strong><p>Unlocks automatically in {{ row.minutes_left }} minute{{ row.minutes_left|pluralize }}</p></div>
+      <form method="post" action="{% url 'accounts:admin_security_unlock' %}">{% csrf_token %}<input type="hidden" name="username" value="{{ row.username }}"><button class="primary-button" type="submit">Unlock</button></form>
+    </div>
+  {% empty %}<p>No accounts are locked.</p>{% endfor %}
+</section>
+
+<section class="home-card">
+  <h2>Activity log</h2>
+  <form method="get" class="filter-bar"><input name="q" value="{{ query }}" placeholder="Search username" aria-label="Search username"><select name="event" aria-label="Event"><option value="">All events</option>{% for value, label in events %}<option value="{{ value }}" {% if selected_event == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button class="secondary-button" type="submit">Filter</button></form>
+  <div class="data-table-wrap"><table class="data-table"><thead><tr><th>When</th><th>Username</th><th>Event</th><th>Page</th><th>IP address</th><th>Details</th></tr></thead><tbody>
+  {% for row in page_obj %}<tr>
+    <td>{{ row.created_at|date:'M j, g:i:s A' }}</td>
+    <td>{{ row.username|default:'(signed out)' }}</td>
+    <td><span class="status-pill {% if row.event == 'login_success' or row.event == 'unlocked' %}tone-green{% elif row.event == 'login_failed' %}tone-amber{% elif row.event == 'login_blocked' or row.event == 'permission_denied' %}tone-rust{% else %}tone-neutral{% endif %}">{{ row.get_event_display }}</span></td>
+    <td>{{ row.path }}</td>
+    <td>{{ row.ip_address|default:'' }}</td>
+    <td>{{ row.detail }}</td>
+  </tr>{% empty %}<tr><td colspan="6">No matching activity.</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% include 'accounts/_pagination.html' %}
+</section>
+{% endblock %}
