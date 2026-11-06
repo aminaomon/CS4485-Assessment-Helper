@@ -13,6 +13,7 @@
     <a href="{% url 'accounts:admin_courses' %}" {% if 'course' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Courses &amp; sections</a>
     <a href="{% url 'accounts:admin_accounts' %}" {% if 'account' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Users &amp; roles</a>
     <a href="{% url 'accounts:admin_imports' %}" {% if 'import' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Data imports</a>
+    <a href="{% url 'accounts:admin_security' %}" {% if 'security' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Security activity</a>
   {% endif %}
 </nav>
 {% endblock %}
@@ -35,6 +36,7 @@
         <a class="nav-item {% if 'course' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:admin_courses' %}">{% include 'accounts/_nav_icon.html' with icon='courses' %}<span>Courses &amp; sections</span></a>
         <a class="nav-item {% if 'account' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:admin_accounts' %}">{% include 'accounts/_nav_icon.html' with icon='users' %}<span>Users &amp; roles</span></a>
         <a class="nav-item {% if 'import' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:admin_imports' %}">{% include 'accounts/_nav_icon.html' with icon='imports' %}<span>Data imports</span></a>
+        <a class="nav-item {% if 'security' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:admin_security' %}">{% include 'accounts/_nav_icon.html' with icon='security' %}<span>Security activity</span></a>
       </nav>
     {% endif %}
   </div>

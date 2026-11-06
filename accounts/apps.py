@@ -7,6 +7,7 @@ class AccountsConfig(AppConfig):
     name = "accounts"
 
     def ready(self):
+        from . import signals  # noqa: F401  (connects the sign-in activity log)
         from .permissions import grant_administrator_permissions
 
         # No sender: run after every app's migrations, so permissions for apps

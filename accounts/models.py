@@ -27,3 +27,39 @@ class FacultyAccountLink(models.Model):
 
     def __str__(self):
         return f"{self.account.get_username()} -> {self.faculty}"
+
+
+class SecurityEvent(models.Model):
+    """Audit trail of sign-ins and access denials (Hadi: security activity log).
+
+    ``username`` is stored as typed, so failed attempts for accounts that don't
+    exist are recorded too; ``user`` is filled only when the account exists.
+    """
+
+    class Event(models.TextChoices):
+        LOGIN_SUCCESS = "login_success", "Signed in"
+        LOGIN_FAILED = "login_failed", "Wrong password"
+        LOGIN_BLOCKED = "login_blocked", "Blocked (locked out)"
+        LOGOUT = "logout", "Signed out"
+        PASSWORD_CHANGED = "password_changed", "Password changed"
+        PERMISSION_DENIED = "permission_denied", "Access denied"
+        UNLOCKED = "unlocked", "Unlocked by administrator"
+
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    event = models.CharField(max_length=32, choices=Event.choices)
+    username = models.CharField(max_length=150, blank=True, db_index=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="security_events",
+    )
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    path = models.CharField(max_length=255, blank=True)
+    detail = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        db_table = "security_event"
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["username", "event", "created_at"])]
+
+    def __str__(self):
+        return f"{self.created_at:%Y-%m-%d %H:%M} {self.username or '-'} {self.get_event_display()}"

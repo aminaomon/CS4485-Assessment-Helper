@@ -2,13 +2,14 @@ from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
 from . import faculty_figma_views, faculty_workflow_views, views, workspace_views
+from .forms import LockoutAuthenticationForm
 
 app_name = "accounts"
 
 urlpatterns = [
     path(
         "accounts/login/",
-        auth_views.LoginView.as_view(redirect_authenticated_user=True),
+        auth_views.LoginView.as_view(redirect_authenticated_user=True, authentication_form=LockoutAuthenticationForm),
         name="login",
     ),
     # Django 5 LogoutView accepts POST only (CSRF-protected).
@@ -17,11 +18,11 @@ urlpatterns = [
         template_name="accounts/password_reset_form.html", email_template_name="accounts/password_reset_email.txt",
         subject_template_name="accounts/password_reset_subject.txt", success_url=reverse_lazy("accounts:password_reset_done")), name="password_reset"),
     path("accounts/password/reset/done/", auth_views.PasswordResetDoneView.as_view(template_name="accounts/password_reset_done.html"), name="password_reset_done"),
-    path("accounts/password/reset/<uidb64>/<token>/", auth_views.PasswordResetConfirmView.as_view(template_name="accounts/password_reset_confirm.html", success_url=reverse_lazy("accounts:password_reset_complete")), name="password_reset_confirm"),
+    path("accounts/password/reset/<uidb64>/<token>/", views.AuditedPasswordResetConfirmView.as_view(template_name="accounts/password_reset_confirm.html", success_url=reverse_lazy("accounts:password_reset_complete")), name="password_reset_confirm"),
     path("accounts/password/reset/complete/", auth_views.PasswordResetCompleteView.as_view(template_name="accounts/password_reset_complete.html"), name="password_reset_complete"),
     path(
         "accounts/password/change/",
-        auth_views.PasswordChangeView.as_view(
+        views.AuditedPasswordChangeView.as_view(
             template_name="accounts/password_change_form.html",
             success_url=reverse_lazy("accounts:password_change_done"),
         ),
@@ -57,6 +58,7 @@ urlpatterns = [
     path("dashboard/committee/survey/<int:semester_id>/", workspace_views.survey_edit, name="committee_survey"),
     path("dashboard/admin/", workspace_views.administrator_dashboard, name="admin_dashboard"),
     path("dashboard/admin/faculty/", workspace_views.admin_faculty, name="admin_faculty"),
+    path("dashboard/admin/assessments/<int:assessment_id>/observers/", workspace_views.admin_observer_recommendations, name="admin_observer_recommendations"),
     path("dashboard/admin/faculty/new/", workspace_views.faculty_edit, name="admin_faculty_create"),
     path("dashboard/admin/faculty/<int:faculty_id>/", workspace_views.faculty_detail, name="admin_faculty_detail"),
     path("dashboard/admin/faculty/<int:faculty_id>/edit/", workspace_views.faculty_edit, name="admin_faculty_edit"),
@@ -68,4 +70,6 @@ urlpatterns = [
     path("dashboard/admin/courses/<int:course_id>/", workspace_views.course_detail, name="admin_course_detail"),
     path("dashboard/admin/courses/<int:course_id>/edit/", workspace_views.course_edit, name="admin_course_edit"),
     path("dashboard/admin/imports/", workspace_views.admin_imports, name="admin_imports"),
+    path("dashboard/admin/security/", workspace_views.admin_security, name="admin_security"),
+    path("dashboard/admin/security/unlock/", workspace_views.admin_security_unlock, name="admin_security_unlock"),
 ]
