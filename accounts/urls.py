@@ -48,6 +48,7 @@ urlpatterns = [
     path("dashboard/faculty/evaluation-review/", faculty_workflow_views.evaluation_document, {"document": "review"}, name="evaluation_review"),
     path("dashboard/committee/", workspace_views.committee_overview, name="committee_dashboard"),
     path("dashboard/committee/cycles/", workspace_views.committee_cycles, name="committee_cycles"),
+    path("dashboard/committee/cycles/sync/", workspace_views.committee_sync_cycles, name="committee_sync_cycles"),
     path("dashboard/committee/cycles/new/", workspace_views.cycle_edit, name="committee_cycle_create"),
     path("dashboard/committee/cycles/<int:cycle_id>/", workspace_views.cycle_edit, name="committee_cycle_edit"),
     path("dashboard/committee/assessments/<int:assessment_id>/status/", workspace_views.committee_transition, name="committee_transition"),

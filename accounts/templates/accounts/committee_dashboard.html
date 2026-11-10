@@ -1,6 +1,19 @@
 {% extends 'accounts/management_base.html' %}
 {% block title %}Assessment Committee dashboard{% endblock %}
 {% block faculty_content %}
+<section class="table-card">
+  <h2>Process KPI snapshot</h2>
+  <p>Calculated from submitted records for this semester. Eligibility accuracy requires an independently reviewed ground-truth dataset.</p>
+  <div class="management-metrics ac-metrics">
+    <div class="management-metric-card"><span>Participation rate</span><strong>{{ kpis.participation_rate }}%</strong><small>{{ kpis.signed_up }} of {{ kpis.due }} due faculty enrolled</small></div>
+    <div class="management-metric-card"><span>Observer utilization</span><strong>{{ kpis.observer_utilization_rate }}%</strong><small>{{ kpis.observer_count }} distinct confirmed observers</small></div>
+    <div class="management-metric-card"><span>Recommendation sufficiency</span><strong>{{ kpis.recommendation_sufficiency_rate }}%</strong><small>Available matches relative to five per signup</small></div>
+    <div class="management-metric-card"><span>Survey completion</span><strong>{{ kpis.survey_completion_rate }}%</strong><small>{{ kpis.survey_count }} completed observee surveys</small></div>
+    <div class="management-metric-card"><span>Unmatched faculty</span><strong>{{ kpis.unmatched }}</strong><small>Signed-up evaluations without a confirmed observer</small></div>
+    <div class="management-metric-card"><span>Missing observations</span><strong>{{ kpis.missing_observations }}</strong><small>Observations explicitly marked missed</small></div>
+  </div>
+</section>
+
 <div class="management-hero">
   <div class="page-intro"><p class="breadcrumb">Assessment Committee / Overview</p><h1>A clear view of the cycle.</h1><p>Coordinate faculty evaluations, observer assignments, deadlines, and completion from one workspace.</p></div>
   <div class="management-hero-actions"><a class="secondary-button" href="{% url 'accounts:committee_reports' %}">View reports ↗</a><a class="primary-button" href="{% url 'accounts:committee_cycles' %}">Manage cycles</a></div>

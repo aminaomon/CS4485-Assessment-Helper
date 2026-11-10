@@ -16,6 +16,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from courses.models import Course, Section, Semester, TeachingAssignment
 from evaluations.models import Assessment, EvaluationCycle, SurveyConfiguration
+from evaluations.metrics import semester_kpis
+from evaluations.cycles import sync_cycles, due_state
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, semester_label
 from evaluations.services import StatusTransitionError, change_assessment_status, signup_deadline_state
 from faculty.models import Faculty
@@ -80,6 +82,7 @@ def committee_overview(request):
         "overdue_count": sum(row["overdue"] for row in rows),
         "complete_count": sum(row["cycle"].status == "complete" for row in rows),
         "survey": survey, "survey_form": SurveyConfigurationForm(instance=survey),
+        "kpis": semester_kpis(semester),
     })
 
 
@@ -179,7 +182,7 @@ def committee_reports(request):
             values = [row["cycle"].faculty.display_name, semester_label(row["cycle"].semester), str(assessment.course) if assessment and assessment.course else "", str(assessment.preferred_date or "") if assessment else "", row["label"], row["next_action"]]
             writer.writerow(["'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r", "\n")) else value for value in values])
         return response
-    return render(request, "accounts/committee_reports.html", {"selected_semester": semester, "filter_form": form, "cycle_rows": rows})
+    return render(request, "accounts/committee_reports.html", {"selected_semester": semester, "filter_form": form, "cycle_rows": rows, "kpis": semester_kpis(semester)})
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
@@ -395,3 +398,12 @@ def admin_security_unlock(request):
     else:
         messages.error(request, "That account is not locked.")
     return redirect("accounts:admin_security")
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+@require_POST
+def committee_sync_cycles(request):
+    semester = get_object_or_404(Semester, pk=request.POST.get("semester_id"))
+    created = sync_cycles(semester)
+    messages.success(request, f"Cycle records updated: {created} faculty newly marked due.")
+    return redirect(f"{reverse('accounts:committee_cycles')}?semester={semester.pk}")

@@ -1,6 +1,6 @@
 {% extends 'accounts/management_base.html' %}
 {% block title %}Evaluation reports{% endblock %}
-{% block faculty_content %}
+{% block faculty_content %}<section class="table-card"><h2>Evaluation KPIs</h2><p>Participation: {{ kpis.participation_rate }}% · Observer utilization: {{ kpis.observer_utilization_rate }}% · Recommendation sufficiency: {{ kpis.recommendation_sufficiency_rate }}% · Survey completion: {{ kpis.survey_completion_rate }}% · Missing observations: {{ kpis.missing_observations }} · Unmatched: {{ kpis.unmatched }}</p></section>
 <div class="workflow-section-heading">
   <div class="page-intro"><p class="breadcrumb">Assessment Committee / Reports</p><h1>Evaluation reports</h1><p>Review and export the selected semester's live evaluation records.</p></div>
   {% if selected_semester %}<a class="primary-button" href="?semester={{ selected_semester.pk }}&amp;format=csv">Download CSV ↗</a>{% endif %}
