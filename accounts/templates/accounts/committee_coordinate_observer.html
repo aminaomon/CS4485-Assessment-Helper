@@ -8,15 +8,15 @@
 </section>
 <section class="table-card">
   <p class="eyebrow">RECOMMENDED OBSERVERS ({{ eligible|length }} of {{ eligible_count }} eligible)</p>
-  <p>Same school, same course level, and taught within the last two years. The faculty member being evaluated, anyone who already declined, and faculty without an active login are never listed. Most recent matching teaching first.</p>
-  {% if eligible_count and eligible_count < 5 %}<p class="workflow-note">Only {{ eligible_count }} eligible observer{{ eligible_count|pluralize }} found (5 recommended). You can still send a request to one of them, or resolve manually.</p>{% endif %}
-  {% if not can_send and not read_only %}<p class="workflow-note">Requests can be sent only while the evaluation is in "Candidates ready" (current status: {{ assessment.get_status_display }}).</p>{% endif %}
+  <p>Same department, same course level, qualified recent teaching and a verified free time. Only faculty signed up for this cycle are in the observer pool. Unknown timetable information requires review.</p>
+  {% if eligible_count and eligible_count < 5 %}<p class="workflow-note">Only {{ eligible_count }} eligible observer{{ eligible_count|pluralize }} found (5 recommended). You may still invite verified matches; AC should review the shortage.</p>{% endif %}
+  {% if not can_send and not read_only %}<p class="workflow-note">Invitations can be sent only while the evaluation is in "Candidates ready" (current status: {{ assessment.get_status_display }}).</p>{% endif %}
   <form method="post">{% if not read_only %}{% csrf_token %}{% endif %}
     <div class="data-table-wrap"><table class="data-table"><thead><tr><th></th><th>Faculty</th><th>Rank</th><th>Department</th><th>Qualifying teaching</th></tr></thead><tbody>
-    {% for person in eligible %}<tr><td>{% if not read_only %}<input type="radio" name="candidate_id" value="{{ person.pk }}" id="candidate-{{ person.pk }}" {% if forloop.first %}checked{% endif %}>{% endif %}</td><td><label for="candidate-{{ person.pk }}"><strong>{{ person.display_name }}</strong></label></td><td>{{ person.rank }}</td><td>{{ person.department }}</td><td>{{ person.evidence }}</td></tr>
+    {% for person in eligible %}<tr><td>{% if not read_only %}<input type="checkbox" name="candidate_ids" value="{{ person.pk }}" id="candidate-{{ person.pk }}" {% if forloop.first %}checked{% endif %}>{% endif %}</td><td><label for="candidate-{{ person.pk }}"><strong>{{ person.display_name }}</strong></label></td><td>{{ person.rank }}</td><td>{{ person.department }}</td><td>{{ person.evidence }}</td></tr>
     {% empty %}<tr><td colspan="5">No eligible observers were found for this course.</td></tr>{% endfor %}
     </tbody></table></div>
-    <div class="dialog-actions">{% if read_only %}<a class="secondary-button" href="{% url 'accounts:admin_faculty_detail' assessment.faculty_id %}">Back to faculty</a>{% else %}<a class="secondary-button" href="{% url 'accounts:committee_cycles' %}">Back to cycles</a>{% endif %}{% if can_send and eligible %}<button class="primary-button" type="submit">Send observer request</button>{% endif %}</div>
+    <div class="dialog-actions">{% if read_only %}<a class="secondary-button" href="{% url 'accounts:admin_faculty_detail' assessment.faculty_id %}">Back to faculty</a>{% else %}<a class="secondary-button" href="{% url 'accounts:committee_cycles' %}">Back to cycles</a>{% endif %}{% if can_send and eligible %}<button class="primary-button" type="submit">Send selected invitations</button>{% endif %}</div>
   </form>
 </section>
 {% endblock %}
