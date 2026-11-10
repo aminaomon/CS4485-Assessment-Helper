@@ -53,7 +53,9 @@ def respond_to_offer(user, offer, response, option_index=None):
         if not choices:
             raise InvitationError("Your timetable no longer confirms availability. Contact the committee.")
         try:
-            selected = choices[int(option_index)] if option_index is not None else choices[0]
+            selected = (row.assessment.availability_options or [])[int(option_index)] if option_index is not None else choices[0]
+            if selected not in choices:
+                raise InvitationError("That time conflicts with your teaching schedule.")
         except (ValueError, TypeError, IndexError):
             raise InvitationError("Select an available observation time.") from None
         row.selected_option = selected
