@@ -26,7 +26,7 @@
           <p class="workflow-note">Your timetable no longer has a verified free observation time. Decline the invitation or contact the Assessment Committee.</p>
           {% endfor %}
         </fieldset>
-        <div class="dialog-actions"><button class="secondary-button" name="response" value="declined">Decline</button><button class="primary-button" name="response" value="accepted" {% if not offer.available_choices %}disabled title="No verified available time"{% endif %}>Confirm availability</button></div>
+        <div class="dialog-actions"><button class="secondary-button" name="response" value="declined" formnovalidate>Decline</button><button class="primary-button" name="response" value="accepted" {% if not offer.available_choices %}disabled title="No verified available time"{% endif %}>Confirm availability</button></div>
       </form>
       {% endif %}
     </article>
