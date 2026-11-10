@@ -29,6 +29,7 @@ class ObserverMatchingPermissionTests(WorkflowFixtures, TestCase):
         self.peer = Faculty.objects.create(display_name="Recommended Peer Zed", department="Computer Science", school="ECS")
         section = Section.objects.create(course=self.course, semester=self.semester, number="501")
         TeachingAssignment.objects.create(faculty=self.peer, section=section)
+        SectionMeeting.objects.create(section=section, weekday=self.preferred_date.strftime("%A").lower(), start_time=time(8), end_time=time(9), timezone="America/Chicago")
         self.make_user("peer", "Faculty", self.peer)
         for faculty in (self.peer, self.jordan):
             cycle = EvaluationCycle.objects.create(faculty=faculty, semester=self.semester)
