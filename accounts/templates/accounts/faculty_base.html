@@ -17,7 +17,7 @@
     <header class="app-header">
       <div class="brand"><span class="brand-mark"><img src="{% static 'accounts/figma/457d5.svg' %}" alt=""></span><span class="brand-name">Assessment Helper</span></div>
       <div class="header-actions">
-        <span class="concept-label">Concept draft · Sample data</span>
+        <a class="secondary-button" href="{% url 'accounts:notifications' %}">Notifications{% if unread_notice_count %} ({{ unread_notice_count }}){% endif %}</a>
         <div class="account-cluster">
           <span class="avatar">{{ faculty_initials|default:workspace_initials|default:request.user.username|slice:':2'|upper }}</span><span class="account-name">{{ faculty.display_name|default:workspace_name|default:request.user.get_full_name|default:request.user.username }}</span>
           <details class="account-menu">
