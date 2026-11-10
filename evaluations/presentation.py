@@ -99,7 +99,7 @@ def faculty_evaluation_summary(faculty):
             summary["next_action"] = "Choose your preferred observation day"
             summary["action_url"] += "?edit=1"
             summary["action_label"] = "Choose a day"
-        if assessment.status == Assessment.Status.OBSERVER_ASSIGNED:
+        if assessment.status in (Assessment.Status.OBSERVER_ASSIGNED, Assessment.Status.OBSERVATION_SCHEDULED, Assessment.Status.FORM_PENDING, Assessment.Status.SIGNATURE_PENDING, Assessment.Status.COMPLETE, Assessment.Status.OVERDUE):
             accepted = assessment.observer_requests.filter(status=ObserverRequest.Status.ACCEPTED).select_related("candidate").first()
             summary["observer"] = accepted.candidate if accepted else None
         labels = ("Sign-up saved", "Candidates prepared", "Observer requested", "Observer confirmed",
