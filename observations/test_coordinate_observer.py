@@ -124,6 +124,20 @@ class CoordinateObserverTests(WorkflowFixtures, TestCase):
             else:
                 self.assertContains(response, "No eligible observers were found")
 
+    def test_observee_can_select_candidates_without_committee_sending_them(self):
+        self.client.force_login(self.owner)
+        url = reverse("accounts:faculty_invite_observers")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Choose your observers")
+        self.assertContains(response, self.jordan.display_name)
+        self.client.post(url, {"candidate_ids": [str(self.jordan.pk), str(self.peers[0].pk)]})
+        self.assertEqual(set(ObserverOffer.objects.values_list("candidate_id", flat=True)),
+                         {self.jordan.pk, self.peers[0].pk})
+        self.client.force_login(self.unrelated)
+        self.assertEqual(self.client.post(url, {"candidate_ids": [str(self.peers[1].pk)]}).status_code, 404)
+        self.assertEqual(ObserverOffer.objects.count(), 2)
+
     def test_legacy_single_request_api_cannot_bypass_parallel_selection(self):
         from .services import ObserverRequestError, create_observer_request
         with self.assertRaises(ObserverRequestError) as error:
