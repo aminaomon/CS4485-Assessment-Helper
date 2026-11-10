@@ -4,6 +4,12 @@
 <div class="page-intro"><p class="breadcrumb">Faculty / Observation requests</p><h1>Observation requests</h1><p>Review invitations to serve as an observer and track the observer request for your own evaluation.</p></div>
 
 
+{% if evaluation_summary.assessment and evaluation_summary.assessment.status == 'candidates_ready' %}
+<section class="home-card requests-section">
+  <div class="workflow-section-heading"><div><h2>Your recommended observers</h2><p>The Assessment Committee has prepared your candidate list. Invite one or more eligible faculty, then select a confirmed observer after they respond.</p></div><a class="primary-button" href="{% url 'accounts:faculty_invite_observers' %}">Choose observers</a></div>
+</section>
+{% endif %}
+
 <section class="requests-section">
   <h2>Candidate invitations</h2>
   <p>Confirm an available observation time. The observee chooses the final observer after receiving replies.</p>
