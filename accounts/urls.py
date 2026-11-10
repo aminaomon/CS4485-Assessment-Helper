@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
-from . import faculty_figma_views, faculty_workflow_views, observation_report_views, notification_views, views, workspace_views
+from . import faculty_figma_views, faculty_workflow_views, observation_report_views, notification_views, committee_controls_views, views, workspace_views
 from .forms import LockoutAuthenticationForm
 
 app_name = "accounts"
@@ -64,6 +64,9 @@ urlpatterns = [
     path("dashboard/committee/assignments/<int:request_id>/cancel/", workspace_views.committee_cancel_request, name="committee_cancel_request"),
     path("dashboard/committee/reports/", workspace_views.committee_reports, name="committee_reports"),
     path("dashboard/committee/survey/<int:semester_id>/", workspace_views.survey_edit, name="committee_survey"),
+    path("dashboard/committee/templates/<int:semester_id>/", committee_controls_views.edit_template, name="committee_template"),
+    path("dashboard/committee/deadlines/<int:semester_id>/", committee_controls_views.edit_deadlines, name="committee_deadlines"),
+    path("dashboard/committee/reminders/<int:semester_id>/", committee_controls_views.send_reminders, name="committee_send_reminders"),
     path("dashboard/admin/", workspace_views.administrator_dashboard, name="admin_dashboard"),
     path("dashboard/admin/faculty/", workspace_views.admin_faculty, name="admin_faculty"),
     path("dashboard/admin/assessments/<int:assessment_id>/observers/", workspace_views.admin_observer_recommendations, name="admin_observer_recommendations"),
