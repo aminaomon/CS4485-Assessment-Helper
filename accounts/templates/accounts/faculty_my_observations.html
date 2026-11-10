@@ -69,16 +69,16 @@
         <p class="observation-survey-label">POST-COMPLETION SURVEY</p>
         {% if record.survey_completed %}
           <span class="status-pill tone-green">Survey Completed</span>
-        {% elif record.complete %}
+        {% elif record.survey_available %}
           <button class="primary-button" type="button" data-dialog-open="survey-{{ record.key }}">Complete Survey</button>
         {% else %}
           <span class="status-pill tone-neutral">Not Yet Available</span>
-          <p class="observation-survey-note">Available after the observation and required documentation are complete.</p>
+          <p class="observation-survey-note">Available after the observation period ends or the evaluation is complete.</p>
         {% endif %}
       </div>
     </article>
 
-    {% if record.complete and not record.survey_completed %}
+    {% if record.survey_available and not record.survey_completed %}
       {% include 'accounts/_faculty_post_completion_survey.html' with survey_role='observer' survey_description=record.assessment.faculty.display_name %}
     {% endif %}
     {% empty %}
