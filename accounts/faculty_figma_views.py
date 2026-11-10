@@ -47,13 +47,11 @@ def _handle_survey_post(request, valid_keys, redirect_name):
         messages.error(request, "Complete the required survey questions before submitting.")
         return redirect(redirect_name)
     from .faculty_link import get_faculty_for_user
-    from django.db import IntegrityError
-    try:
-        SurveyResponse.objects.create(
-            submitted_by=request.user, faculty=get_faculty_for_user(request.user),
-            survey_key=key, role=role, answers=answers,
-        )
-    except IntegrityError:
+    record, created = SurveyResponse.objects.get_or_create(
+        submitted_by=request.user, survey_key=key,
+        defaults={"faculty": get_faculty_for_user(request.user), "role": role, "answers": answers},
+    )
+    if not created:
         messages.info(request, "This survey has already been submitted.")
     else:
         messages.success(request, "Survey submitted and saved. Thank you for your feedback.")
