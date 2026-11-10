@@ -343,7 +343,10 @@ def faculty_select_observer(request, offer_id):
 @role_required(roles.FACULTY)
 def faculty_invite_observers(request):
     """Observee chooses which committee-prepared observer candidates to invite."""
-    faculty = get_faculty_for_user(request.user)
+    try:
+        faculty = get_faculty_for_user(request.user)
+    except FacultyLinkError:
+        return render(request, "accounts/faculty_unlinked.html", status=403)
     summary = faculty_evaluation_summary(faculty)
     assessment = summary.get("assessment")
     if assessment is None:
