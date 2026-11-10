@@ -32,7 +32,7 @@ def _send_email(notification_id):
     except Exception:
         logger.exception("Unable to deliver optional Assessment Helper email notification")
     finally:
-        WorkflowNotification.objects.filter(pk=notice_id).update(email_attempted_at=timezone.now())
+        WorkflowNotification.objects.filter(pk=notification_id).update(email_attempted_at=timezone.now())
 
 
 def notify_user(user, *, key, title, message, action_url=""):
