@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
-from . import faculty_figma_views, faculty_workflow_views, views, workspace_views
+from . import faculty_figma_views, faculty_workflow_views, observation_report_views, views, workspace_views
 from .forms import LockoutAuthenticationForm
 
 app_name = "accounts"
@@ -39,6 +39,9 @@ urlpatterns = [
     path("dashboard/faculty/", views.faculty_dashboard, name="faculty_dashboard"),
     path("dashboard/faculty/my-evaluations/", faculty_figma_views.faculty_my_evaluations, name="faculty_my_evaluations"),
     path("dashboard/faculty/my-observations/", faculty_figma_views.faculty_my_observations, name="faculty_my_observations"),
+    path("dashboard/faculty/observer-report/<int:assessment_id>/", observation_report_views.observer_report, name="observer_report"),
+    path("dashboard/faculty/assessment/<int:assessment_id>/missed/", observation_report_views.report_missed, name="report_missed"),
+    path("dashboard/documents/<int:assessment_id>/<str:document>/", observation_report_views.download_observation_document, name="download_observation_document"),
     path("dashboard/faculty/evaluation-signup/", faculty_figma_views.faculty_evaluation_signup, name="faculty_evaluation_signup"),
     path("dashboard/faculty/profile/", views.faculty_profile, name="faculty_profile"),
     path("dashboard/faculty/observation-requests/", views.faculty_observation_requests, name="faculty_observation_requests"),
