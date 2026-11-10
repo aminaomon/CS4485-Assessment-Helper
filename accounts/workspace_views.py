@@ -176,7 +176,10 @@ def admin_observer_recommendations(request, assessment_id):
 @role_required(roles.ASSESSMENT_COMMITTEE)
 def committee_assignments(request):
     rows = ObserverRequest.objects.select_related("assessment__faculty", "assessment__course", "candidate").order_by("-sent_at")
-    return render(request, "accounts/committee_assignments.html", {"page_obj": _page(request, rows)})
+    offers = ObserverOffer.objects.select_related("assessment__faculty", "assessment__course", "candidate").order_by("-sent_at")
+    return render(request, "accounts/committee_assignments.html", {
+        "page_obj": _page(request, rows), "candidate_offers": offers,
+    })
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
