@@ -15,7 +15,7 @@ from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, in
 from evaluations.services import EnrollmentError, StatusTransitionError, course_signup_options, enroll, evaluation_eligibility, signup_deadline_state
 from observations.models import ObserverRequest, ObserverOffer
 from observations.invitations import respond_to_offer, choose_confirmed_observer, invite_candidates, InvitationError
-from observations.matching import strict_recommendations
+from observations.matching import strict_recommendations, available_options
 from observations.services import ObserverRequestError, list_observer_requests, update_observer_request
 
 from . import roles, security
@@ -231,7 +231,17 @@ def faculty_observation_requests(request):
          "can_cancel": row["status"] == ObserverRequest.Status.PENDING and summary["status"] == Assessment.Status.REQUESTED}
         for row in history
     ]
-    context["candidate_offers"] = ObserverOffer.objects.filter(candidate=context["faculty"], status__in=["pending", "accepted"]).select_related("assessment__faculty", "assessment__course").order_by("-sent_at")
+    candidate_offers = list(ObserverOffer.objects.filter(
+        candidate=context["faculty"], status__in=["pending", "accepted"]
+    ).select_related("assessment__faculty", "assessment__course", "assessment__cycle__semester").order_by("-sent_at"))
+    for offer in candidate_offers:
+        verified = available_options(offer.assessment, context["faculty"]) if offer.status == ObserverOffer.Status.PENDING else []
+        offer.available_choices = [
+            {"index": index, "date": option.get("date"), "time": option.get("time"), "location": option.get("location")}
+            for index, option in enumerate(offer.assessment.availability_options or [])
+            if option in verified
+        ]
+    context["candidate_offers"] = candidate_offers
     context["own_offers"] = ObserverOffer.objects.filter(assessment__faculty=context["faculty"]).select_related("candidate").order_by("-sent_at")
     return render(request, "accounts/faculty_observation_requests.html", context)
 
