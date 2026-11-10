@@ -88,6 +88,13 @@ def committee_overview(request):
     semester, filter_form = _semester(request)
     rows = _cycle_rows(semester)
     survey = SurveyConfiguration.objects.filter(semester=semester).first() if semester else None
+    shortfalls = []
+    for row in rows:
+        assessment = row["assessment"]
+        if assessment and assessment.status in ("signed_up", "candidates_ready", "needs_ac") and assessment.course_id:
+            _, available_count = strict_recommendations(assessment)
+            if available_count < 5:
+                shortfalls.append({"assessment": assessment, "available": available_count})
     return render(request, "accounts/committee_dashboard.html", {
         "selected_semester": semester, "semester_label": semester_label(semester) if semester else "No semester",
         "filter_form": filter_form, "cycle_rows": rows,
@@ -96,7 +103,7 @@ def committee_overview(request):
         "overdue_count": sum(row["overdue"] for row in rows),
         "complete_count": sum(row["cycle"].status == "complete" for row in rows),
         "survey": survey, "survey_form": SurveyConfigurationForm(instance=survey),
-        "kpis": semester_kpis(semester),
+        "kpis": semester_kpis(semester), "matching_shortfalls": shortfalls,
     })
 
 
