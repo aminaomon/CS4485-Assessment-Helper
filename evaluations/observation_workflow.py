@@ -60,6 +60,8 @@ def submit_observation(user, assessment, *, ratings, comments, signature, eviden
         observer_signature=faculty.display_name, observer_signed_at=timezone.now(), evidence=evidence,
     )
     _transition_locked(current, Assessment.Status.FORM_PENDING)
+    from accounts.notifications import notify_observee
+    notify_observee(current, stage="observer-report-submitted", message="Your observer submitted the signed classroom evaluation. Please review and complete your reflection.")
     return report
 
 
@@ -89,4 +91,7 @@ def acknowledge_observation(user, assessment, *, signature):
     cycle.save(update_fields=["status"])
     faculty.last_completed_evaluation = timezone.localdate()
     faculty.save(update_fields=["last_completed_evaluation"])
+    from accounts.notifications import notify_observee, notify_observer
+    notify_observee(current, stage="complete-survey", message="Your evaluation is complete. Please submit the post-observation survey.")
+    notify_observer(report.observer, current, stage="complete-survey", message="The evaluation you observed is complete. Please submit your post-observation survey.")
     return report
