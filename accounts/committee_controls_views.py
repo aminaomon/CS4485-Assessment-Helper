@@ -55,6 +55,6 @@ def edit_deadlines(request, semester_id):
 @require_POST
 def send_reminders(request, semester_id):
     semester = get_object_or_404(Semester, pk=semester_id)
-    send_semester_reminders(semester)
+    send_semester_reminders(semester, manual=True)
     messages.success(request, "Due/overdue evaluation reminders have been saved to the faculty notification inboxes. Email is attempted for users with an address.")
     return redirect(reverse("accounts:committee_dashboard") + f"?semester={semester.pk}")
