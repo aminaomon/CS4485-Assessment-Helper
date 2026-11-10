@@ -11,7 +11,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="SurveyResponse",
             fields=[
-                ("id", models.BigAutoField(primary_key=True, serialize=False)),
+                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
                 ("survey_key", models.CharField(max_length=100)),
                 ("role", models.CharField(max_length=16, choices=[("observee", "Observee"), ("observer", "Observer")])),
                 ("answers", models.JSONField(default=dict)),
