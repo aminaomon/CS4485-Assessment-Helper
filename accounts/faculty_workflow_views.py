@@ -5,9 +5,10 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
-from evaluations.models import Assessment
+from evaluations.models import Assessment, ObservationReport
 from evaluations.presentation import faculty_evaluation_summary
 from evaluations.services import StatusTransitionError, change_assessment_status
+from evaluations.observation_workflow import acknowledge_observation, ObservationError
 
 from . import roles
 from .decorators import role_required
@@ -40,9 +41,15 @@ def evaluation_document(request, document):
         context["form_error"] = "Complete evaluation sign-up before this step becomes available."
         return render(request, "accounts/evaluation_document.html", context)
 
+    report = ObservationReport.objects.filter(assessment=assessment).first()
+    context["observation_report"] = report
     expected_status = Assessment.Status.FORM_PENDING if document == "form" else Assessment.Status.SIGNATURE_PENDING
     if request.method != "GET" and assessment.status != expected_status:
         return HttpResponse("This step is not available in the current workflow.", status=409)
+
+    if request.method == "POST" and document == "form" and report is None:
+        context["form_error"] = "The confirmed observer must submit and sign their observation report first."
+        return render(request, "accounts/evaluation_document.html", context)
 
     if request.method == "POST" and document == "form":
         strengths = request.POST.get("strengths", "").strip()
@@ -75,19 +82,14 @@ def evaluation_document(request, document):
         if request.POST.get("acknowledge") != "on":
             context["form_error"] = "Confirm that you reviewed the evaluation before acknowledging it."
         else:
-            assessment.acknowledged_at = timezone.now()
-            assessment.save(update_fields=["acknowledged_at", "updated_at"])
             try:
-                change_assessment_status(
-                    request.user,
-                    assessment,
-                    Assessment.Status.COMPLETE,
-                    expected_status=Assessment.Status.SIGNATURE_PENDING,
+                acknowledge_observation(
+                    request.user, assessment, signature=request.POST.get("signature", ""),
                 )
-            except StatusTransitionError as exc:
+            except ObservationError as exc:
                 context["form_error"] = str(exc)
             else:
-                messages.success(request, "Evaluation acknowledged and completed.")
+                messages.success(request, "Your signed evaluation is complete.")
                 return redirect("accounts:faculty_dashboard")
 
     return render(request, "accounts/evaluation_document.html", context)
