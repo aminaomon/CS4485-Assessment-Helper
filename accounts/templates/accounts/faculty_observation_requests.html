@@ -96,5 +96,19 @@
   {% endfor %}
 </section>
 {% endif %}
+
+{% if evaluation_summary.assessment and evaluation_summary.status == 'observer_assigned' or evaluation_summary.assessment and evaluation_summary.status == 'observation_scheduled' or evaluation_summary.assessment and evaluation_summary.status == 'form_pending' or evaluation_summary.assessment and evaluation_summary.status == 'signature_pending' or evaluation_summary.assessment and evaluation_summary.status == 'complete' %}
+<section class="home-card requests-section">
+  <h2>Report an observation issue</h2>
+  <p>If an observation did not happen or you encountered a problem, document it for the Assessment Committee. Supporting PDF evidence is optional.</p>
+  <form class="portal-form" method="post" enctype="multipart/form-data" action="{% url 'accounts:report_missed' evaluation_summary.assessment.pk %}">
+    {% csrf_token %}
+    <div class="portal-field"><label for="issue-reason">What happened?</label><textarea id="issue-reason" name="reason" minlength="5" maxlength="2000" rows="3" required></textarea></div>
+    <div class="portal-field"><label for="issue-file">Supporting document (PDF, max 10 MB)</label><input id="issue-file" type="file" name="issue_document" accept="application/pdf,.pdf"></div>
+    <button class="secondary-button" type="submit">Submit issue to committee</button>
+  </form>
+</section>
+{% endif %}
+
 {% if evaluation_summary.assessment %}{% include 'accounts/_evaluation_details_dialog.html' %}{% endif %}
 {% endblock %}
