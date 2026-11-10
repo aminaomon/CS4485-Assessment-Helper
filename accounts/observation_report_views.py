@@ -75,16 +75,27 @@ def report_missed(request, assessment_id):
         return redirect("accounts:faculty_observation_requests")
     with transaction.atomic():
         current = _lock_assessment(assessment)
-        if current.status not in (Assessment.Status.OBSERVER_ASSIGNED, Assessment.Status.OBSERVATION_SCHEDULED):
-            messages.error(request, "Only a confirmed observation can be reported as missed.")
+        missed = current.status in (Assessment.Status.OBSERVER_ASSIGNED, Assessment.Status.OBSERVATION_SCHEDULED)
+        issue_only = current.status in (Assessment.Status.FORM_PENDING, Assessment.Status.SIGNATURE_PENDING, Assessment.Status.COMPLETE, Assessment.Status.OVERDUE)
+        if not (missed or issue_only):
+            messages.error(request, "A confirmed observation is required before reporting an issue.")
             return redirect("accounts:faculty_observation_requests")
-        current.observation_missed = True
+        current.observation_missed = current.observation_missed or missed
         current.observation_missed_reason = reason
         if file is not None:
             current.issue_document = file
         current.save(update_fields=["observation_missed", "observation_missed_reason", "issue_document", "updated_at"])
-        _transition_locked(current, Assessment.Status.OVERDUE)
-    messages.success(request, "Missed observation recorded for Assessment Committee review.")
+        if missed:
+            _transition_locked(current, Assessment.Status.OVERDUE)
+        from django.contrib.auth import get_user_model
+        from . import roles
+        from .notifications import notify_user
+        for ac in get_user_model().objects.filter(groups__name=roles.ASSESSMENT_COMMITTEE, is_active=True).distinct():
+            notify_user(ac, key=f"observation-issue:{current.pk}:{timezone.now().date()}",
+                        title="Observation issue requires review",
+                        message=f"{current.faculty.display_name} reported a classroom observation issue.",
+                        action_url="/dashboard/committee/cycles/")
+    messages.success(request, "Your observation issue was recorded for committee review.")
     return redirect("accounts:faculty_observation_requests")
 
 
