@@ -1,0 +1,92 @@
+"""Parallel candidate invitations with a single explicit final appointment."""
+from django.db import transaction
+from django.utils import timezone
+
+from evaluations.authorization import WorkflowDenied, require_faculty, require_owner, require_workflow_actor
+from evaluations.models import Assessment
+from evaluations.services import _lock_assessment, _transition_locked
+from .matching import strict_recommendations, available_options
+from .models import ObserverOffer, ObserverRequest
+
+
+class InvitationError(ValueError):
+    pass
+
+
+@transaction.atomic
+def invite_candidates(user, assessment, candidate_ids):
+    current = _lock_assessment(assessment)
+    require_workflow_actor(user, current)
+    if current.status != Assessment.Status.CANDIDATES_READY:
+        raise InvitationError("Candidates must be prepared before invitations can be sent.")
+    try:
+        chosen = list(dict.fromkeys(int(value) for value in candidate_ids))
+    except (TypeError, ValueError):
+        raise InvitationError("Select valid observers.") from None
+    recommended, _ = strict_recommendations(current)
+    eligible_ids = {candidate.pk for candidate in recommended}
+    if not chosen or len(chosen) > 5 or not set(chosen).issubset(eligible_ids):
+        raise InvitationError("Choose up to five currently recommended, available observers.")
+    offers = []
+    for pk in chosen:
+        offer, created = ObserverOffer.objects.get_or_create(
+            assessment=current, candidate_id=pk, defaults={"created_by": user},
+        )
+        if not created:
+            raise InvitationError("That candidate was already invited.")
+        offers.append(offer)
+    return offers
+
+
+@transaction.atomic
+def respond_to_offer(user, offer, response, option_index=None):
+    faculty = require_faculty(user)
+    row = ObserverOffer.objects.select_for_update().select_related("assessment").get(pk=offer.pk)
+    if row.candidate_id != faculty.pk:
+        raise WorkflowDenied("Only the invited faculty member can respond.")
+    if row.status != ObserverOffer.Status.PENDING or row.assessment.status != Assessment.Status.CANDIDATES_READY:
+        raise InvitationError("This invitation is no longer open.")
+    if response not in ("accepted", "declined"):
+        raise InvitationError("Choose accept or decline.")
+    if response == "accepted":
+        choices = available_options(row.assessment, faculty)
+        if not choices:
+            raise InvitationError("Your timetable no longer confirms availability. Contact the committee.")
+        try:
+            selected = choices[int(option_index)] if option_index is not None else choices[0]
+        except (ValueError, TypeError, IndexError):
+            raise InvitationError("Select an available observation time.") from None
+        row.selected_option = selected
+    row.status = response
+    row.answered_at = timezone.now()
+    row.save(update_fields=["status", "answered_at", "selected_option"])
+    return row
+
+
+@transaction.atomic
+def choose_confirmed_observer(user, offer):
+    original = ObserverOffer.objects.select_related("assessment", "candidate").get(pk=offer.pk)
+    assessment = _lock_assessment(original.assessment)
+    require_owner(user, assessment)
+    offer = ObserverOffer.objects.select_for_update().select_related("candidate").get(pk=original.pk)
+    if assessment.status != Assessment.Status.CANDIDATES_READY or offer.status != ObserverOffer.Status.ACCEPTED:
+        raise InvitationError("Select a confirmed observer before the evaluation advances.")
+    if assessment.observer_requests.filter(status__in=["pending", "accepted"]).exists():
+        raise InvitationError("An observer has already been assigned.")
+    instant = timezone.now()
+    request = ObserverRequest.objects.create(
+        assessment=assessment, candidate=offer.candidate, created_by=user,
+        status=ObserverRequest.Status.PENDING, sent_at=instant,
+        expires_at=instant, selected_option=offer.selected_option,
+    )
+    _transition_locked(assessment, Assessment.Status.REQUESTED, observer_request=request)
+    request.status = ObserverRequest.Status.ACCEPTED
+    request.answered_at = instant
+    request.save(update_fields=["status", "answered_at"])
+    _transition_locked(assessment, Assessment.Status.OBSERVER_ASSIGNED, observer_request=request)
+    offer.status = ObserverOffer.Status.SELECTED
+    offer.save(update_fields=["status"])
+    ObserverOffer.objects.filter(assessment=assessment).exclude(pk=offer.pk).filter(
+        status__in=[ObserverOffer.Status.PENDING, ObserverOffer.Status.ACCEPTED],
+    ).update(status=ObserverOffer.Status.WITHDRAWN, answered_at=instant)
+    return request
