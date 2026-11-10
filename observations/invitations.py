@@ -35,6 +35,9 @@ def invite_candidates(user, assessment, candidate_ids):
         if not created:
             raise InvitationError("That candidate was already invited.")
         offers.append(offer)
+    from accounts.notifications import notify_observer
+    for offer in offers:
+        notify_observer(offer.candidate, current, stage=f"offer-{offer.pk}-sent", message=f"You have been invited to observe {current.faculty.display_name}. Review the proposed observation times.")
     return offers
 
 
@@ -62,6 +65,8 @@ def respond_to_offer(user, offer, response, option_index=None):
     row.status = response
     row.answered_at = timezone.now()
     row.save(update_fields=["status", "answered_at", "selected_option"])
+    from accounts.notifications import notify_observee
+    notify_observee(row.assessment, stage=f"offer-{row.pk}-{response}", message=f"An observer invitation for your evaluation received a {response} response. Review the available observers.")
     return row
 
 
@@ -91,4 +96,9 @@ def choose_confirmed_observer(user, offer):
     ObserverOffer.objects.filter(assessment=assessment).exclude(pk=offer.pk).filter(
         status__in=[ObserverOffer.Status.PENDING, ObserverOffer.Status.ACCEPTED],
     ).update(status=ObserverOffer.Status.WITHDRAWN, answered_at=instant)
+    from accounts.notifications import notify_observer, notify_observee
+    notify_observer(offer.candidate, assessment, stage="selected", message=f"You have been selected as the observer for {assessment.faculty.display_name}.")
+    for alternative in ObserverOffer.objects.filter(assessment=assessment).exclude(pk=offer.pk).select_related("candidate"):
+        notify_observer(alternative.candidate, assessment, stage=f"offer-{alternative.pk}-closed", message="Another observer was selected. Thank you for responding.")
+    notify_observee(assessment, stage="observer-selected", message=f"{offer.candidate.display_name} has been confirmed as your observer.")
     return request
