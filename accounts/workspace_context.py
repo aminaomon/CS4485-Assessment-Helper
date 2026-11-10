@@ -2,6 +2,7 @@ from django.urls import reverse
 
 from . import roles
 from .faculty_link import FacultyLinkError, get_faculty_for_user
+from .models import WorkflowNotification
 
 
 def workspace_context(request):
@@ -21,6 +22,7 @@ def workspace_context(request):
         except FacultyLinkError:
             pass
     return {
+        "unread_notice_count": WorkflowNotification.objects.filter(recipient=request.user, read_at__isnull=True).count(),
         "workspace_name": name, "workspace_initials": "".join(part[0] for part in name.split()[:2]).upper(),
         "workspace_label": label, "workspace_role": prefix,
         "workspace_shell": "accounts/faculty_base.html" if prefix == "faculty" else "accounts/management_base.html",
