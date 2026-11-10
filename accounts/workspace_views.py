@@ -21,7 +21,9 @@ from evaluations.cycles import sync_cycles, due_state
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, semester_label
 from evaluations.services import StatusTransitionError, change_assessment_status, signup_deadline_state
 from faculty.models import Faculty
-from observations.models import ObserverRequest
+from observations.models import ObserverRequest, ObserverOffer
+from observations.matching import strict_recommendations
+from observations.invitations import invite_candidates, InvitationError
 from evaluations.authorization import WorkflowDenied
 from observations.services import ObserverRequestError, create_observer_request, recommended_observers, update_observer_request
 
@@ -121,18 +123,18 @@ def committee_coordinate_observer(request, assessment_id):
     assessment = get_object_or_404(Assessment.objects.select_related("faculty", "course"), pk=assessment_id)
     if request.method == "POST":
         try:
-            row = create_observer_request(request.user, assessment, request.POST.get("candidate_id"))
-        except (ObserverRequestError, StatusTransitionError, WorkflowDenied) as exc:
+            offers = invite_candidates(request.user, assessment, request.POST.getlist("candidate_ids") or [request.POST.get("candidate_id")])
+        except (ObserverRequestError, StatusTransitionError, WorkflowDenied, InvitationError) as exc:
             messages.error(request, str(exc))
         else:
-            messages.success(request, f"Observer request sent to {row.candidate.display_name}.")
+            messages.success(request, f"{len(offers)} observer invitation(s) sent. Faculty can now confirm available times.")
             return redirect("accounts:committee_assignments")
         return redirect("accounts:committee_coordinate_observer", assessment.pk)
     return _render_recommendations(request, assessment, read_only=False)
 
 
 def _render_recommendations(request, assessment, *, read_only):
-    eligible, eligible_count = recommended_observers(assessment)
+    eligible, eligible_count = strict_recommendations(assessment)
     return render(request, "accounts/committee_coordinate_observer.html", {
         "assessment": assessment, "eligible": eligible, "eligible_count": eligible_count,
         "can_send": not read_only and assessment.status == Assessment.Status.CANDIDATES_READY,
