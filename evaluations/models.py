@@ -60,6 +60,8 @@ class Assessment(models.Model):
     reflection_additional = models.TextField(blank=True)
     acknowledged_at = models.DateTimeField(null=True, blank=True)
     observation_missed = models.BooleanField(default=False)
+    observation_missed_reason = models.TextField(blank=True)
+    issue_document = models.FileField(upload_to="observation_issues/%Y/%m/", null=True, blank=True)
     # Preserve historical section selections; new signups use course/date only.
     teaching_assignments = models.ManyToManyField(
         "courses.TeachingAssignment", related_name="assessments", db_table="assessment_teaching_assignment",
