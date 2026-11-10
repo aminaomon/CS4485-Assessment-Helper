@@ -26,10 +26,21 @@ def semester_kpis(semester):
     )
     missing = assessments.filter(observation_missed=True).count()
     # Count match sufficiency with actual recommendations (no invented matches).
-    from observations.services import recommended_observers
-    counts = [recommended_observers(a)[1] for a in assessments if a.course_id]
+    from observations.matching import strict_recommendations
+    counts = [strict_recommendations(a)[1] for a in assessments.select_related("course", "faculty", "cycle__semester") if a.course_id]
     sufficiency = round(sum(min(5, c) for c in counts) / (5 * len(counts)) * 100, 1) if counts else 0.0
+    rank_groups = {}
+    for cycle in cycles.select_related("faculty"):
+        rank = cycle.faculty.rank or "Unspecified"
+        category = ("Assistant Professor" if "assistant" in rank.lower() else
+                    "Associate Professor" if "associate" in rank.lower() else
+                    "Full Professor" if rank.lower() in ("full professor", "professor", "prof") else "Other faculty")
+        entry = rank_groups.setdefault(category, {"rank": category, "due": 0, "outstanding": 0})
+        entry["due"] += 1
+        if cycle.status != "complete":
+            entry["outstanding"] += 1
     return {
+        "rank_breakdown": list(rank_groups.values()),
         "due": total_due,
         "signed_up": total_signups,
         "participation_rate": _rate(total_signups, total_due),
