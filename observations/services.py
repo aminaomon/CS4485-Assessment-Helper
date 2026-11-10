@@ -65,6 +65,8 @@ def create_observer_request(user, assessment, candidate_id, *, at=None):
     require_workflow_actor(user, current)
     if current.status != Assessment.Status.CANDIDATES_READY:
         raise ObserverRequestError("An observer can only be requested while candidates are ready.")
+    if current.availability_options:
+        raise ObserverRequestError("Use the multi-observer invitation workflow and observee selection for a signup with proposed observation times.")
     candidate = Faculty.objects.filter(pk=_candidate_id(candidate_id)).first()
     if candidate is None:
         raise ObserverRequestError("Select an existing observer faculty record.")
