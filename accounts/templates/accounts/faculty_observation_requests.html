@@ -3,6 +3,40 @@
 {% block faculty_content %}
 <div class="page-intro"><p class="breadcrumb">Faculty / Observation requests</p><h1>Observation requests</h1><p>Review invitations to serve as an observer and track the observer request for your own evaluation.</p></div>
 
+
+<section class="requests-section">
+  <h2>Candidate invitations</h2>
+  <p>Confirm an available observation time. The observee chooses the final observer after receiving replies.</p>
+  {% for offer in candidate_offers %}
+    <article class="home-card">
+      <div class="workflow-section-heading"><div><strong>{{ offer.assessment.faculty.display_name }} · {{ offer.assessment.course }}</strong><p>{{ offer.get_status_display }}</p></div></div>
+      {% if offer.status == 'pending' %}
+      <form method="post" action="{% url 'accounts:faculty_offer_response' offer.pk %}">
+        {% csrf_token %}
+        <fieldset class="observer-time-options"><legend>Available observation time</legend>
+          {% for option in offer.assessment.availability_options %}
+          <label><input type="radio" name="option_index" value="{{ forloop.counter0 }}" {% if forloop.first %}checked{% endif %}>{{ option.date }} · {{ option.time }}</label>
+          {% endfor %}
+        </fieldset>
+        <div class="dialog-actions"><button class="secondary-button" name="response" value="declined">Decline</button><button class="primary-button" name="response" value="accepted">Confirm availability</button></div>
+      </form>
+      {% endif %}
+    </article>
+  {% empty %}<div class="home-card request-empty">No new candidate invitations.</div>{% endfor %}
+</section>
+{% if own_offers %}
+<section class="requests-section"><h2>Responses to your observer invitations</h2>
+  {% for offer in own_offers %}
+  <article class="home-card"><div class="workflow-section-heading">
+    <div><strong>{{ offer.candidate.display_name }}</strong><p>{{ offer.get_status_display }}{% if offer.selected_option %} · {{ offer.selected_option.date }} {{ offer.selected_option.time }}{% endif %}</p></div>
+    {% if offer.status == 'accepted' and offer.assessment.status == 'candidates_ready' %}
+      <form method="post" action="{% url 'accounts:faculty_select_observer' offer.pk %}">{% csrf_token %}<button class="primary-button" type="submit">Select this observer</button></form>
+    {% endif %}
+  </div></article>
+  {% endfor %}
+</section>
+{% endif %}
+
 <section class="requests-section">
   <h2>Incoming requests</h2>
   {% for invitation in incoming_requests %}
