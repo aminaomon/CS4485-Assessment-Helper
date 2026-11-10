@@ -16,7 +16,7 @@ class MvpUiSmokeTests(WorkflowFixtures, TestCase):
         self.client.force_login(self.owner)
         for name in (
             "faculty_dashboard", "faculty_evaluation_signup",
-            "faculty_observation_requests", "faculty_invite_observers",
+            "faculty_observation_requests",
             "faculty_my_evaluations", "faculty_my_observations",
             "notifications", "faculty_profile", "evaluation_form", "evaluation_review",
         ):
@@ -25,6 +25,19 @@ class MvpUiSmokeTests(WorkflowFixtures, TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, "Assessment Helper")
                 self.assertContains(response, 'href="/dashboard/notifications/"')
+
+    def test_observer_selection_requires_a_real_signup(self):
+        self.client.force_login(self.owner)
+        self.assertEqual(
+            self.client.get(reverse("accounts:faculty_invite_observers")).status_code, 404
+        )
+        Assessment.objects.create(
+            faculty=self.taylor, cycle=self.cycle, course=self.course,
+            preferred_date=self.preferred_date, status=Assessment.Status.CANDIDATES_READY,
+        )
+        response = self.client.get(reverse("accounts:faculty_invite_observers"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Choose your observers")
 
     def test_committee_pages_render_with_existing_shell(self):
         self.client.force_login(self.committee)
