@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
-from . import faculty_figma_views, faculty_workflow_views, observation_report_views, views, workspace_views
+from . import faculty_figma_views, faculty_workflow_views, observation_report_views, notification_views, views, workspace_views
 from .forms import LockoutAuthenticationForm
 
 app_name = "accounts"
@@ -48,6 +48,8 @@ urlpatterns = [
     path("dashboard/faculty/observation-requests/<int:request_id>/respond/", views.faculty_observation_request_action, name="faculty_observation_request_action"),
     path("dashboard/faculty/offers/<int:offer_id>/respond/", views.faculty_offer_response, name="faculty_offer_response"),
     path("dashboard/faculty/offers/<int:offer_id>/select/", views.faculty_select_observer, name="faculty_select_observer"),
+    path("dashboard/notifications/", notification_views.inbox, name="notifications"),
+    path("dashboard/notifications/<int:notice_id>/read/", notification_views.mark_read, name="notification_read"),
     path("help/", workspace_views.help_guidance, name="help"),
     path("dashboard/faculty/evaluation-form/", faculty_workflow_views.evaluation_document, {"document": "form"}, name="evaluation_form"),
     path("dashboard/faculty/evaluation-review/", faculty_workflow_views.evaluation_document, {"document": "review"}, name="evaluation_review"),
