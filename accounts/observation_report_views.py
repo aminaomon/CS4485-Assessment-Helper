@@ -9,7 +9,7 @@ from django.views.decorators.http import require_POST
 
 from accounts import roles
 from accounts.decorators import role_required
-from accounts.faculty_link import get_faculty_for_user
+from accounts.faculty_link import get_faculty_for_user, FacultyLinkError
 from evaluations.authorization import require_owner
 from evaluations.models import Assessment, EvaluationTemplate, ObservationReport, default_observation_criteria
 from evaluations.observation_workflow import submit_observation, validate_pdf, ObservationError
@@ -19,7 +19,10 @@ from observations.models import ObserverRequest
 
 @role_required(roles.FACULTY)
 def observer_report(request, assessment_id):
-    faculty = get_faculty_for_user(request.user)
+    try:
+        faculty = get_faculty_for_user(request.user)
+    except FacultyLinkError:
+        return render(request, "accounts/faculty_unlinked.html", status=403)
     assessment = get_object_or_404(Assessment.objects.select_related("faculty", "course", "cycle__semester"), pk=assessment_id)
     if not ObserverRequest.objects.filter(assessment=assessment, candidate=faculty, status="accepted").exists():
         raise PermissionDenied("Only the selected observer can view this report.")
@@ -103,7 +106,10 @@ def report_missed(request, assessment_id):
 def download_observation_document(request, assessment_id, document):
     assessment = get_object_or_404(Assessment, pk=assessment_id)
     if not roles.has_role(request.user, roles.ASSESSMENT_COMMITTEE, roles.ADMINISTRATOR):
-        faculty = get_faculty_for_user(request.user)
+        try:
+            faculty = get_faculty_for_user(request.user)
+        except FacultyLinkError:
+            raise PermissionDenied("This account is not linked to a faculty record.") from None
         if assessment.faculty_id != faculty.pk and not ObserverRequest.objects.filter(
             assessment=assessment, candidate=faculty, status="accepted"
         ).exists():
