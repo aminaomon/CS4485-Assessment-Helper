@@ -114,3 +114,21 @@ class SurveyConfiguration(models.Model):
 
     def __str__(self):
         return f"{self.semester} survey"
+
+
+class SurveyResponse(models.Model):
+    """Persistent role-specific survey results, unique per user and observation."""
+    submitted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="assessment_surveys")
+    faculty = models.ForeignKey("faculty.Faculty", on_delete=models.PROTECT, related_name="assessment_surveys")
+    survey_key = models.CharField(max_length=100)
+    role = models.CharField(max_length=16, choices=[("observee", "Observee"), ("observer", "Observer")])
+    answers = models.JSONField(default=dict)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "evaluation_survey_response"
+        constraints = [models.UniqueConstraint(fields=["submitted_by", "survey_key"], name="survey_once_per_account_record")]
+        ordering = ["-submitted_at"]
+
+    def __str__(self):
+        return f"{self.submitted_by_id}: {self.survey_key}"

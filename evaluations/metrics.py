@@ -1,5 +1,5 @@
 """Assessment Committee metrics computed from persisted evaluation facts."""
-from django.db.models import Q
+from django.utils import timezone
 from observations.models import ObserverRequest
 from .models import Assessment, EvaluationCycle, SurveyResponse
 
@@ -40,7 +40,7 @@ def semester_kpis(semester):
         "survey_completion_rate": _rate(survey_responses, total_signups),
         "survey_count": survey_responses,
         "recommendation_sufficiency_rate": sufficiency,
-        "overdue": cycles.filter(Q(due_date__lt=semester.starts_on) | Q(status="due", due_date__lt=semester.ends_on)).count() if semester else 0,
+        "overdue": cycles.filter(status="due", due_date__lt=timezone.localdate()).count() if semester else 0,
         # Eligibility accuracy needs independently reviewed true/false outcomes.
         "eligibility_accuracy": None,
     }
