@@ -9,11 +9,12 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from courses.models import TeachingAssignment
-from evaluations.authorization import require_request_actor
+from evaluations.authorization import require_request_actor, WorkflowDenied
 from evaluations.models import Assessment, EvaluationCycle
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, incoming_observer_requests, semester_label as _semester_label
 from evaluations.services import EnrollmentError, StatusTransitionError, course_signup_options, enroll, evaluation_eligibility, signup_deadline_state
-from observations.models import ObserverRequest
+from observations.models import ObserverRequest, ObserverOffer
+from observations.invitations import respond_to_offer, choose_confirmed_observer, InvitationError
 from observations.services import ObserverRequestError, list_observer_requests, update_observer_request
 
 from . import roles, security
@@ -229,6 +230,8 @@ def faculty_observation_requests(request):
          "can_cancel": row["status"] == ObserverRequest.Status.PENDING and summary["status"] == Assessment.Status.REQUESTED}
         for row in history
     ]
+    context["candidate_offers"] = ObserverOffer.objects.filter(candidate=context["faculty"], status__in=["pending", "accepted"]).select_related("assessment__faculty", "assessment__course").order_by("-sent_at")
+    context["own_offers"] = ObserverOffer.objects.filter(assessment__faculty=context["faculty"]).select_related("candidate").order_by("-sent_at")
     return render(request, "accounts/faculty_observation_requests.html", context)
 
 
@@ -298,3 +301,29 @@ class AuditedPasswordResetConfirmView(auth_views.PasswordResetConfirmView):
         security.record(SecurityEvent.Event.PASSWORD_CHANGED, request=self.request, user=form.user,
                         detail="Set through a password reset link")
         return response
+
+
+@role_required(roles.FACULTY)
+@require_POST
+def faculty_offer_response(request, offer_id):
+    offer = get_object_or_404(ObserverOffer, pk=offer_id)
+    try:
+        respond_to_offer(request.user, offer, request.POST.get("response"), request.POST.get("option_index"))
+    except (InvitationError, WorkflowDenied) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Your availability response was saved.")
+    return redirect("accounts:faculty_observation_requests")
+
+
+@role_required(roles.FACULTY)
+@require_POST
+def faculty_select_observer(request, offer_id):
+    offer = get_object_or_404(ObserverOffer, pk=offer_id)
+    try:
+        choose_confirmed_observer(request.user, offer)
+    except (InvitationError, WorkflowDenied, StatusTransitionError) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Observer selected. Other offers have been closed.")
+    return redirect("accounts:faculty_observation_requests")
