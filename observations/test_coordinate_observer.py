@@ -124,6 +124,14 @@ class CoordinateObserverTests(WorkflowFixtures, TestCase):
             else:
                 self.assertContains(response, "No eligible observers were found")
 
+    def test_legacy_single_request_api_cannot_bypass_parallel_selection(self):
+        from .services import ObserverRequestError, create_observer_request
+        with self.assertRaises(ObserverRequestError) as error:
+            create_observer_request(self.owner, self.assessment, self.jordan.pk)
+        self.assertIn("multi-observer invitation workflow", str(error.exception))
+        self.assertEqual(ObserverRequest.objects.count(), 0)
+        self.assertEqual(self.assessment.observer_offers.count(), 0)
+
     def test_invitation_answers_are_authorized_and_cannot_choose_unconfirmed(self):
         offers = invite_candidates(self.committee, self.assessment, [self.jordan.pk, self.peers[0].pk])
         with self.assertRaises(InvitationError):
