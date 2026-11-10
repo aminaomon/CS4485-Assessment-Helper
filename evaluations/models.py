@@ -132,3 +132,54 @@ class SurveyResponse(models.Model):
 
     def __str__(self):
         return f"{self.submitted_by_id}: {self.survey_key}"
+
+
+def default_observation_criteria():
+    """Initial editable placeholders; committee can replace them per semester."""
+    return [
+        "Lesson preparation and organization",
+        "Clarity of instruction",
+        "Student engagement",
+        "Learning environment",
+        "Feedback and assessment",
+    ]
+
+
+class EvaluationTemplate(models.Model):
+    semester = models.OneToOneField("courses.Semester", on_delete=models.PROTECT, related_name="evaluation_template")
+    criteria = models.JSONField(default=default_observation_criteria)
+    maximum_rating = models.PositiveSmallIntegerField(default=5)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "evaluation_template"
+
+    def clean(self):
+        super().clean()
+        if not isinstance(self.criteria, list) or not 1 <= len(self.criteria) <= 20 or any(
+            not isinstance(label, str) or not label.strip() or len(label) > 160 for label in self.criteria
+        ) or len(set(self.criteria)) != len(self.criteria):
+            raise ValidationError({"criteria": "Enter 1–20 distinct, nonempty evaluation criteria."})
+        if self.maximum_rating not in range(2, 11):
+            raise ValidationError({"maximum_rating": "Rating maximum must be between 2 and 10."})
+
+
+class ObservationReport(models.Model):
+    """Observer-authored ratings and both parties' authenticated acknowledgments."""
+    assessment = models.OneToOneField(Assessment, on_delete=models.PROTECT, related_name="observation_report")
+    observer = models.ForeignKey("faculty.Faculty", on_delete=models.PROTECT, related_name="authored_observations")
+    ratings = models.JSONField(default=dict)
+    comments = models.TextField()
+    evidence = models.FileField(upload_to="observation_documents/%Y/%m/", null=True, blank=True)
+    observer_signature = models.CharField(max_length=200)
+    observer_signed_at = models.DateTimeField()
+    observee_signature = models.CharField(max_length=200, blank=True)
+    observee_signed_at = models.DateTimeField(null=True, blank=True)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "observation_report"
+
+    def __str__(self):
+        return f"Observation report for {self.assessment_id}"
