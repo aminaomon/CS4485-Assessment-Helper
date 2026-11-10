@@ -64,9 +64,10 @@ def _cycle_rows(semester):
             label, _, next_action, tone, _ = STATUS_COPY[assessment.status]
         else:
             label, tone, next_action = "Not signed up", "neutral", "Complete evaluation sign-up"
-        overdue = signup_deadline_state(cycle) == "overdue"
+        rank_state, _ = due_state(cycle.faculty, cycle.semester)
+        overdue = signup_deadline_state(cycle) == "overdue" or (rank_state == "overdue" and cycle.status != EvaluationCycle.Status.COMPLETE)
         if overdue:
-            label, tone, next_action = "Sign-up overdue", "rust", "Follow up on missed sign-up"
+            label, tone, next_action = ("Sign-up overdue", "rust", "Follow up on missed sign-up") if assessment is None else ("Evaluation overdue", "rust", "Complete or resolve outstanding observation")
         rows.append({"cycle": cycle, "assessment": assessment, "label": label, "tone": tone, "next_action": next_action, "overdue": overdue})
     return rows
 
@@ -115,6 +116,9 @@ def committee_transition(request, assessment_id):
         messages.error(request, str(exc))
     else:
         messages.success(request, "Evaluation status updated.")
+        if request.POST.get("status") in (Assessment.Status.CANDIDATES_READY, Assessment.Status.OBSERVATION_SCHEDULED):
+            from .notifications import notify_observee
+            notify_observee(assessment, stage=request.POST["status"], message="Your evaluation is ready for the next observation step. Please review your dashboard.")
     return redirect("accounts:committee_cycles")
 
 
