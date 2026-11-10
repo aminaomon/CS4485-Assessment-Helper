@@ -71,7 +71,7 @@ def notify_observer(candidate, assessment, *, stage, message):
     )
 
 
-def send_semester_reminders(semester, *, today=None):
+def send_semester_reminders(semester, *, today=None, manual=False):
     """Idempotent daily reminders for sign-up, observation, and feedback deadlines."""
     from evaluations.models import EvaluationCycle, Assessment
     today = today or timezone.localdate()
@@ -81,6 +81,7 @@ def send_semester_reminders(semester, *, today=None):
         if cycle.status == "complete":
             continue
         event = None
+        deadline = None
         if assessment is None:
             deadline = semester.signup_deadline
             if deadline and deadline.date() >= today:
@@ -97,6 +98,8 @@ def send_semester_reminders(semester, *, today=None):
                 if deadline:
                     event = ("Feedback deadline", f"Complete the evaluation and feedback by {deadline:%B %d, %Y}.")
         if event:
+            if not manual and deadline is not None and (deadline.date() - today).days not in (7, 3, 1, 0, -1, -7):
+                continue
             kind, message = event
             notice = notify_faculty(
                 cycle.faculty, key=f"daily:{semester.pk}:{cycle.pk}:{today.isoformat()}:{kind}",
