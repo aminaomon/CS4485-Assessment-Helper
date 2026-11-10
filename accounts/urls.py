@@ -45,6 +45,7 @@ urlpatterns = [
     path("dashboard/faculty/evaluation-signup/", faculty_figma_views.faculty_evaluation_signup, name="faculty_evaluation_signup"),
     path("dashboard/faculty/profile/", views.faculty_profile, name="faculty_profile"),
     path("dashboard/faculty/observation-requests/", views.faculty_observation_requests, name="faculty_observation_requests"),
+    path("dashboard/faculty/choose-observers/", views.faculty_invite_observers, name="faculty_invite_observers"),
     path("dashboard/faculty/observation-requests/<int:request_id>/respond/", views.faculty_observation_request_action, name="faculty_observation_request_action"),
     path("dashboard/faculty/offers/<int:offer_id>/respond/", views.faculty_offer_response, name="faculty_offer_response"),
     path("dashboard/faculty/offers/<int:offer_id>/select/", views.faculty_select_observer, name="faculty_select_observer"),
