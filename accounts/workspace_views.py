@@ -68,7 +68,18 @@ def _cycle_rows(semester):
         overdue = signup_deadline_state(cycle) == "overdue" or (rank_state == "overdue" and cycle.status != EvaluationCycle.Status.COMPLETE)
         if overdue:
             label, tone, next_action = ("Sign-up overdue", "rust", "Follow up on missed sign-up") if assessment is None else ("Evaluation overdue", "rust", "Complete or resolve outstanding observation")
-        rows.append({"cycle": cycle, "assessment": assessment, "label": label, "tone": tone, "next_action": next_action, "overdue": overdue})
+        sections = []
+        if assessment and assessment.course_id:
+            related = TeachingAssignment.objects.filter(
+                faculty=cycle.faculty,
+                section__course=assessment.course,
+                section__semester=cycle.semester,
+            ).select_related("section").prefetch_related("section__meetings")
+            sections = [{"number": a.section.number, "meetings": list(a.section.meetings.all())} for a in related]
+        link = FacultyAccountLink.objects.select_related("account").filter(faculty=cycle.faculty).first()
+        rows.append({"cycle": cycle, "assessment": assessment, "label": label, "tone": tone,
+                     "next_action": next_action, "overdue": overdue,
+                     "sections": sections, "email": link.account.email if link else ""})
     return rows
 
 
