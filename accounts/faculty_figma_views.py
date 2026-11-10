@@ -282,7 +282,7 @@ def faculty_my_evaluations(request):
             assessment is not None and assessment.status == Assessment.Status.COMPLETE
         )
         key = f"observee-{cycle.pk}"
-        survey_available = is_complete or bool(cycle.semester.observation_deadline and timezone.now() >= cycle.semester.observation_deadline)
+        survey_available = bool(assessment) and (is_complete or bool(cycle.semester.observation_deadline and timezone.now() >= cycle.semester.observation_deadline))
         if survey_available:
             valid_keys.add(key)
         records.append({
