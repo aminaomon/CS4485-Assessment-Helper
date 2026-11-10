@@ -284,13 +284,15 @@ def faculty_my_evaluations(request):
             assessment is not None and assessment.status == Assessment.Status.COMPLETE
         )
         key = f"observee-{cycle.pk}"
-        if is_complete:
+        survey_available = is_complete or bool(cycle.semester.observation_deadline and timezone.now() >= cycle.semester.observation_deadline)
+        if survey_available:
             valid_keys.add(key)
         records.append({
             "key": key,
             "semester": _semester_label(cycle.semester),
             "course": assessment.course if assessment else None,
             "complete": is_complete,
+            "survey_available": survey_available,
             "survey_completed": key in completed_surveys,
             "assessment": assessment,
             "due_date": cycle.due_date,
@@ -326,13 +328,15 @@ def faculty_my_observations(request):
         assessment = invitation.assessment
         is_complete = assessment.status == Assessment.Status.COMPLETE
         key = f"observer-{invitation.pk}"
-        if is_complete:
+        survey_available = is_complete or bool(assessment.cycle.semester.observation_deadline and timezone.now() >= assessment.cycle.semester.observation_deadline)
+        if survey_available and invitation.status == ObserverRequest.Status.ACCEPTED:
             valid_keys.add(key)
         records.append({
             "key": key,
             "invitation": invitation,
             "assessment": assessment,
             "complete": is_complete,
+            "survey_available": survey_available and invitation.status == ObserverRequest.Status.ACCEPTED,
             "survey_completed": key in completed_surveys,
         })
 
