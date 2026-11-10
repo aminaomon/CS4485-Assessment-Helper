@@ -1,0 +1,37 @@
+{% extends 'accounts/faculty_base.html' %}
+{% block title %}Choose observers{% endblock %}
+{% block faculty_content %}
+<div class="page-intro">
+  <p class="breadcrumb">Faculty / Observation requests / Select observers</p>
+  <h1>Choose your observers</h1>
+  <p>Review the five candidates prepared for your course and select everyone you would like to invite. After observers confirm their availability, you can choose one.</p>
+</div>
+<section class="home-card">
+  <div class="workflow-section-heading">
+    <div><h2>{{ assessment.course }} · {{ assessment.cycle.semester }}</h2>
+    <p>Choose up to five recommended faculty members. Every candidate matches your department and course level and is free for at least one of your proposed times.</p></div>
+    <span class="status-pill tone-amber">{{ assessment.get_status_display }}</span>
+  </div>
+  {% if eligible_count < 5 %}<p class="workflow-note">Only {{ eligible_count }} verified eligible observer{{ eligible_count|pluralize }} are available. The committee has been alerted to the shortage.</p>{% endif %}
+  {% if already_invited_count %}<p class="workflow-note">You have already invited {{ already_invited_count }} candidate{{ already_invited_count|pluralize }}. To avoid duplicate notifications, previously invited faculty do not appear again.</p>{% endif %}
+  {% if can_send and eligible %}
+  <form class="portal-form" method="post">
+    {% csrf_token %}
+    <div class="data-table-wrap"><table class="data-table">
+      <thead><tr><th>Select</th><th>Faculty member</th><th>Department</th><th>Rank</th><th>Available dates and times</th></tr></thead>
+      <tbody>{% for candidate in eligible %}
+      <tr>
+        <td><input type="checkbox" id="candidate-{{ candidate.pk }}" name="candidate_ids" value="{{ candidate.pk }}"></td>
+        <td><label for="candidate-{{ candidate.pk }}"><strong>{{ candidate.display_name }}</strong></label></td>
+        <td>{{ candidate.department }}</td><td>{{ candidate.rank }}</td>
+        <td>{% for option in candidate.available_options %}<small>{{ option.date }} · {{ option.time }}{% if not forloop.last %}, {% endif %}</small>{% endfor %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    <div class="dialog-actions"><a class="secondary-button" href="{% url 'accounts:faculty_observation_requests' %}">Back to requests</a><button class="primary-button" type="submit">Send selected invitations</button></div>
+  </form>
+  {% else %}
+    <p class="workflow-note">{% if not can_send %}The Assessment Committee must prepare your candidates before you can invite observers.{% else %}There are no new eligible candidates available for invitations.{% endif %}</p>
+    <a class="secondary-button" href="{% url 'accounts:faculty_observation_requests' %}">Return to requests</a>
+  {% endif %}
+</section>
+{% endblock %}
