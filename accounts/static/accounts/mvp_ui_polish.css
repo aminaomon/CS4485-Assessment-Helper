@@ -62,7 +62,7 @@
 
 /* Detailed reports are structured, not a dense one-line KPI summary. */
 .committee-report-heading { align-items: flex-start; }
-.committee-report-details { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(320px, .9fr); gap: 18px; align-items: start; }
+.committee-report-details { display: grid; grid-template-columns: minmax(0,1fr); gap: 18px; align-items: start; }
 .committee-rank-panel, .committee-report-guide { min-width: 0; }
 .committee-report-panel-heading { padding: 24px 24px 18px; border-bottom: 1px solid #e4e9e5; }
 .committee-report-panel-heading h2 { margin: 0; font-size: 17px; font-weight: 600; color: #23352d; }
@@ -72,7 +72,7 @@
 .committee-rank-rate { min-width: 130px; }
 .committee-rank-rate .committee-kpi-progress { margin-bottom: 4px; }
 .committee-rank-rate small { color: #66736b; font-size: 11px; }
-.committee-report-definitions { margin: 0; padding: 7px 24px 20px; }
+.committee-report-definitions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 28px; margin: 0; padding: 7px 24px 20px; }
 .committee-report-definitions > div { padding: 12px 0; border-bottom: 1px solid #e4e9e5; }
 .committee-report-definitions > div:last-child { border-bottom: 0; }
 .committee-report-definitions dt { color: #23352d; font-size: 12px; font-weight: 600; }
@@ -98,10 +98,10 @@
   .committee-kpi-card { min-height: 166px; padding: 20px; }
   .committee-kpi-value { font-size: 34px; }
   .committee-report-panel-heading { padding: 20px; }
-  .committee-report-definitions { padding: 7px 20px 16px; }
+  .committee-report-definitions { grid-template-columns: minmax(0,1fr); padding: 7px 20px 16px; }
   .invite-card { padding: 18px; }
   .observer-time-options.invite-time-options { padding: 14px; }
   .invite-time-choice { padding: 12px; }
   .invite-form .dialog-actions { justify-content: stretch; }
-  .invite-form .dialog-actions button { flex: 1; min-width: 135px; }
+  .invite-form .dialog-actions button { flex: 1 1 0; min-width: 0; padding: 10px 8px; font-size: 12px; white-space: nowrap; }
 }
