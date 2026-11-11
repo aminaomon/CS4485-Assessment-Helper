@@ -39,6 +39,8 @@ def semester_kpis(semester):
         entry["due"] += 1
         if cycle.status != "complete":
             entry["outstanding"] += 1
+    for group in rank_groups.values():
+        group["outstanding_rate"] = _rate(group["outstanding"], group["due"])
     return {
         "rank_breakdown": list(rank_groups.values()),
         "due": total_due,
