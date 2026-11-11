@@ -1,5 +1,5 @@
 """End-to-end MVP acceptance tests for durable workflows, templates and audit data."""
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -129,6 +129,20 @@ class SponsorMVPTests(WorkflowFixtures, TestCase):
         self.assertEqual(WorkflowNotification.objects.filter(recipient=self.owner).count(), first)
         self.client.force_login(self.owner)
         self.assertContains(self.client.get(reverse("accounts:notifications")), "Sign-up reminder")
+
+    def test_reminders_use_chicago_date_not_utc_date(self):
+        local_day = timezone.localdate()
+        # 11:30 PM in Chicago is the following calendar date in UTC.
+        deadline = datetime.combine(
+            local_day + timedelta(days=3), time(23, 30),
+            tzinfo=timezone.get_default_timezone(),
+        )
+        self.semester.signup_deadline = deadline
+        self.semester.save(update_fields=["signup_deadline"])
+        send_semester_reminders(self.semester, today=local_day)
+        self.assertTrue(WorkflowNotification.objects.filter(
+            recipient=self.owner, title="Sign-up reminder",
+        ).exists())
 
     def test_observee_reports_missed_observation_to_committee(self):
         assessment = self.prepared_observation()
