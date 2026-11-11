@@ -242,6 +242,10 @@ def faculty_observation_requests(request):
             if option in verified
         ]
     context["candidate_offers"] = candidate_offers
+    context["pending_offers"] = [offer for offer in candidate_offers if offer.status == ObserverOffer.Status.PENDING]
+    context["accepted_offers"] = [offer for offer in candidate_offers if offer.status == ObserverOffer.Status.ACCEPTED]
+    context["legacy_pending_requests"] = [item for item in context["incoming_requests"] if not item["accepted"]]
+    context["legacy_accepted_requests"] = [item for item in context["incoming_requests"] if item["accepted"]]
     context["own_offers"] = ObserverOffer.objects.filter(assessment__faculty=context["faculty"]).select_related("candidate").order_by("-sent_at")
     return render(request, "accounts/faculty_observation_requests.html", context)
 
