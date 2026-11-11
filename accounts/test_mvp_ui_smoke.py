@@ -61,6 +61,28 @@ class MvpUiSmokeTests(WorkflowFixtures, TestCase):
                 response = self.client.get(reverse("accounts:" + name))
                 self.assertEqual(response.status_code, 200)
 
+    def test_committee_overview_and_reports_share_six_balanced_kpi_cards(self):
+        self.client.force_login(self.committee)
+        for name in ("committee_dashboard", "committee_reports"):
+            with self.subTest(name=name):
+                response = self.client.get(reverse("accounts:" + name))
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, 'class="committee-kpi-grid"')
+                self.assertContains(response, 'class="committee-kpi-card', count=6)
+                self.assertContains(response, "Recommendation sufficiency")
+                self.assertContains(response, "Missing observations")
+        report = self.client.get(reverse("accounts:committee_reports"))
+        self.assertContains(report, "Faculty evaluations by rank")
+        self.assertContains(report, "Reading these results")
+        self.assertContains(report, "Eligibility accuracy")
+
+    def test_empty_observer_inbox_has_one_unambiguous_message(self):
+        self.client.force_login(self.observer)
+        response = self.client.get(reverse("accounts:faculty_observation_requests"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "No active observation invitations", count=1)
+        self.assertNotContains(response, "<h2>Incoming requests</h2>")
+
     def test_candidate_invitation_choices_only_show_verified_free_slots(self):
         from datetime import time, timedelta
         from courses.models import Course, SectionMeeting
@@ -87,6 +109,8 @@ class MvpUiSmokeTests(WorkflowFixtures, TestCase):
         page = self.client.get(reverse("accounts:faculty_observation_requests")).content.decode()
         self.assertIn("10:00 AM–11:00 AM", page)
         # The conflicting time is still in any legacy requests, but not in candidate offer controls.
-        candidate_part = page.split("<h2>Candidate invitations</h2>")[1].split("<h2>Incoming requests</h2>")[0]
-        self.assertNotIn('value="0"', candidate_part)
-        self.assertIn('name="option_index" value="1"', candidate_part)
+        self.assertIn("Requests to observe", page)
+        self.assertNotIn("<h2>Incoming requests</h2>", page)
+        self.assertNotIn('name="option_index" value="0"', page)
+        self.assertIn('name="option_index" value="1"', page)
+        self.assertEqual(page.count('class="invite-time-choice"'), 1)
