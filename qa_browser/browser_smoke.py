@@ -5,7 +5,7 @@ Uses fictional DB fixtures and NEVER touches a running faculty database.
 """
 import os
 import re
-from datetime import timedelta
+from datetime import timedelta, time
 from pathlib import Path
 
 from django.conf import settings
@@ -131,6 +131,78 @@ class RealBrowserMvpTests(WorkflowFixtures, StaticLiveServerTestCase):
             finally:
                 context.close()
             browser.close()
+
+    def test_invitation_choices_and_report_grid_alignment(self):
+        # Exercise actual HTML radio layout with three valid, separately selectable times.
+        self.jordans.section.meetings.update(
+            start_time=time(8, 0), end_time=time(9, 0),
+            timezone=timezone.get_default_timezone_name(),
+        )
+        assessment = Assessment.objects.create(
+            faculty=self.taylor, cycle=self.cycle, course=self.course,
+            preferred_date=self.preferred_date, status=Assessment.Status.CANDIDATES_READY,
+            availability_options=[
+                {"date": (self.preferred_date + timedelta(days=7 * index)).isoformat(),
+                 "time": "10:00 AM–11:00 AM", "location": "ECSS"}
+                for index in range(3)
+            ],
+        )
+        ObserverOffer.objects.create(assessment=assessment, candidate=self.jordan, created_by=self.owner)
+        observer_cookie = self._auth_cookie(self.observer)
+        committee_cookie = self._auth_cookie(self.committee)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
+            for width in (1440, 390):
+                context, page, errors = self._browser_page(browser, observer_cookie, width)
+                try:
+                    response = page.goto(
+                        self.live_server_url + reverse("accounts:faculty_observation_requests"),
+                        wait_until="networkidle",
+                    )
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(page.locator(".invite-time-choice").count(), 3)
+                    positions = [page.locator(".invite-time-choice").nth(i).bounding_box() for i in range(3)]
+                    self.assertTrue(all(a and b and a["y"] + a["height"] <= b["y"] for a, b in zip(positions, positions[1:])))
+                    self.assertFalse(errors, errors)
+                    if width == 390:
+                        self.assertLessEqual(
+                            page.evaluate("document.documentElement.scrollWidth"),
+                            page.evaluate("window.innerWidth") + 6,
+                        )
+                    page.screenshot(path=str(ROOT / f"{width}_observer_three_time_choices.png"), full_page=True)
+                finally:
+                    context.close()
+
+            for width in (1440, 390):
+                context, page, errors = self._browser_page(browser, committee_cookie, width)
+                try:
+                    for route in ("committee_dashboard", "committee_reports"):
+                        page.goto(self.live_server_url + reverse("accounts:" + route), wait_until="networkidle")
+                        cards = page.locator(".committee-kpi-card")
+                        self.assertEqual(cards.count(), 6)
+                        positions = [card.bounding_box() for card in cards.all()]
+                        self.assertTrue(all(abs(positions[0]["width"] - item["width"]) <= 3 for item in positions))
+                        if width > 1320:
+                            self.assertLess(abs(positions[0]["y"] - positions[1]["y"]), 3)
+                            self.assertLess(abs(positions[1]["y"] - positions[2]["y"]), 3)
+                            self.assertGreater(positions[3]["y"], positions[0]["y"])
+                        else:
+                            self.assertTrue(all(a["y"] + a["height"] <= b["y"] for a, b in zip(positions, positions[1:])))
+                        self.assertFalse(errors, errors)
+                        page.screenshot(path=str(ROOT / f"{width}_committee_{route}_kpi_validation.png"), full_page=True)
+                finally:
+                    context.close()
+
+            context, page, errors = self._browser_page(browser, observer_cookie, 1440)
+            try:
+                page.goto(self.live_server_url + reverse("accounts:faculty_observation_requests"), wait_until="networkidle")
+                page.locator('.invite-time-choice').nth(1).click()
+                page.get_by_role("button", name="Confirm availability").click()
+                self.assertIn("Accepted invitations", page.locator("main").inner_text())
+                self.assertFalse(errors, errors)
+            finally:
+                context.close()
+                browser.close()
 
     def test_browser_notification_read_and_survey_modal_submission(self):
         assessment = Assessment.objects.create(
