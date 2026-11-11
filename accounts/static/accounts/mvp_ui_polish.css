@@ -62,7 +62,7 @@
 
 /* Detailed reports are structured, not a dense one-line KPI summary. */
 .committee-report-heading { align-items: flex-start; }
-.committee-report-details { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(320px, .9fr); gap: 18px; align-items: stretch; }
+.committee-report-details { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(320px, .9fr); gap: 18px; align-items: start; }
 .committee-rank-panel, .committee-report-guide { min-width: 0; }
 .committee-report-panel-heading { padding: 24px 24px 18px; border-bottom: 1px solid #e4e9e5; }
 .committee-report-panel-heading h2 { margin: 0; font-size: 17px; font-weight: 600; color: #23352d; }
