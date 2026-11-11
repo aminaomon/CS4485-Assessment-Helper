@@ -30,17 +30,20 @@ class RealBrowserMvpTests(WorkflowFixtures, StaticLiveServerTestCase):
         # StaticLiveServerTestCase uses transaction tests; create fixtures for each test.
         type(self).setUpTestData()
 
-    def _browser_page(self, browser, user=None, width=1440):
+    def _auth_cookie(self, user):
+        # Create Django's database-backed session before Playwright opens its event loop.
+        self.client.force_login(user)
+        return self.client.cookies[settings.SESSION_COOKIE_NAME].value
+
+    def _browser_page(self, browser, session_cookie=None, width=1440):
         context = browser.new_context(
             viewport={"width": width, "height": 900 if width > 500 else 844},
             device_scale_factor=1,
         )
-        if user is not None:
-            self.client.force_login(user)
-            cookie = self.client.cookies[settings.SESSION_COOKIE_NAME].value
+        if session_cookie is not None:
             context.add_cookies([{
                 "name": settings.SESSION_COOKIE_NAME,
-                "value": cookie,
+                "value": session_cookie,
                 "url": self.live_server_url,
                 "httpOnly": True,
                 "sameSite": "Lax",
@@ -86,6 +89,9 @@ class RealBrowserMvpTests(WorkflowFixtures, StaticLiveServerTestCase):
             "admin_dashboard", "admin_faculty", "admin_courses", "admin_accounts",
             "admin_imports", "admin_security", "notifications",
         ]
+        sessions = {role: self._auth_cookie(user) for role, user in (
+            ("faculty", self.owner), ("committee", self.committee), ("admin", self.admin),
+        )}
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
             for width in (1440, 390):
@@ -94,7 +100,7 @@ class RealBrowserMvpTests(WorkflowFixtures, StaticLiveServerTestCase):
                     ("committee", self.committee, committee_pages),
                     ("admin", self.admin, admin_pages),
                 ):
-                    context, page, errors = self._browser_page(browser, user, width)
+                    context, page, errors = self._browser_page(browser, sessions[role], width)
                     try:
                         for route in pages:
                             with self.subTest(role=role, width=width, route=route):
@@ -130,15 +136,15 @@ class RealBrowserMvpTests(WorkflowFixtures, StaticLiveServerTestCase):
             recipient=self.owner, title="QA notification", message="Check this notification",
             dedupe_key="browser-qa-1",
         )
+        session_cookie = self._auth_cookie(self.owner)
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
-            context, page, errors = self._browser_page(browser, self.owner, 1440)
+            context, page, errors = self._browser_page(browser, session_cookie, 1440)
             try:
                 page.goto(self.live_server_url + reverse("accounts:notifications"), wait_until="networkidle")
                 self.assertIn("QA notification", page.locator("main").inner_text())
                 page.get_by_role("button", name="Mark read").click()
-                notice.refresh_from_db()
-                self.assertIsNotNone(notice.read_at)
+                self.assertIn("Read", page.locator("main").inner_text())
                 page.goto(self.live_server_url + reverse("accounts:faculty_my_evaluations"), wait_until="networkidle")
                 page.get_by_role("button", name="Complete Survey").click()
                 self.assertTrue(page.locator("dialog[open]").count())
@@ -154,9 +160,11 @@ class RealBrowserMvpTests(WorkflowFixtures, StaticLiveServerTestCase):
                 page.wait_for_load_state("networkidle")
                 self.assertIn("Survey Completed", page.locator("main").inner_text())
                 self.assertFalse(errors, errors)
-                from evaluations.models import SurveyResponse
-                survey = SurveyResponse.objects.get(submitted_by=self.owner)
-                self.assertEqual(survey.answers["worked_well"], "Browser QA was successful")
-            finally:
+             finally:
                 context.close()
                 browser.close()
+        notice.refresh_from_db()
+        self.assertIsNotNone(notice.read_at)
+        from evaluations.models import SurveyResponse
+        survey = SurveyResponse.objects.get(submitted_by=self.owner)
+        self.assertEqual(survey.answers["worked_well"], "Browser QA was successful")
