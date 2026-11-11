@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
-from . import faculty_figma_views, faculty_workflow_views, views, workspace_views
+from . import faculty_figma_views, faculty_workflow_views, observation_report_views, notification_views, committee_controls_views, views, workspace_views
 from .forms import LockoutAuthenticationForm
 
 app_name = "accounts"
@@ -39,15 +39,24 @@ urlpatterns = [
     path("dashboard/faculty/", views.faculty_dashboard, name="faculty_dashboard"),
     path("dashboard/faculty/my-evaluations/", faculty_figma_views.faculty_my_evaluations, name="faculty_my_evaluations"),
     path("dashboard/faculty/my-observations/", faculty_figma_views.faculty_my_observations, name="faculty_my_observations"),
+    path("dashboard/faculty/observer-report/<int:assessment_id>/", observation_report_views.observer_report, name="observer_report"),
+    path("dashboard/faculty/assessment/<int:assessment_id>/missed/", observation_report_views.report_missed, name="report_missed"),
+    path("dashboard/documents/<int:assessment_id>/<str:document>/", observation_report_views.download_observation_document, name="download_observation_document"),
     path("dashboard/faculty/evaluation-signup/", faculty_figma_views.faculty_evaluation_signup, name="faculty_evaluation_signup"),
     path("dashboard/faculty/profile/", views.faculty_profile, name="faculty_profile"),
     path("dashboard/faculty/observation-requests/", views.faculty_observation_requests, name="faculty_observation_requests"),
+    path("dashboard/faculty/choose-observers/", views.faculty_invite_observers, name="faculty_invite_observers"),
     path("dashboard/faculty/observation-requests/<int:request_id>/respond/", views.faculty_observation_request_action, name="faculty_observation_request_action"),
+    path("dashboard/faculty/offers/<int:offer_id>/respond/", views.faculty_offer_response, name="faculty_offer_response"),
+    path("dashboard/faculty/offers/<int:offer_id>/select/", views.faculty_select_observer, name="faculty_select_observer"),
+    path("dashboard/notifications/", notification_views.inbox, name="notifications"),
+    path("dashboard/notifications/<int:notice_id>/read/", notification_views.mark_read, name="notification_read"),
     path("help/", workspace_views.help_guidance, name="help"),
     path("dashboard/faculty/evaluation-form/", faculty_workflow_views.evaluation_document, {"document": "form"}, name="evaluation_form"),
     path("dashboard/faculty/evaluation-review/", faculty_workflow_views.evaluation_document, {"document": "review"}, name="evaluation_review"),
     path("dashboard/committee/", workspace_views.committee_overview, name="committee_dashboard"),
     path("dashboard/committee/cycles/", workspace_views.committee_cycles, name="committee_cycles"),
+    path("dashboard/committee/cycles/sync/", workspace_views.committee_sync_cycles, name="committee_sync_cycles"),
     path("dashboard/committee/cycles/new/", workspace_views.cycle_edit, name="committee_cycle_create"),
     path("dashboard/committee/cycles/<int:cycle_id>/", workspace_views.cycle_edit, name="committee_cycle_edit"),
     path("dashboard/committee/assessments/<int:assessment_id>/status/", workspace_views.committee_transition, name="committee_transition"),
@@ -56,6 +65,9 @@ urlpatterns = [
     path("dashboard/committee/assignments/<int:request_id>/cancel/", workspace_views.committee_cancel_request, name="committee_cancel_request"),
     path("dashboard/committee/reports/", workspace_views.committee_reports, name="committee_reports"),
     path("dashboard/committee/survey/<int:semester_id>/", workspace_views.survey_edit, name="committee_survey"),
+    path("dashboard/committee/templates/<int:semester_id>/", committee_controls_views.edit_template, name="committee_template"),
+    path("dashboard/committee/deadlines/<int:semester_id>/", committee_controls_views.edit_deadlines, name="committee_deadlines"),
+    path("dashboard/committee/reminders/<int:semester_id>/", committee_controls_views.send_reminders, name="committee_send_reminders"),
     path("dashboard/admin/", workspace_views.administrator_dashboard, name="admin_dashboard"),
     path("dashboard/admin/faculty/", workspace_views.admin_faculty, name="admin_faculty"),
     path("dashboard/admin/assessments/<int:assessment_id>/observers/", workspace_views.admin_observer_recommendations, name="admin_observer_recommendations"),

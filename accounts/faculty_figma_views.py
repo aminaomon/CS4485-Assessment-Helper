@@ -7,7 +7,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 
 from evaluations.authorization import WorkflowDenied
-from evaluations.models import Assessment, EvaluationCycle
+from evaluations.models import Assessment, EvaluationCycle, SurveyResponse
 from evaluations.presentation import STATUS_COPY, semester_label as _semester_label
 from evaluations.services import (
     EnrollmentError,
@@ -25,7 +25,8 @@ from .views import _faculty_context
 
 
 def _survey_state(request):
-    return set(request.session.get("faculty_demo_surveys", []))
+    """Submitted surveys survive sign-out, session expiry and server restarts."""
+    return set(SurveyResponse.objects.filter(submitted_by=request.user).values_list("survey_key", flat=True))
 
 
 def _handle_survey_post(request, valid_keys, redirect_name):
@@ -35,11 +36,25 @@ def _handle_survey_post(request, valid_keys, redirect_name):
     if key not in valid_keys:
         messages.error(request, "That survey is not available for this record.")
         return redirect(redirect_name)
-    completed = _survey_state(request)
-    completed.add(key)
-    request.session["faculty_demo_surveys"] = sorted(completed)
-    request.session.modified = True
-    messages.success(request, "Survey Submitted! Thank you for your feedback.")
+    role = "observer" if key.startswith("observer-") else "observee"
+    # Persist the exact approved questionnaire fields, not raw request metadata.
+    fields = ("signup_ease", "navigation_ease", "document_access", "notifications",
+              "forms_ease", "status_tracking", "technical_issues", "technical_details",
+              "satisfaction", "worked_well", "improvements")
+    answers = {field: request.POST.get(field, "").strip()[:4000] for field in fields}
+    if not all(answers[field] for field in ("signup_ease", "navigation_ease", "document_access",
+            "notifications", "forms_ease", "status_tracking", "technical_issues", "satisfaction")):
+        messages.error(request, "Complete the required survey questions before submitting.")
+        return redirect(redirect_name)
+    from .faculty_link import get_faculty_for_user
+    record, created = SurveyResponse.objects.get_or_create(
+        submitted_by=request.user, survey_key=key,
+        defaults={"faculty": get_faculty_for_user(request.user), "role": role, "answers": answers},
+    )
+    if not created:
+        messages.info(request, "This survey has already been submitted.")
+    else:
+        messages.success(request, "Survey submitted and saved. Thank you for your feedback.")
     return redirect(redirect_name)
 
 
@@ -267,13 +282,15 @@ def faculty_my_evaluations(request):
             assessment is not None and assessment.status == Assessment.Status.COMPLETE
         )
         key = f"observee-{cycle.pk}"
-        if is_complete:
+        survey_available = bool(assessment) and (is_complete or bool(cycle.semester.observation_deadline and timezone.now() >= cycle.semester.observation_deadline))
+        if survey_available:
             valid_keys.add(key)
         records.append({
             "key": key,
             "semester": _semester_label(cycle.semester),
             "course": assessment.course if assessment else None,
             "complete": is_complete,
+            "survey_available": survey_available,
             "survey_completed": key in completed_surveys,
             "assessment": assessment,
             "due_date": cycle.due_date,
@@ -309,13 +326,15 @@ def faculty_my_observations(request):
         assessment = invitation.assessment
         is_complete = assessment.status == Assessment.Status.COMPLETE
         key = f"observer-{invitation.pk}"
-        if is_complete:
+        survey_available = is_complete or bool(assessment.cycle.semester.observation_deadline and timezone.now() >= assessment.cycle.semester.observation_deadline)
+        if survey_available and invitation.status == ObserverRequest.Status.ACCEPTED:
             valid_keys.add(key)
         records.append({
             "key": key,
             "invitation": invitation,
             "assessment": assessment,
             "complete": is_complete,
+            "survey_available": survey_available and invitation.status == ObserverRequest.Status.ACCEPTED,
             "survey_completed": key in completed_surveys,
         })
 

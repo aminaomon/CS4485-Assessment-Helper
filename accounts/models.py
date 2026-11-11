@@ -63,3 +63,23 @@ class SecurityEvent(models.Model):
 
     def __str__(self):
         return f"{self.created_at:%Y-%m-%d %H:%M} {self.username or '-'} {self.get_event_display()}"
+
+
+class WorkflowNotification(models.Model):
+    """Private, durable in-app notice with an idempotency key."""
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="assessment_notifications")
+    title = models.CharField(max_length=160)
+    message = models.TextField()
+    action_url = models.CharField(max_length=250, blank=True)
+    dedupe_key = models.CharField(max_length=160)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+    email_attempted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "workflow_notification"
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["recipient", "dedupe_key"], name="one_notice_per_user_key")]
+
+    def __str__(self):
+        return f"{self.recipient_id}: {self.title}"

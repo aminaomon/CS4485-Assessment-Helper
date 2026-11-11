@@ -16,10 +16,14 @@ from django.views.decorators.http import require_GET, require_POST
 
 from courses.models import Course, Section, Semester, TeachingAssignment
 from evaluations.models import Assessment, EvaluationCycle, SurveyConfiguration
+from evaluations.metrics import semester_kpis
+from evaluations.cycles import sync_cycles, due_state
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, semester_label
 from evaluations.services import StatusTransitionError, change_assessment_status, signup_deadline_state
 from faculty.models import Faculty
-from observations.models import ObserverRequest
+from observations.models import ObserverRequest, ObserverOffer
+from observations.matching import strict_recommendations
+from observations.invitations import invite_candidates, InvitationError
 from evaluations.authorization import WorkflowDenied
 from observations.services import ObserverRequestError, create_observer_request, recommended_observers, update_observer_request
 
@@ -60,10 +64,22 @@ def _cycle_rows(semester):
             label, _, next_action, tone, _ = STATUS_COPY[assessment.status]
         else:
             label, tone, next_action = "Not signed up", "neutral", "Complete evaluation sign-up"
-        overdue = signup_deadline_state(cycle) == "overdue"
+        rank_state, _ = due_state(cycle.faculty, cycle.semester)
+        overdue = signup_deadline_state(cycle) == "overdue" or (rank_state == "overdue" and cycle.status != EvaluationCycle.Status.COMPLETE)
         if overdue:
-            label, tone, next_action = "Sign-up overdue", "rust", "Follow up on missed sign-up"
-        rows.append({"cycle": cycle, "assessment": assessment, "label": label, "tone": tone, "next_action": next_action, "overdue": overdue})
+            label, tone, next_action = ("Sign-up overdue", "rust", "Follow up on missed sign-up") if assessment is None else ("Evaluation overdue", "rust", "Complete or resolve outstanding observation")
+        sections = []
+        if assessment and assessment.course_id:
+            related = TeachingAssignment.objects.filter(
+                faculty=cycle.faculty,
+                section__course=assessment.course,
+                section__semester=cycle.semester,
+            ).select_related("section").prefetch_related("section__meetings")
+            sections = [{"number": a.section.number, "meetings": list(a.section.meetings.all())} for a in related]
+        link = FacultyAccountLink.objects.select_related("account").filter(faculty=cycle.faculty).first()
+        rows.append({"cycle": cycle, "assessment": assessment, "label": label, "tone": tone,
+                     "next_action": next_action, "overdue": overdue,
+                     "sections": sections, "email": link.account.email if link else ""})
     return rows
 
 
@@ -72,6 +88,13 @@ def committee_overview(request):
     semester, filter_form = _semester(request)
     rows = _cycle_rows(semester)
     survey = SurveyConfiguration.objects.filter(semester=semester).first() if semester else None
+    shortfalls = []
+    for row in rows:
+        assessment = row["assessment"]
+        if assessment and assessment.status in ("signed_up", "candidates_ready", "needs_ac") and assessment.course_id:
+            _, available_count = strict_recommendations(assessment)
+            if available_count < 5:
+                shortfalls.append({"assessment": assessment, "available": available_count})
     return render(request, "accounts/committee_dashboard.html", {
         "selected_semester": semester, "semester_label": semester_label(semester) if semester else "No semester",
         "filter_form": filter_form, "cycle_rows": rows,
@@ -80,6 +103,7 @@ def committee_overview(request):
         "overdue_count": sum(row["overdue"] for row in rows),
         "complete_count": sum(row["cycle"].status == "complete" for row in rows),
         "survey": survey, "survey_form": SurveyConfigurationForm(instance=survey),
+        "kpis": semester_kpis(semester), "matching_shortfalls": shortfalls,
     })
 
 
@@ -110,6 +134,9 @@ def committee_transition(request, assessment_id):
         messages.error(request, str(exc))
     else:
         messages.success(request, "Evaluation status updated.")
+        if request.POST.get("status") in (Assessment.Status.CANDIDATES_READY, Assessment.Status.OBSERVATION_SCHEDULED):
+            from .notifications import notify_observee
+            notify_observee(assessment, stage=request.POST["status"], message="Your evaluation is ready for the next observation step. Please review your dashboard.")
     return redirect("accounts:committee_cycles")
 
 
@@ -118,18 +145,18 @@ def committee_coordinate_observer(request, assessment_id):
     assessment = get_object_or_404(Assessment.objects.select_related("faculty", "course"), pk=assessment_id)
     if request.method == "POST":
         try:
-            row = create_observer_request(request.user, assessment, request.POST.get("candidate_id"))
-        except (ObserverRequestError, StatusTransitionError, WorkflowDenied) as exc:
+            offers = invite_candidates(request.user, assessment, request.POST.getlist("candidate_ids") or [request.POST.get("candidate_id")])
+        except (ObserverRequestError, StatusTransitionError, WorkflowDenied, InvitationError) as exc:
             messages.error(request, str(exc))
         else:
-            messages.success(request, f"Observer request sent to {row.candidate.display_name}.")
+            messages.success(request, f"{len(offers)} observer invitation(s) sent. Faculty can now confirm available times.")
             return redirect("accounts:committee_assignments")
         return redirect("accounts:committee_coordinate_observer", assessment.pk)
     return _render_recommendations(request, assessment, read_only=False)
 
 
 def _render_recommendations(request, assessment, *, read_only):
-    eligible, eligible_count = recommended_observers(assessment)
+    eligible, eligible_count = strict_recommendations(assessment)
     return render(request, "accounts/committee_coordinate_observer.html", {
         "assessment": assessment, "eligible": eligible, "eligible_count": eligible_count,
         "can_send": not read_only and assessment.status == Assessment.Status.CANDIDATES_READY,
@@ -149,7 +176,10 @@ def admin_observer_recommendations(request, assessment_id):
 @role_required(roles.ASSESSMENT_COMMITTEE)
 def committee_assignments(request):
     rows = ObserverRequest.objects.select_related("assessment__faculty", "assessment__course", "candidate").order_by("-sent_at")
-    return render(request, "accounts/committee_assignments.html", {"page_obj": _page(request, rows)})
+    offers = ObserverOffer.objects.select_related("assessment__faculty", "assessment__course", "candidate").order_by("-sent_at")
+    return render(request, "accounts/committee_assignments.html", {
+        "page_obj": _page(request, rows), "candidate_offers": offers,
+    })
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
@@ -179,7 +209,7 @@ def committee_reports(request):
             values = [row["cycle"].faculty.display_name, semester_label(row["cycle"].semester), str(assessment.course) if assessment and assessment.course else "", str(assessment.preferred_date or "") if assessment else "", row["label"], row["next_action"]]
             writer.writerow(["'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r", "\n")) else value for value in values])
         return response
-    return render(request, "accounts/committee_reports.html", {"selected_semester": semester, "filter_form": form, "cycle_rows": rows})
+    return render(request, "accounts/committee_reports.html", {"selected_semester": semester, "filter_form": form, "cycle_rows": rows, "kpis": semester_kpis(semester)})
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
@@ -395,3 +425,12 @@ def admin_security_unlock(request):
     else:
         messages.error(request, "That account is not locked.")
     return redirect("accounts:admin_security")
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+@require_POST
+def committee_sync_cycles(request):
+    semester = get_object_or_404(Semester, pk=request.POST.get("semester_id"))
+    created = sync_cycles(semester)
+    messages.success(request, f"Cycle records updated: {created} faculty newly marked due.")
+    return redirect(f"{reverse('accounts:committee_cycles')}?semester={semester.pk}")

@@ -9,11 +9,13 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from courses.models import TeachingAssignment
-from evaluations.authorization import require_request_actor
+from evaluations.authorization import require_request_actor, WorkflowDenied
 from evaluations.models import Assessment, EvaluationCycle
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, incoming_observer_requests, semester_label as _semester_label
 from evaluations.services import EnrollmentError, StatusTransitionError, course_signup_options, enroll, evaluation_eligibility, signup_deadline_state
-from observations.models import ObserverRequest
+from observations.models import ObserverRequest, ObserverOffer
+from observations.invitations import respond_to_offer, choose_confirmed_observer, invite_candidates, InvitationError
+from observations.matching import strict_recommendations, available_options
 from observations.services import ObserverRequestError, list_observer_requests, update_observer_request
 
 from . import roles, security
@@ -229,6 +231,22 @@ def faculty_observation_requests(request):
          "can_cancel": row["status"] == ObserverRequest.Status.PENDING and summary["status"] == Assessment.Status.REQUESTED}
         for row in history
     ]
+    candidate_offers = list(ObserverOffer.objects.filter(
+        candidate=context["faculty"], status__in=["pending", "accepted"]
+    ).select_related("assessment__faculty", "assessment__course", "assessment__cycle__semester").order_by("-sent_at"))
+    for offer in candidate_offers:
+        verified = available_options(offer.assessment, context["faculty"]) if offer.status == ObserverOffer.Status.PENDING else []
+        offer.available_choices = [
+            {"index": index, "date": option.get("date"), "time": option.get("time"), "location": option.get("location")}
+            for index, option in enumerate(offer.assessment.availability_options or [])
+            if option in verified
+        ]
+    context["candidate_offers"] = candidate_offers
+    context["pending_offers"] = [offer for offer in candidate_offers if offer.status == ObserverOffer.Status.PENDING]
+    context["accepted_offers"] = [offer for offer in candidate_offers if offer.status == ObserverOffer.Status.ACCEPTED]
+    context["legacy_pending_requests"] = [item for item in context["incoming_requests"] if not item["accepted"]]
+    context["legacy_accepted_requests"] = [item for item in context["incoming_requests"] if item["accepted"]]
+    context["own_offers"] = ObserverOffer.objects.filter(assessment__faculty=context["faculty"]).select_related("candidate").order_by("-sent_at")
     return render(request, "accounts/faculty_observation_requests.html", context)
 
 
@@ -298,3 +316,62 @@ class AuditedPasswordResetConfirmView(auth_views.PasswordResetConfirmView):
         security.record(SecurityEvent.Event.PASSWORD_CHANGED, request=self.request, user=form.user,
                         detail="Set through a password reset link")
         return response
+
+
+@role_required(roles.FACULTY)
+@require_POST
+def faculty_offer_response(request, offer_id):
+    offer = get_object_or_404(ObserverOffer, pk=offer_id)
+    try:
+        respond_to_offer(request.user, offer, request.POST.get("response"), request.POST.get("option_index"))
+    except (InvitationError, WorkflowDenied) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Your availability response was saved.")
+    return redirect("accounts:faculty_observation_requests")
+
+
+@role_required(roles.FACULTY)
+@require_POST
+def faculty_select_observer(request, offer_id):
+    offer = get_object_or_404(ObserverOffer, pk=offer_id)
+    try:
+        choose_confirmed_observer(request.user, offer)
+    except (InvitationError, WorkflowDenied, StatusTransitionError) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Observer selected. Other offers have been closed.")
+    return redirect("accounts:faculty_observation_requests")
+
+
+@role_required(roles.FACULTY)
+def faculty_invite_observers(request):
+    """Observee chooses which committee-prepared observer candidates to invite."""
+    try:
+        faculty = get_faculty_for_user(request.user)
+    except FacultyLinkError:
+        return render(request, "accounts/faculty_unlinked.html", status=403)
+    summary = faculty_evaluation_summary(faculty)
+    assessment = summary.get("assessment")
+    if assessment is None:
+        raise Http404("Complete evaluation sign-up before selecting observers.")
+    if request.method == "POST":
+        try:
+            offers = invite_candidates(request.user, assessment, request.POST.getlist("candidate_ids"))
+        except (InvitationError, WorkflowDenied) as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, f"Invitations sent to {len(offers)} selected observer(s).")
+            return redirect("accounts:faculty_observation_requests")
+    eligible, eligible_count = strict_recommendations(assessment)
+    already_invited = set(assessment.observer_offers.values_list("candidate_id", flat=True))
+    return render(request, "accounts/faculty_invite_observers.html", {
+        "faculty": faculty,
+        "faculty_initials": "".join(part[0] for part in faculty.display_name.split()[:2]).upper(),
+        "faculty_page": "requests",
+        "assessment": assessment,
+        "eligible": [person for person in eligible if person.pk not in already_invited],
+        "eligible_count": eligible_count,
+        "can_send": assessment.status == Assessment.Status.CANDIDATES_READY,
+        "already_invited_count": len(already_invited),
+    })

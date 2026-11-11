@@ -8,28 +8,38 @@ Recommendation lists are generated and shown only to approved roles:
 Every check calls the server directly, so hiding links is never what protects it.
 """
 import json
+from datetime import time
 
 from django.test import TestCase
 from django.urls import reverse
 
-from courses.models import Course, Section, TeachingAssignment
-from evaluations.models import Assessment
+from courses.models import Course, Section, SectionMeeting, TeachingAssignment
+from evaluations.models import Assessment, EvaluationCycle
 from evaluations.services import change_assessment_status, enroll
 from evaluations.testing import WorkflowFixtures
 from faculty.models import Faculty
 
-from .models import ObserverRequest
+from .models import ObserverRequest, ObserverOffer
 
 
 class ObserverMatchingPermissionTests(WorkflowFixtures, TestCase):
     def setUp(self):
-        Course.objects.filter(pk=self.course.pk).update(course_level=3, school="ECS")
+        Course.objects.filter(pk=self.course.pk).update(course_level=3, school="ECS", department="Computer Science")
         # Distinctive names, so a leak shows up in the page text.
         self.peer = Faculty.objects.create(display_name="Recommended Peer Zed", department="Computer Science", school="ECS")
         section = Section.objects.create(course=self.course, semester=self.semester, number="501")
         TeachingAssignment.objects.create(faculty=self.peer, section=section)
+        SectionMeeting.objects.create(section=section, weekday=self.preferred_date.strftime("%A").lower(), start_time=time(8), end_time=time(9), timezone="America/Chicago")
         self.make_user("peer", "Faculty", self.peer)
+        for faculty in (self.peer, self.jordan):
+            cycle = EvaluationCycle.objects.create(faculty=faculty, semester=self.semester)
+            Assessment.objects.create(faculty=faculty, cycle=cycle, course=self.course, preferred_date=self.preferred_date)
+        for row in (section, self.jordans.section):
+            SectionMeeting.objects.filter(section=row).update(start_time=time(8), end_time=time(9), timezone="America/Chicago")
         assessment = enroll(self.owner, self.course.pk, self.preferred_date, at=self.now)
+        Assessment.objects.filter(pk=assessment.pk).update(availability_options=[{
+            "date": self.preferred_date.isoformat(), "time": "10:00 AM–11:00 AM", "location": "ECSS"
+        }])
         self.assessment = change_assessment_status(self.committee, assessment, "candidates_ready")
         self.committee_url = reverse("accounts:committee_coordinate_observer", args=[self.assessment.pk])
         self.admin_url = reverse("accounts:admin_observer_recommendations", args=[self.assessment.pk])
@@ -46,6 +56,7 @@ class ObserverMatchingPermissionTests(WorkflowFixtures, TestCase):
 
     def assert_nothing_sent(self):
         self.assertFalse(ObserverRequest.objects.exists())
+        self.assertFalse(ObserverOffer.objects.exists())
         self.assertEqual(Assessment.objects.get(pk=self.assessment.pk).status, "candidates_ready")
 
     def assert_no_names(self, response):
@@ -59,12 +70,12 @@ class ObserverMatchingPermissionTests(WorkflowFixtures, TestCase):
         response = self.client.get(self.committee_url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Recommended Peer Zed")
-        self.assertContains(response, "Send observer request")
+        self.assertContains(response, "Send selected invitations")
 
     def test_committee_can_send_a_request(self):
         self.client.force_login(self.committee)
         self.client.post(self.committee_url, {"candidate_id": self.peer.pk})
-        row = ObserverRequest.objects.get()
+        row = ObserverOffer.objects.get()
         self.assertEqual((row.candidate, row.created_by), (self.peer, self.committee))
 
     def test_administrator_can_view_recommendations_read_only(self):
@@ -74,8 +85,8 @@ class ObserverMatchingPermissionTests(WorkflowFixtures, TestCase):
         self.assertTrue(response.context["read_only"])
         self.assertFalse(response.context["can_send"])
         self.assertContains(response, "Recommended Peer Zed")
-        self.assertNotContains(response, "Send observer request")
-        self.assertNotContains(response, 'name="candidate_id"')
+        self.assertNotContains(response, "Send selected invitations")
+        self.assertNotContains(response, 'name="candidate_ids"')
 
     # --- Administrator cannot act -------------------------------------------
 

@@ -3,7 +3,7 @@
 {% block faculty_content %}
 <div class="workflow-section-heading">
   <div class="page-intro"><p class="breadcrumb">Assessment Committee / Evaluation cycles</p><h1>Evaluation cycles</h1><p>Review faculty enrollment and coordinate the initial observer stage.</p></div>
-  <a class="primary-button" href="{% url 'accounts:committee_cycle_create' %}">Create cycle +</a>
+  <div class="dialog-actions">{% if selected_semester %}<form method="post" action="{% url 'accounts:committee_sync_cycles' %}">{% csrf_token %}<input type="hidden" name="semester_id" value="{{ selected_semester.pk }}"><button class="secondary-button" type="submit">Generate due faculty</button></form>{% endif %}<a class="primary-button" href="{% url 'accounts:committee_cycle_create' %}">Create cycle +</a></div>
 </div>
 <section class="management-cycle-bar">
   <div><p class="eyebrow">SEMESTER</p><strong>{{ selected_semester|default:'No semester' }}</strong><span>{{ cycle_rows|length }} faculty evaluation record{{ cycle_rows|length|pluralize }}</span></div>

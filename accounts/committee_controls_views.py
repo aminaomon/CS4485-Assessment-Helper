@@ -1,0 +1,60 @@
+"""Committee-only controls for observation criteria, deadlines and reminders."""
+from django.contrib import messages
+from django.db import transaction
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
+
+from accounts import roles
+from accounts.decorators import role_required
+from accounts.forms import EvaluationTemplateForm, SemesterDeadlinesForm
+from accounts.notifications import send_semester_reminders
+from courses.models import Semester
+from evaluations.models import EvaluationTemplate
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+def edit_template(request, semester_id):
+    semester = get_object_or_404(Semester, pk=semester_id)
+    existing = EvaluationTemplate.objects.filter(semester=semester).first()
+    form = EvaluationTemplateForm(request.POST or None, instance=existing)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            Semester.objects.select_for_update().get(pk=semester.pk)
+            template, _ = EvaluationTemplate.objects.update_or_create(
+                semester=semester,
+                defaults={"criteria": form.cleaned_data["criteria_lines"],
+                          "maximum_rating": form.cleaned_data["maximum_rating"],
+                          "updated_by": request.user},
+            )
+            template.full_clean()
+        messages.success(request, "Observation criteria and ratings updated.")
+        return redirect(reverse("accounts:committee_dashboard") + f"?semester={semester.pk}")
+    return render(request, "accounts/management_form.html", {
+        "heading": "Evaluation criteria & ratings",
+        "description": f"Approved observation template for {semester}",
+        "form": form, "back_route": "accounts:committee_dashboard",
+    })
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+def edit_deadlines(request, semester_id):
+    semester = get_object_or_404(Semester, pk=semester_id)
+    form = SemesterDeadlinesForm(request.POST or None, instance=semester)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Sign-up, observation and feedback deadlines updated.")
+        return redirect(reverse("accounts:committee_dashboard") + f"?semester={semester.pk}")
+    return render(request, "accounts/management_form.html", {
+        "heading": "Evaluation deadlines", "description": f"Semester {semester}",
+        "form": form, "back_route": "accounts:committee_dashboard",
+    })
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+@require_POST
+def send_reminders(request, semester_id):
+    semester = get_object_or_404(Semester, pk=semester_id)
+    send_semester_reminders(semester, manual=True)
+    messages.success(request, "Due/overdue evaluation reminders have been saved to the faculty notification inboxes. Email is attempted for users with an address.")
+    return redirect(reverse("accounts:committee_dashboard") + f"?semester={semester.pk}")

@@ -112,6 +112,9 @@ TIME_ZONE = "America/Chicago"
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
+# Evidence PDFs are served only by authenticated permission-checked views.
+MEDIA_ROOT = BASE_DIR / "private_uploads"
+MEDIA_URL = "/private-upload-not-public/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 EMAIL_BACKEND = os.environ.get("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend" if DEBUG else "django.core.mail.backends.smtp.EmailBackend")

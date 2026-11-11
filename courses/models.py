@@ -53,6 +53,8 @@ class Semester(models.Model):
     starts_on = models.DateField()
     ends_on = models.DateField()
     signup_deadline = models.DateTimeField(null=True, blank=True)
+    observation_deadline = models.DateTimeField(null=True, blank=True)
+    feedback_deadline = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "semester"
@@ -74,6 +76,12 @@ class Semester(models.Model):
             ).exists():
                 raise ValidationError({"ends_on": "The semester must contain its existing meeting dates."})
         _aware_instant(self.signup_deadline, "signup_deadline")
+        _aware_instant(self.observation_deadline, "observation_deadline")
+        _aware_instant(self.feedback_deadline, "feedback_deadline")
+        if self.signup_deadline and self.observation_deadline and self.observation_deadline <= self.signup_deadline:
+            raise ValidationError({"observation_deadline": "Observation deadline must follow sign-up deadline."})
+        if self.observation_deadline and self.feedback_deadline and self.feedback_deadline <= self.observation_deadline:
+            raise ValidationError({"feedback_deadline": "Feedback deadline must follow observation deadline."})
 
     def __str__(self):
         return self.code

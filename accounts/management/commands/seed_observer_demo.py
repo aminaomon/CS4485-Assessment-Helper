@@ -12,6 +12,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from datetime import time
+from courses.models import SectionMeeting
+from evaluations.models import Assessment, EvaluationCycle
 
 from accounts import roles
 from accounts.models import FacultyAccountLink
@@ -60,6 +63,20 @@ class Command(BaseCommand):
             for course, semester in courses.items():
                 section = Section.objects.get_or_create(course=course, semester=semester, number=f"0{10 + index}")[0]
                 TeachingAssignment.objects.get_or_create(faculty=person, section=section)
+                if not section.meetings.exists():
+                    SectionMeeting.objects.create(
+                        section=section, weekday="monday",
+                        start_time=time(8), end_time=time(9), timezone="America/Chicago",
+                    )
+                if semester.code == "26f":
+                    cycle, _ = EvaluationCycle.objects.get_or_create(
+                        faculty=person, semester=semester,
+                        defaults={"due_date": semester.ends_on, "status": EvaluationCycle.Status.ACTIVE},
+                    )
+                    Assessment.objects.get_or_create(
+                        faculty=person, cycle=cycle,
+                        defaults={"course": course, "status": Assessment.Status.SIGNED_UP},
+                    )
             user, _ = User.objects.get_or_create(username=username, defaults={"email": f"{username}@example.edu"})
             user.is_active = True
             if password is not None:

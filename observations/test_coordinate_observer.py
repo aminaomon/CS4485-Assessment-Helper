@@ -1,91 +1,162 @@
+"""Regression tests for the sponsor-required observer coordination workflow."""
+from datetime import time, timedelta
 from django.test import TestCase
 from django.urls import reverse
 
-from courses.models import Course, Section, TeachingAssignment
-from evaluations.models import Assessment
+from courses.models import Course, Section, SectionMeeting, Semester, TeachingAssignment
+from evaluations.models import Assessment, EvaluationCycle
 from evaluations.services import change_assessment_status, enroll
 from evaluations.testing import WorkflowFixtures
 from faculty.models import Faculty
 
-from datetime import timedelta
-
-from courses.models import Semester
-
-from .models import ObserverRequest
-from .services import ObserverRequestError, create_observer_request, eligible_observers
-
-OPTIONS = [{"date": "2026-12-01", "time": "10:00 AM", "location": "ECSS 2.410"},
-           {"date": "2026-12-03", "time": "10:00 AM", "location": "ECSS 2.410"},
-           {"date": "2026-12-08", "time": "10:00 AM", "location": "ECSS 2.410"}]
+from .invitations import InvitationError, choose_confirmed_observer, invite_candidates, respond_to_offer
+from .matching import strict_recommendations
+from .models import ObserverOffer, ObserverRequest
 
 
 class CoordinateObserverTests(WorkflowFixtures, TestCase):
     def setUp(self):
-        Faculty.objects.update(school="ECS")
-        Course.objects.filter(pk=self.course.pk).update(course_level=3, school="ECS")
+        Course.objects.filter(pk=self.course.pk).update(
+            course_level=3, school="ECS", department="Computer Science",
+        )
+        self.course.refresh_from_db()
+        self.options = [
+            {"date": (self.preferred_date + timedelta(days=7 * index)).isoformat(),
+             "time": "10:00 AM–11:00 AM", "location": "ECSS 2.410"}
+            for index in range(3)
+        ]
         self.peers = []
         for index in range(5):
-            person = Faculty.objects.create(display_name=f"Peer {index}", department="Computer Science", school="ECS")
+            person = Faculty.objects.create(
+                display_name=f"Peer {index}", department="Computer Science", school="ECS",
+                rank="Assistant Professor",
+            )
             section = Section.objects.create(course=self.course, semester=self.semester, number=f"5{index}")
             TeachingAssignment.objects.create(faculty=person, section=section)
             self.make_user(f"peer{index}", "Faculty", person)
+            SectionMeeting.objects.create(
+                section=section, weekday=self.preferred_date.strftime("%A").lower(),
+                start_time=time(8), end_time=time(9), timezone="America/Chicago",
+            )
             self.peers.append(person)
+        for faculty in [self.jordan, *self.peers]:
+            cycle = EvaluationCycle.objects.create(faculty=faculty, semester=self.semester)
+            Assessment.objects.create(
+                faculty=faculty, cycle=cycle, course=self.course,
+                preferred_date=self.preferred_date, availability_options=self.options,
+            )
+            SectionMeeting.objects.filter(
+                section__teaching_assignments__faculty=faculty, section__semester=self.semester,
+            ).update(start_time=time(8), end_time=time(9), timezone="America/Chicago")
         assessment = enroll(self.owner, self.course.pk, self.preferred_date, at=self.now)
-        Assessment.objects.filter(pk=assessment.pk).update(availability_options=OPTIONS)
-        self.assessment = change_assessment_status(self.committee, Assessment.objects.get(pk=assessment.pk), "candidates_ready")
+        Assessment.objects.filter(pk=assessment.pk).update(availability_options=self.options)
+        self.assessment = change_assessment_status(
+            self.committee, Assessment.objects.get(pk=assessment.pk), "candidates_ready",
+        )
+        self.url = reverse("accounts:committee_coordinate_observer", args=[self.assessment.pk])
 
-    def test_committee_sees_eligible_observers_and_sends_request(self):
+    def test_committee_lists_up_to_five_verified_matches_and_sends_multiple_offers(self):
         self.client.force_login(self.committee)
-        url = reverse("accounts:committee_coordinate_observer", args=[self.assessment.pk])
-        response = self.client.get(url)
+        response = self.client.get(self.url)
         self.assertEqual((len(response.context["eligible"]), response.context["eligible_count"]), (5, 6))
         self.assertNotIn(self.taylor, response.context["eligible"])
-        self.client.post(url, {"candidate_id": self.jordan.pk})
-        self.assertEqual(Assessment.objects.get(pk=self.assessment.pk).status, "requested")
-        self.assertEqual(ObserverRequest.objects.get().created_by, self.committee)
+        response = self.client.post(self.url, {"candidate_ids": [str(self.jordan.pk), str(self.peers[0].pk)]})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(ObserverOffer.objects.count(), 2)
+        self.assertEqual(ObserverRequest.objects.count(), 0)
+        self.assessment.refresh_from_db()
+        self.assertEqual(self.assessment.status, "candidates_ready")
 
-    def test_observer_sees_three_times_and_accepts_one(self):
-        self.client.force_login(self.committee)
-        self.client.post(reverse("accounts:committee_coordinate_observer", args=[self.assessment.pk]), {"candidate_id": self.jordan.pk})
-        self.client.force_login(self.observer)
+    def test_confirm_and_select_one_observer_closes_others(self):
+        offers = invite_candidates(self.committee, self.assessment, [self.jordan.pk, self.peers[0].pk])
+        response = self.client.force_login(self.observer)
         page = self.client.get(reverse("accounts:faculty_observation_requests")).content.decode()
-        for option in OPTIONS:
+        for option in self.options:
             self.assertIn(option["date"], page)
-        row = ObserverRequest.objects.get()
-        self.client.post(reverse("accounts:faculty_observation_request_action", args=[row.pk]), {"status": "accepted", "option": "1"})
-        row.refresh_from_db()
-        self.assertEqual((row.status, row.selected_option), ("accepted", OPTIONS[1]))
+        self.client.post(reverse("accounts:faculty_offer_response", args=[offers[0].pk]), {
+            "response": "accepted", "option_index": "1",
+        })
+        offers[0].refresh_from_db()
+        self.assertEqual(offers[0].selected_option, self.options[1])
+        self.client.force_login(self.owner)
+        self.client.post(reverse("accounts:faculty_select_observer", args=[offers[0].pk]))
+        self.assessment.refresh_from_db()
+        self.assertEqual(self.assessment.status, "observer_assigned")
+        self.assertEqual(ObserverRequest.objects.get(assessment=self.assessment).candidate, self.jordan)
+        self.assertEqual(ObserverRequest.objects.get().selected_option, self.options[1])
+        offers[0].refresh_from_db()
+        offers[1].refresh_from_db()
+        self.assertEqual((offers[0].status, offers[1].status), ("selected", "withdrawn"))
 
-    def test_candidates_use_school_filter_and_all_rules(self):
-        good, wrong_school, wrong_level, stale, declined = self.peers
-        Faculty.objects.filter(pk=wrong_school.pk).update(school="Arts")
-        Faculty.objects.filter(pk=self.jordan.pk).update(school="  ecs ")
-        TeachingAssignment.objects.filter(faculty__in=[wrong_level, stale]).delete()
-        other = Course.objects.create(subject_prefix="CS", course_number="6300", title="Grad", course_level=6, school="ECS")
-        TeachingAssignment.objects.create(faculty=wrong_level, section=Section.objects.create(course=other, semester=self.semester, number="61"))
-        old = Semester.objects.create(code="Old", starts_on=self.semester.starts_on - timedelta(days=1500), ends_on=self.semester.starts_on - timedelta(days=1400))
-        TeachingAssignment.objects.create(faculty=stale, section=Section.objects.create(course=self.course, semester=old, number="71"))
-        ObserverRequest.objects.create(assessment=self.assessment, candidate=declined, created_by=self.committee,
-                                       status="declined", sent_at=self.now, expires_at=self.now)
-        result = eligible_observers(self.assessment)
-        self.assertEqual([p.pk for p in result], [self.jordan.pk, good.pk])
-        self.assertTrue(result[0].evidence.startswith("Taught CS 3300"))
-        with self.assertRaises(ObserverRequestError):
-            create_observer_request(self.committee, self.assessment, wrong_school.pk)
+    def test_availability_department_and_course_level_are_enforced(self):
+        good, wrong_department, wrong_level, busy, unknown = self.peers
+        Faculty.objects.filter(pk=wrong_department.pk).update(department="Mathematics")
+        TeachingAssignment.objects.filter(faculty=wrong_level).delete()
+        other = Course.objects.create(
+            subject_prefix="CS", course_number="6300", title="Advanced", course_level=6,
+            school="ECS", department="Computer Science",
+        )
+        section = Section.objects.create(course=other, semester=self.semester, number="61")
+        TeachingAssignment.objects.create(faculty=wrong_level, section=section)
+        SectionMeeting.objects.create(section=section, weekday=self.preferred_date.strftime("%A").lower(),
+                                      start_time=time(8), end_time=time(9), timezone="America/Chicago")
+        SectionMeeting.objects.filter(section__teaching_assignments__faculty=busy).update(
+            start_time=time(10), end_time=time(11))
+        SectionMeeting.objects.filter(section__teaching_assignments__faculty=unknown).update(
+            start_time=None, end_time=None)
+        eligible, total = strict_recommendations(self.assessment)
+        self.assertEqual({p.pk for p in eligible}, {self.jordan.pk, good.pk})
+        self.assertEqual(total, 2)
+        with self.assertRaises(InvitationError):
+            invite_candidates(self.committee, self.assessment, [busy.pk])
 
-    def test_fewer_than_five_warns_without_padding(self):
+    def test_fewer_than_five_alerts_and_does_not_pad(self):
         self.client.force_login(self.committee)
-        url = reverse("accounts:committee_coordinate_observer", args=[self.assessment.pk])
         pool = [self.jordan, *self.peers]
         for count in range(5):
-            Faculty.objects.filter(pk__in=[p.pk for p in pool]).update(school="ECS")
-            Faculty.objects.filter(pk__in=[p.pk for p in pool[count:]]).update(school="Arts")
-            response = self.client.get(url)
-            page = response.content.decode()
+            Faculty.objects.filter(pk__in=[p.pk for p in pool]).update(department="Computer Science")
+            Faculty.objects.filter(pk__in=[p.pk for p in pool[count:]]).update(department="Mathematics")
+            response = self.client.get(self.url)
             self.assertEqual(response.context["eligible_count"], count)
             self.assertEqual({p.pk for p in response.context["eligible"]}, {p.pk for p in pool[:count]})
             if count:
-                self.assertIn(f"Only {count} eligible observer", page)
+                self.assertContains(response, f"Only {count} eligible observer")
             else:
-                self.assertIn("No eligible observers were found", page)
-                self.assertNotIn("Send observer request", page)
+                self.assertContains(response, "No eligible observers were found")
+
+    def test_observee_can_select_candidates_without_committee_sending_them(self):
+        self.client.force_login(self.owner)
+        url = reverse("accounts:faculty_invite_observers")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Choose your observers")
+        self.assertContains(response, self.jordan.display_name)
+        self.client.post(url, {"candidate_ids": [str(self.jordan.pk), str(self.peers[0].pk)]})
+        self.assertEqual(set(ObserverOffer.objects.values_list("candidate_id", flat=True)),
+                         {self.jordan.pk, self.peers[0].pk})
+        self.client.force_login(self.unrelated)
+        self.assertEqual(self.client.post(url, {"candidate_ids": [str(self.peers[1].pk)]}).status_code, 404)
+        self.assertEqual(ObserverOffer.objects.count(), 2)
+
+    def test_legacy_single_request_api_cannot_bypass_parallel_selection(self):
+        from .services import ObserverRequestError, create_observer_request
+        with self.assertRaises(ObserverRequestError) as error:
+            create_observer_request(self.owner, self.assessment, self.jordan.pk)
+        self.assertIn("multi-observer invitation workflow", str(error.exception))
+        self.assertEqual(ObserverRequest.objects.count(), 0)
+        self.assertEqual(self.assessment.observer_offers.count(), 0)
+
+    def test_invitation_answers_are_authorized_and_cannot_choose_unconfirmed(self):
+        offers = invite_candidates(self.committee, self.assessment, [self.jordan.pk, self.peers[0].pk])
+        with self.assertRaises(InvitationError):
+            choose_confirmed_observer(self.owner, offers[0])
+        from evaluations.authorization import WorkflowDenied
+        with self.assertRaises(WorkflowDenied):
+            respond_to_offer(self.owner, offers[0], "accepted", "0")
+        respond_to_offer(self.observer, offers[0], "accepted", "0")
+        with self.assertRaises(WorkflowDenied):
+            choose_confirmed_observer(self.unrelated, offers[0])
+        request = choose_confirmed_observer(self.owner, offers[0])
+        self.assertEqual(request.status, "accepted")
+        with self.assertRaises(InvitationError):
+            choose_confirmed_observer(self.owner, offers[0])

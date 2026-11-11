@@ -1,14 +1,93 @@
 {% extends 'accounts/management_base.html' %}
 {% block title %}Evaluation reports{% endblock %}
 {% block faculty_content %}
-<div class="workflow-section-heading">
-  <div class="page-intro"><p class="breadcrumb">Assessment Committee / Reports</p><h1>Evaluation reports</h1><p>Review and export the selected semester's live evaluation records.</p></div>
-  {% if selected_semester %}<a class="primary-button" href="?semester={{ selected_semester.pk }}&amp;format=csv">Download CSV ↗</a>{% endif %}
+<div class="workflow-section-heading committee-report-heading">
+  <div class="page-intro">
+    <p class="breadcrumb">Assessment Committee / Reports</p>
+    <h1>Evaluation reports</h1>
+    <p>Track semester participation, observer coverage, and outstanding evaluations using saved records.</p>
+  </div>
+  {% if selected_semester %}
+  <a class="primary-button" href="?semester={{ selected_semester.pk }}&amp;format=csv">Download faculty report CSV</a>
+  {% endif %}
 </div>
+
 <section class="management-cycle-bar">
-  <div><p class="eyebrow">SEMESTER</p><strong>{{ selected_semester|default:'No semester' }}</strong><span>{{ cycle_rows|length }} faculty evaluation record{{ cycle_rows|length|pluralize }}</span></div>
-  <form class="management-semester-filter" method="get">{{ filter_form.semester }}<button class="secondary-button" type="submit">Apply semester</button></form>
+  <div>
+    <p class="eyebrow">REPORTING PERIOD</p>
+    <strong>{{ selected_semester|default:'No semester selected' }}</strong>
+    <span>{{ cycle_rows|length }} faculty evaluation record{{ cycle_rows|length|pluralize }} in this period</span>
+  </div>
+  <form class="management-semester-filter" method="get">
+    <label class="field-help" for="{{ filter_form.semester.id_for_label }}">Select semester</label>
+    {{ filter_form.semester }}
+    <button class="secondary-button" type="submit">Update report</button>
+  </form>
 </section>
-<section class="table-card management-tracking-card">{% include 'accounts/_cycle_records.html' %}</section>
-<p class="management-footnote">CSV export includes Faculty, Semester, Course, Preferred day, Status, and Next action.</p>
+
+<section class="committee-kpi-section" aria-labelledby="report-kpi-heading">
+  <div class="committee-kpi-heading">
+    <div>
+      <p class="eyebrow">KEY PERFORMANCE INDICATORS</p>
+      <h2 id="report-kpi-heading">Evaluation performance</h2>
+      <p>Based on actual database records for the selected semester. Fictional seed data may be included in a demo environment.</p>
+    </div>
+  </div>
+  {% include 'accounts/_committee_kpi_cards.html' %}
+</section>
+
+<section class="committee-report-details">
+  <article class="table-card management-tracking-card committee-rank-panel">
+    <div class="committee-report-panel-heading">
+      <h2>Faculty evaluations by rank</h2>
+      <p>Due and outstanding evaluation cycles grouped by faculty rank.</p>
+    </div>
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead><tr><th scope="col">Faculty rank</th><th scope="col">Due</th><th scope="col">Outstanding</th><th scope="col">Outstanding share</th></tr></thead>
+        <tbody>
+        {% for rank in kpis.rank_breakdown %}
+        <tr>
+          <td><strong>{{ rank.rank }}</strong></td>
+          <td>{{ rank.due }}</td>
+          <td>{{ rank.outstanding }}</td>
+          <td class="committee-rank-rate">
+            <div class="committee-kpi-progress" role="img" aria-label="{{ rank.outstanding_rate }} percent outstanding">
+              <span style="width: {{ rank.outstanding_rate }}%;"></span>
+            </div>
+            <small>{{ rank.outstanding_rate }}%</small>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4">No evaluation cycles exist for this semester.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </article>
+
+  <article class="table-card committee-report-guide">
+    <div class="committee-report-panel-heading">
+      <h2>Reading these results</h2>
+      <p>What each KPI currently measures.</p>
+    </div>
+    <dl class="committee-report-definitions">
+      <div><dt>Participation</dt><dd>Assessment records divided by evaluation cycles due.</dd></div>
+      <div><dt>Observer utilization</dt><dd>Distinct accepted observers divided by signups.</dd></div>
+      <div><dt>Matching sufficiency</dt><dd>Verified available observer recommendations compared with a target of five per course-linked signup.</dd></div>
+      <div><dt>Survey completion</dt><dd>Saved observee survey responses divided by signups. Observer surveys are stored separately.</dd></div>
+      <div><dt>Missing observations</dt><dd>Only those explicitly marked missed; this is not an automatic overdue tally.</dd></div>
+      <div><dt>Eligibility accuracy</dt><dd>Not yet measurable without independent, manually verified expected eligibility results.</dd></div>
+    </dl>
+  </article>
+</section>
+
+<section class="table-card management-tracking-card">
+  <div class="committee-report-panel-heading">
+    <h2>Faculty evaluation records</h2>
+    <p>Review individual records below or export the selected semester.</p>
+  </div>
+  {% include 'accounts/_cycle_records.html' %}
+</section>
+<p class="management-footnote">CSV export contains faculty, semester, course, preferred observation date, status, and next action.</p>
 {% endblock %}

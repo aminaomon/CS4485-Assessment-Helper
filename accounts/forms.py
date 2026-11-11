@@ -5,7 +5,7 @@ from django.contrib.auth.models import Group
 from django.db.models import Q
 
 from courses.models import Course, Semester
-from evaluations.models import EvaluationCycle, SurveyConfiguration
+from evaluations.models import EvaluationCycle, SurveyConfiguration, EvaluationTemplate, default_observation_criteria
 from faculty.models import Faculty
 
 from . import roles
@@ -124,3 +124,34 @@ class LockoutAuthenticationForm(AuthenticationForm):
                 code="locked",
             )
         return super().clean()
+
+
+class SemesterDeadlinesForm(forms.ModelForm):
+    class Meta:
+        model = Semester
+        fields = ["signup_deadline", "observation_deadline", "feedback_deadline"]
+        widgets = {
+            name: forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M")
+            for name in fields
+        }
+
+
+class EvaluationTemplateForm(forms.Form):
+    criteria_lines = forms.CharField(
+        label="Observation criteria (one criterion per line)",
+        help_text="Enter 1–20 distinct criteria in the order the Observer should rate them.",
+        widget=forms.Textarea(attrs={"rows": 10}),
+    )
+    maximum_rating = forms.IntegerField(min_value=2, max_value=10, initial=5, label="Highest allowed rating")
+
+    def __init__(self, *args, instance=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.is_bound:
+            self.initial["criteria_lines"] = "\n".join(instance.criteria if instance else default_observation_criteria())
+            self.initial["maximum_rating"] = instance.maximum_rating if instance else 5
+
+    def clean_criteria_lines(self):
+        lines = [line.strip() for line in self.cleaned_data["criteria_lines"].splitlines() if line.strip()]
+        if not 1 <= len(lines) <= 20 or len(set(lines)) != len(lines) or any(len(line) > 160 for line in lines):
+            raise forms.ValidationError("Enter 1–20 unique criteria, each at most 160 characters.")
+        return lines
