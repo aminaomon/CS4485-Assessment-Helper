@@ -160,7 +160,7 @@ class RealBrowserMvpTests(WorkflowFixtures, StaticLiveServerTestCase):
                 page.wait_for_load_state("networkidle")
                 self.assertIn("Survey Completed", page.locator("main").inner_text())
                 self.assertFalse(errors, errors)
-             finally:
+            finally:
                 context.close()
                 browser.close()
         notice.refresh_from_db()
