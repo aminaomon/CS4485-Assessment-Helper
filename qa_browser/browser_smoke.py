@@ -10,7 +10,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
-from django.test import override_settings
+from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from playwright.sync_api import sync_playwright
@@ -32,8 +32,9 @@ class RealBrowserMvpTests(WorkflowFixtures, StaticLiveServerTestCase):
 
     def _auth_cookie(self, user):
         # Create Django's database-backed session before Playwright opens its event loop.
-        self.client.force_login(user)
-        return self.client.cookies[settings.SESSION_COOKIE_NAME].value
+        client = Client()
+        client.force_login(user)
+        return client.cookies[settings.SESSION_COOKIE_NAME].value
 
     def _browser_page(self, browser, session_cookie=None, width=1440):
         context = browser.new_context(
@@ -57,6 +58,11 @@ class RealBrowserMvpTests(WorkflowFixtures, StaticLiveServerTestCase):
         url = self.live_server_url + reverse("accounts:" + route)
         response = page.goto(url, wait_until="networkidle")
         self.assertEqual(response.status, 200, f"{route} returned {response.status}")
+        from urllib.parse import urlparse
+        self.assertEqual(
+            urlparse(page.url).path, reverse("accounts:" + route),
+            f"{route} redirected unexpectedly to {page.url}",
+        )
         self.assertNotIn("Server Error (500)", page.title())
         self.assertFalse(errors, f"JavaScript errors on {route}: {errors}")
         image_name = f"{width}_{label}_{route}.png"
