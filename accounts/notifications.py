@@ -84,7 +84,7 @@ def send_semester_reminders(semester, *, today=None, manual=False):
         deadline = None
         if assessment is None:
             deadline = semester.signup_deadline
-            if deadline and deadline.date() >= today:
+            if deadline and timezone.localtime(deadline).date() >= today:
                 event = ("Sign-up reminder", f"Your evaluation sign-up closes on {deadline:%B %d, %Y}.")
             elif deadline:
                 event = ("Sign-up overdue", f"Your evaluation sign-up deadline was {deadline:%B %d, %Y}. Contact the Assessment Committee.")
@@ -98,7 +98,7 @@ def send_semester_reminders(semester, *, today=None, manual=False):
                 if deadline:
                     event = ("Feedback deadline", f"Complete the evaluation and feedback by {deadline:%B %d, %Y}.")
         if event:
-            if not manual and deadline is not None and (deadline.date() - today).days not in (7, 3, 1, 0, -1, -7):
+            if not manual and deadline is not None and (timezone.localtime(deadline).date() - today).days not in (7, 3, 1, 0, -1, -7):
                 continue
             kind, message = event
             notice = notify_faculty(
