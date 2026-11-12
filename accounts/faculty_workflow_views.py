@@ -1,13 +1,14 @@
 """Faculty-owned evaluation form and acknowledgment screens from the Figma workflow."""
 
 from django.contrib import messages
+from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
 from evaluations.models import Assessment, ObservationReport
 from evaluations.presentation import faculty_evaluation_summary
-from evaluations.services import StatusTransitionError, change_assessment_status
+from evaluations.services import StatusTransitionError, _lock_assessment, change_assessment_status
 from evaluations.observation_workflow import acknowledge_observation, ObservationError
 
 from . import roles
@@ -16,6 +17,7 @@ from .faculty_link import FacultyLinkError, get_faculty_for_user
 
 
 @role_required(roles.FACULTY)
+@transaction.atomic
 def evaluation_document(request, document):
     if document not in ("form", "review"):
         raise Http404
@@ -26,6 +28,9 @@ def evaluation_document(request, document):
 
     summary = faculty_evaluation_summary(faculty)
     assessment = summary.get("assessment")
+    if request.method == "POST" and assessment is not None:
+        assessment = _lock_assessment(assessment)
+        summary["assessment"] = assessment
     context = {
         "faculty": faculty,
         "faculty_initials": "".join(part[0] for part in faculty.display_name.split()[:2]).upper(),

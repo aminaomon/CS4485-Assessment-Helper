@@ -55,6 +55,7 @@ class Assessment(models.Model):
     # preferred_date as the first option for backwards compatibility with the
     # existing committee and observer coordination services.
     availability_options = models.JSONField(default=list, blank=True)
+    observation_template_snapshot = models.JSONField(default=dict, blank=True, editable=False)
     reflection_strengths = models.TextField(blank=True)
     reflection_growth = models.TextField(blank=True)
     reflection_additional = models.TextField(blank=True)

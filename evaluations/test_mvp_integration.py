@@ -10,7 +10,7 @@ from courses.models import Semester
 from evaluations.cycles import next_due_date, sync_cycles, due_state
 from evaluations.models import Assessment, EvaluationCycle, ObservationReport, EvaluationTemplate, SurveyResponse
 from evaluations.observation_workflow import ObservationError
-from evaluations.services import enroll, change_assessment_status
+from evaluations.services import StatusTransitionError, enroll, change_assessment_status
 from evaluations.testing import WorkflowFixtures
 from faculty.models import Faculty
 from observations.services import create_observer_request, update_observer_request
@@ -102,13 +102,15 @@ class SponsorMVPTests(WorkflowFixtures, TestCase):
 
     def test_missing_observer_report_prevents_reflection_submission(self):
         assessment = self.prepared_observation()
-        change_assessment_status(self.committee, assessment, Assessment.Status.FORM_PENDING)
+        with self.assertRaises(StatusTransitionError):
+            change_assessment_status(self.committee, assessment, Assessment.Status.FORM_PENDING)
         self.client.force_login(self.owner)
-        self.client.post(reverse("accounts:evaluation_form"), {
+        response = self.client.post(reverse("accounts:evaluation_form"), {
             "strengths": "Yes", "growth": "More", "additional": "Okay", "action": "submit"
         })
+        self.assertEqual(response.status_code, 409)
         assessment.refresh_from_db()
-        self.assertEqual(assessment.status, Assessment.Status.FORM_PENDING)
+        self.assertEqual(assessment.status, Assessment.Status.OBSERVATION_SCHEDULED)
 
     def test_signed_criteria_can_be_changed_by_committee(self):
         self.client.force_login(self.committee)

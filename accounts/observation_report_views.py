@@ -11,9 +11,10 @@ from accounts import roles
 from accounts.decorators import role_required
 from accounts.faculty_link import get_faculty_for_user, FacultyLinkError
 from evaluations.authorization import require_owner
-from evaluations.models import Assessment, EvaluationTemplate, ObservationReport, default_observation_criteria
+from evaluations.models import Assessment, ObservationReport
 from evaluations.observation_workflow import submit_observation, validate_pdf, ObservationError
 from evaluations.services import _lock_assessment, _transition_locked
+from evaluations.template_snapshots import observation_template
 from observations.models import ObserverRequest
 
 
@@ -27,9 +28,7 @@ def observer_report(request, assessment_id):
     if not ObserverRequest.objects.filter(assessment=assessment, candidate=faculty, status="accepted").exists():
         raise PermissionDenied("Only the selected observer can view this report.")
     existing = ObservationReport.objects.filter(assessment=assessment).first()
-    template = EvaluationTemplate.objects.filter(semester=assessment.cycle.semester).first()
-    labels = template.criteria if template else default_observation_criteria()
-    maximum = template.maximum_rating if template else 5
+    labels, maximum = observation_template(assessment)
     error = ""
     if request.method == "POST":
         if request.POST.get("sign") != "on":
@@ -54,7 +53,7 @@ def observer_report(request, assessment_id):
         "faculty_page": "my_observations",
         "assessment": assessment,
         "criteria": rows,
-        "ratings": range(1, maximum + 1),
+        "ratings": range(1, maximum + 1) if maximum is not None else (),
         "existing_report": existing,
         "can_submit": assessment.status == Assessment.Status.OBSERVATION_SCHEDULED and existing is None,
         "error": error,

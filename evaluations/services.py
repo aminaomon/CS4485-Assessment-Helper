@@ -10,7 +10,7 @@ from django.utils import timezone
 from courses.models import TeachingAssignment
 
 from .authorization import WorkflowDenied, require_faculty, require_owner, require_status_actor
-from .models import Assessment, EvaluationCycle
+from .models import Assessment, EvaluationCycle, ObservationReport
 
 
 @dataclass(frozen=True)
@@ -261,6 +261,33 @@ def _lock_assessment(assessment):
     return current
 
 
+def _require_observation_prerequisites(assessment, new_status, active_requests):
+    if new_status not in {
+        Assessment.Status.FORM_PENDING, Assessment.Status.SIGNATURE_PENDING, Assessment.Status.COMPLETE,
+    }:
+        return
+    report = ObservationReport.objects.select_for_update().filter(assessment=assessment).first()
+    if (
+        report is None or not report.observer_signed_at or not report.observer_signature.strip()
+        or not active_requests.filter(candidate_id=report.observer_id, status="accepted").exists()
+    ):
+        raise StatusTransitionError("The confirmed observer must submit and sign the observation report first.")
+    if new_status == Assessment.Status.FORM_PENDING:
+        return
+    saved = Assessment.objects.values(
+        "reflection_strengths", "reflection_growth", "reflection_additional", "acknowledged_at",
+    ).get(pk=assessment.pk)
+    if not all(saved[field].strip() for field in (
+        "reflection_strengths", "reflection_growth", "reflection_additional",
+    )):
+        raise StatusTransitionError("Complete and save every reflection field before continuing.")
+    if new_status == Assessment.Status.COMPLETE and (
+        not report.observee_signature.strip() or report.observee_signed_at is None
+        or saved["acknowledged_at"] != report.observee_signed_at
+    ):
+        raise StatusTransitionError("The faculty member must sign and acknowledge the observation report first.")
+
+
 def _transition_locked(assessment, new_status, *, observer_request=None):
     """Internal writer; callers hold the assessment lock and authorize the actor."""
     if not isinstance(new_status, str) or new_status not in ALLOWED_STATUS_TRANSITIONS.get(assessment.status, set()):
@@ -285,6 +312,10 @@ def _transition_locked(assessment, new_status, *, observer_request=None):
             raise StatusTransitionError("The observer request and evaluation states do not agree.")
     elif active.exists():
         raise StatusTransitionError("Resolve the active observer request before changing this evaluation.")
+    _require_observation_prerequisites(assessment, new_status, active)
+    if new_status == Assessment.Status.OBSERVER_ASSIGNED:
+        from .template_snapshots import bind_observation_template
+        bind_observation_template(assessment)
     assessment.status = new_status
     assessment.save(update_fields=["status", "updated_at"])
     return assessment
@@ -302,4 +333,8 @@ def change_assessment_status(user, assessment, new_status, *, expected_status=No
     expected = assessment.status if expected_status is None else expected_status
     if current.status != expected:
         raise StatusTransitionError("The evaluation status changed. Reload before trying again.")
+    if new_status == Assessment.Status.COMPLETE:
+        raise StatusTransitionError("Complete the evaluation by signing its acknowledgment.")
+    if new_status == Assessment.Status.FORM_PENDING and current.status != Assessment.Status.OVERDUE:
+        raise StatusTransitionError("The confirmed observer must submit the signed observation report.")
     return _transition_locked(current, new_status)

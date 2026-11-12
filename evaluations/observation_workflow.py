@@ -4,19 +4,13 @@ from django.db import transaction
 from django.utils import timezone
 
 from .authorization import WorkflowDenied, require_faculty, require_owner
-from .models import Assessment, EvaluationTemplate, ObservationReport, default_observation_criteria
-from .services import _lock_assessment, _transition_locked
+from .models import Assessment, ObservationReport
+from .services import StatusTransitionError, _lock_assessment, _transition_locked
+from .template_snapshots import bind_observation_template, observation_template
 
 
 class ObservationError(ValueError):
     pass
-
-
-def _template(assessment):
-    template = EvaluationTemplate.objects.filter(semester=assessment.cycle.semester).first()
-    if template:
-        return template.criteria, template.maximum_rating
-    return default_observation_criteria(), 5
 
 
 def validate_pdf(upload):
@@ -42,7 +36,8 @@ def submit_observation(user, assessment, *, ratings, comments, signature, eviden
         raise WorkflowDenied("Only the confirmed observer can submit this evaluation.")
     if ObservationReport.objects.filter(assessment=current).exists():
         raise ObservationError("An observation report was already submitted.")
-    labels, maximum = _template(current)
+    bind_observation_template(current)
+    labels, maximum = observation_template(current)
     try:
         values = {label: int(ratings[label]) for label in labels}
     except (TypeError, ValueError, KeyError):
@@ -85,7 +80,10 @@ def acknowledge_observation(user, assessment, *, signature):
     current.acknowledged_at = report.observee_signed_at
     current.save(update_fields=["acknowledged_at", "updated_at"])
     # Status permissions are enforced at the view entry point and by require_owner.
-    _transition_locked(current, Assessment.Status.COMPLETE)
+    try:
+        _transition_locked(current, Assessment.Status.COMPLETE)
+    except StatusTransitionError as exc:
+        raise ObservationError(str(exc)) from None
     cycle = current.cycle
     cycle.status = "complete"
     cycle.save(update_fields=["status"])

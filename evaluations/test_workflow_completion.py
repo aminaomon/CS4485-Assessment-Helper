@@ -8,6 +8,7 @@ from django.utils import timezone
 from observations.services import create_observer_request, update_observer_request
 
 from .models import Assessment
+from .observation_workflow import acknowledge_observation, submit_observation
 from .services import StatusTransitionError, change_assessment_status, enroll, signup_deadline_state
 from .testing import WorkflowFixtures
 
@@ -34,10 +35,26 @@ class WorkflowCompletionTests(WorkflowFixtures, TestCase):
         assessment = Assessment.objects.get(pk=assessment.pk)
         with self.assertRaises(StatusTransitionError):
             change_assessment_status(self.committee, assessment, "complete")
-        for actor, status in ((self.committee, "observation_scheduled"), (self.committee, "overdue"),
-                              (self.committee, "form_pending"), (self.owner, "signature_pending"), (self.owner, "complete")):
-            assessment = change_assessment_status(actor, assessment, status)
+        assessment = change_assessment_status(self.committee, assessment, "observation_scheduled")
+        assessment = change_assessment_status(self.committee, assessment, "overdue")
+        assessment = change_assessment_status(self.committee, assessment, "observation_scheduled")
+        submit_observation(
+            self.observer, assessment,
+            ratings={label: 4 for label in assessment.observation_template_snapshot["criteria"]},
+            comments="Students explained their reasoning during the discussion.", signature=self.jordan.display_name,
+        )
+        assessment.refresh_from_db()
+        assessment.reflection_strengths = "Students compared their solutions."
+        assessment.reflection_growth = "Leave more time for questions."
+        assessment.reflection_additional = "Review the exercise at the next class."
+        assessment.save(update_fields=["reflection_strengths", "reflection_growth", "reflection_additional"])
+        assessment = change_assessment_status(self.owner, assessment, "signature_pending")
+        acknowledge_observation(self.owner, assessment, signature=self.taylor.display_name)
         self.assertEqual(Assessment.objects.get(pk=assessment.pk).status, "complete")
+        self.cycle.refresh_from_db()
+        self.taylor.refresh_from_db()
+        self.assertEqual(self.cycle.status, "complete")
+        self.assertEqual(self.taylor.last_completed_evaluation, timezone.localdate())
 
     def test_deadline_state_follows_controlled_dates(self):
         self.semester.signup_deadline = self.now + timedelta(days=10)
