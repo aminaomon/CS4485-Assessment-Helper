@@ -38,6 +38,7 @@ the [course-data contract](docs/COURSE_DATA_PROVIDER.md).
 | Understand the foundation and each teammate's next step | [Team handoff](docs/TEAM_HANDOFF.md) |
 | Aastha: connect provider records to the database | [Runnable fixture import and mappings](docs/TEAM_HANDOFF.md#aastha-provider-to-database-handoff) |
 | Set up a local checkout | [Setup below](#setup) and [Python environment](VENV_SETUP.md) |
+| Connect to the team's shared Supabase database | [Shared Supabase setup](docs/SHARED_SUPABASE_SETUP.md) |
 | Update an existing branch without losing work | [Updating your checkout](docs/TEAM_HANDOFF.md#update-your-checkout) |
 | Inspect tables, validation and the demo | [Database guide](docs/WEEK6_DATABASE.md) |
 | Present the Week 6 browser and rollback demo | [Live demo](docs/LIVE_DEMO.md) |
@@ -91,8 +92,10 @@ Requires Python 3.10–3.14 and local PostgreSQL 14+. Dependencies include Djang
    ```
 
 5. Set `POSTGRES_PASSWORD` in `.env` to the password you entered. Match the other
-   `POSTGRES_*` values to your database. Each teammate uses their own database;
-   `.env` and `.venv` stay out of Git. Shell environment values override `.env`.
+   `POSTGRES_*` values to your database. `.env` and `.venv` stay out of Git.
+   Shell environment values override `.env`. For the team's shared Supabase
+   development database, follow [Shared Supabase setup](docs/SHARED_SUPABASE_SETUP.md)
+   instead of creating a second local database.
 
 ## Check and run
 
