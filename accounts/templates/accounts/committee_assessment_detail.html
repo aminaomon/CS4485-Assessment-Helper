@@ -14,6 +14,17 @@
   <div class="figma-summary {% if form_deadline.passed and not report %}is-late{% endif %}"><span>EVALUATION FORM DEADLINE</span><strong>{{ form_deadline.value|localtime|date:'M j, Y, g:i A'|default:'Not set' }}</strong><small>{% if report %}Submitted {{ report.submitted_at|date:'M j, Y' }}{% elif form_deadline.passed %}Past due · no form submitted{% elif form_deadline.due_soon %}Due soon{% else %}Awaiting submission{% endif %}</small></div>
 </section>
 
+{% if can_release_observer %}
+<details class="home-card release-observer" id="release">
+  <summary><strong>Release observer</strong> <small>Remove {{ observer.display_name }} (for example illness, a conflict of interest, or a missed observation) and invite a replacement.</small></summary>
+  <form method="post" action="{% url 'accounts:committee_release_observer' assessment.pk %}" class="release-observer-form">{% csrf_token %}
+    <label for="release-reason">Reason (shared with the observer and observee, optional)</label>
+    <textarea id="release-reason" name="reason" rows="2" maxlength="500"></textarea>
+    <div class="dialog-actions"><button class="secondary-button danger-button" type="submit" onclick="return confirm('Release {{ observer.display_name|escapejs }} as the observer? The evaluation returns to Candidates ready.');">Release observer</button></div>
+  </form>
+</details>
+{% endif %}
+
 {% if assessment.observation_missed or assessment.observation_missed_reason %}
 <div class="figma-reminder overdue"><div><strong>{% if assessment.observation_missed %}Observation reported as not taking place{% else %}Observation issue reported{% endif %}</strong><p>{{ assessment.observation_missed_reason }}</p></div>{% if assessment.issue_document %}<a href="{% url 'accounts:download_observation_document' assessment.pk 'issue' %}">Download evidence</a>{% endif %}</div>
 {% endif %}

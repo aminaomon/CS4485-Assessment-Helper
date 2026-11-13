@@ -249,3 +249,11 @@
   .app-header .brand { min-width: 0; }
   .app-header .header-actions { flex-shrink: 0; gap: 12px; }
 }
+
+/* Committee: release the confirmed observer. */
+.release-observer summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+.release-observer summary small { color: var(--muted); font-size: 12px; }
+.release-observer-form { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.release-observer-form textarea { width: 100%; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font: inherit; }
+.danger-button { border-color: #d9b8ad !important; color: #8a3b24 !important; }
+.danger-button:hover { background: #fbf1ee !important; }

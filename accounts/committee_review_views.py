@@ -14,6 +14,7 @@ from evaluations.models import Assessment, EvaluationCycle, EvaluationTemplate, 
 from evaluations.presentation import STATUS_COPY, semester_label
 from evaluations.surveys import answer_rows, assessment_survey_responses, survey_assessment
 from faculty.models import Faculty
+from observations.invitations import RELEASABLE_STATUSES
 from observations.models import ObserverRequest
 
 from . import roles
@@ -128,6 +129,7 @@ def committee_assessment_detail(request, assessment_id):
         "surveys": surveys, "status_label": label, "status_tone": tone, "next_action": next_action,
         "form_deadline": deadline_state(semester.feedback_deadline), "deadlines": semester_deadlines(semester),
         "has_reflection": any([assessment.reflection_strengths, assessment.reflection_growth, assessment.reflection_additional]),
+        "can_release_observer": observer is not None and report is None and assessment.status in RELEASABLE_STATUSES,
         **_detail_extras(assessment),
     })
 

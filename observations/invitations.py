@@ -97,8 +97,54 @@ def choose_confirmed_observer(user, offer):
         status__in=[ObserverOffer.Status.PENDING, ObserverOffer.Status.ACCEPTED],
     ).update(status=ObserverOffer.Status.WITHDRAWN, answered_at=instant)
     from accounts.notifications import notify_observer, notify_observee
-    notify_observer(offer.candidate, assessment, stage="selected", message=f"You have been selected as the observer for {assessment.faculty.display_name}.")
+    notify_observer(offer.candidate, assessment, stage=f"selected-{request.pk}", message=f"You have been selected as the observer for {assessment.faculty.display_name}.")
     for alternative in ObserverOffer.objects.filter(assessment=assessment).exclude(pk=offer.pk).select_related("candidate"):
-        notify_observer(alternative.candidate, assessment, stage=f"offer-{alternative.pk}-closed", message="Another observer was selected. Thank you for responding.")
-    notify_observee(assessment, stage="observer-selected", message=f"{offer.candidate.display_name} has been confirmed as your observer.")
+        notify_observer(alternative.candidate, assessment, stage=f"offer-{alternative.pk}-closed-{request.pk}", message="Another observer was selected. Thank you for responding.")
+    notify_observee(assessment, stage=f"observer-selected-{request.pk}", message=f"{offer.candidate.display_name} has been confirmed as your observer.")
+    return request
+
+
+RELEASABLE_STATUSES = {
+    Assessment.Status.OBSERVER_ASSIGNED, Assessment.Status.OBSERVATION_SCHEDULED, Assessment.Status.OVERDUE,
+}
+
+
+@transaction.atomic
+def release_observer(user, assessment, *, reason=""):
+    """Committee removes the confirmed observer so a replacement can be invited.
+
+    The accepted request is cancelled (kept as history), the selected offer is withdrawn, and the evaluation
+    returns to "Candidates ready". Not allowed once the observer has submitted the evaluation form.
+    """
+    from evaluations.authorization import is_committee
+    from evaluations.models import ObservationReport
+
+    current = _lock_assessment(assessment)
+    if not is_committee(user):
+        raise WorkflowDenied("Only the Assessment Committee can release an observer.")
+    if current.status not in RELEASABLE_STATUSES:
+        raise InvitationError("An observer can only be released after one is confirmed and before the evaluation form is submitted.")
+    if ObservationReport.objects.filter(assessment=current).exists():
+        raise InvitationError("The observer already submitted the evaluation form, so they can no longer be released.")
+    request = ObserverRequest.objects.select_for_update().select_related("candidate").filter(
+        assessment=current, status=ObserverRequest.Status.ACCEPTED).first()
+    if request is None:
+        raise InvitationError("This evaluation has no confirmed observer to release.")
+    instant = timezone.now()
+    request.status = ObserverRequest.Status.CANCELLED
+    request.answered_at = request.answered_at or instant
+    request.save(update_fields=["status", "answered_at"])
+    ObserverOffer.objects.filter(assessment=current, status=ObserverOffer.Status.SELECTED).update(
+        status=ObserverOffer.Status.WITHDRAWN, answered_at=instant)
+    # Direct write: this is the one sanctioned way back to matching, guarded above (committee, no report).
+    current.status = Assessment.Status.CANDIDATES_READY
+    current.save(update_fields=["status", "updated_at"])
+    reason = (reason or "").strip()[:500]
+    from accounts.notifications import notify_observee, notify_observer
+    note = f" Reason: {reason}" if reason else ""
+    stamp = int(instant.timestamp())
+    notify_observer(request.candidate, current, stage=f"released-{request.pk}",
+                    message=f"The Assessment Committee released you as the observer for {current.faculty.display_name}. No further action is needed.{note}")
+    notify_observee(current, stage=f"observer-released-{request.pk}-{stamp}",
+                    message=f"The Assessment Committee released {request.candidate.display_name} as your observer and will help arrange a replacement.{note}")
     return request

@@ -26,7 +26,7 @@ from evaluations.services import StatusTransitionError, change_assessment_status
 from faculty.models import Faculty
 from observations.models import ObserverRequest, ObserverOffer
 from observations.matching import strict_recommendations
-from observations.invitations import invite_candidates, InvitationError
+from observations.invitations import RELEASABLE_STATUSES, invite_candidates, release_observer, InvitationError
 from evaluations.authorization import WorkflowDenied
 from observations.services import ObserverRequestError, create_observer_request, recommended_observers, update_observer_request
 
@@ -273,6 +273,7 @@ def committee_assignments(request):
     offers = ObserverOffer.objects.select_related("assessment__faculty", "assessment__course", "candidate").order_by("-sent_at")
     return render(request, "accounts/committee_assignments.html", {
         "page_obj": _page(request, rows), "candidate_offers": offers,
+        "releasable_statuses": sorted(RELEASABLE_STATUSES),
     })
 
 
@@ -287,6 +288,20 @@ def committee_cancel_request(request, request_id):
     else:
         messages.success(request, "Observer request cancelled.")
     return redirect("accounts:committee_assignments")
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+@require_POST
+def committee_release_observer(request, assessment_id):
+    """Release the confirmed observer (sick, conflict of interest, no-show) and return the evaluation to matching."""
+    assessment = get_object_or_404(Assessment, pk=assessment_id)
+    try:
+        released = release_observer(request.user, assessment, reason=request.POST.get("reason", ""))
+    except (InvitationError, StatusTransitionError) as exc:
+        messages.error(request, str(exc))
+        return redirect("accounts:committee_assessment_detail", assessment.pk)
+    messages.success(request, f"{released.candidate.display_name} was released. Invite a replacement observer below.")
+    return redirect("accounts:committee_coordinate_observer", assessment.pk)
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
