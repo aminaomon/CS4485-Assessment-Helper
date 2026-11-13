@@ -91,7 +91,8 @@ def acknowledge_observation(user, assessment, *, signature):
     cycle.save(update_fields=["status"])
     faculty.last_completed_evaluation = timezone.localdate()
     faculty.save(update_fields=["last_completed_evaluation"])
-    from accounts.notifications import notify_observee, notify_observer
-    notify_observee(current, stage="complete-survey", message="Your evaluation is complete. Please submit the post-observation survey.")
-    notify_observer(report.observer, current, stage="complete-survey", message="The evaluation you observed is complete. Please submit your post-observation survey.")
+    from accounts.notifications import notify_observee, notify_observer, survey_due_suffix
+    due = survey_due_suffix(cycle.semester)
+    notify_observee(current, stage="complete-survey", message=f"Your evaluation is complete. Please submit the post-observation survey.{due}")
+    notify_observer(report.observer, current, stage="complete-survey", message=f"The evaluation you observed is complete. Please submit your post-observation survey.{due}")
     return report

@@ -89,6 +89,8 @@ class Semester(models.Model):
             raise ValidationError({"feedback_deadline": "Evaluation form deadline must follow sign-up deadline."})
         if self.signup_deadline and self.survey_deadline and self.survey_deadline <= self.signup_deadline:
             raise ValidationError({"survey_deadline": "Survey deadline must follow sign-up deadline."})
+        if self.observation_deadline and self.survey_deadline and self.survey_deadline <= self.observation_deadline:
+            raise ValidationError({"survey_deadline": "Survey deadline must follow the observation deadline, when surveys open."})
 
     def __str__(self):
         return self.code

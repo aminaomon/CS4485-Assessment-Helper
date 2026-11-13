@@ -71,8 +71,22 @@ def notify_observer(candidate, assessment, *, stage, message):
     )
 
 
+def _day(value):
+    """Deadline date in the site time zone (a late-evening deadline must not read as the next UTC day)."""
+    return f"{timezone.localtime(value):%B %d, %Y}"
+
+
+def survey_due_suffix(semester):
+    """' Submit it by <date>.' when the semester has a survey deadline, else ''."""
+    deadline = getattr(semester, "survey_deadline", None)
+    if not deadline:
+        return ""
+    local = timezone.localtime(deadline)
+    return f" Submit it by {local:%B %d, %Y} at {local.hour % 12 or 12}:{local:%M %p %Z}."
+
+
 def send_semester_reminders(semester, *, today=None, manual=False):
-    """Idempotent daily reminders for sign-up, observation, and feedback deadlines."""
+    """Idempotent daily reminders for sign-up, observation, evaluation form and survey deadlines."""
     from evaluations.models import EvaluationCycle, Assessment
     today = today or timezone.localdate()
     sent = 0
@@ -85,18 +99,18 @@ def send_semester_reminders(semester, *, today=None, manual=False):
         if assessment is None:
             deadline = semester.signup_deadline
             if deadline and timezone.localtime(deadline).date() >= today:
-                event = ("Sign-up reminder", f"Your evaluation sign-up closes on {deadline:%B %d, %Y}.")
+                event = ("Sign-up reminder", f"Your evaluation sign-up closes on {_day(deadline)}.")
             elif deadline:
-                event = ("Sign-up overdue", f"Your evaluation sign-up deadline was {deadline:%B %d, %Y}. Contact the Assessment Committee.")
+                event = ("Sign-up overdue", f"Your evaluation sign-up deadline was {_day(deadline)}. Contact the Assessment Committee.")
         elif assessment.status not in ("complete", "cancelled"):
             if assessment.status in ("signed_up", "candidates_ready", "requested", "observer_assigned", "observation_scheduled"):
                 deadline = semester.observation_deadline
                 if deadline:
-                    event = ("Observation deadline", f"Complete your classroom observation by {deadline:%B %d, %Y}.")
+                    event = ("Observation deadline", f"Complete your classroom observation by {_day(deadline)}.")
             elif assessment.status in ("form_pending", "signature_pending"):
                 deadline = semester.feedback_deadline
                 if deadline:
-                    event = ("Feedback deadline", f"Complete the evaluation and feedback by {deadline:%B %d, %Y}.")
+                    event = ("Evaluation form deadline", f"Submit the evaluation form and signature by {_day(deadline)}.")
         if event:
             if not manual and deadline is not None and (timezone.localtime(deadline).date() - today).days not in (7, 3, 1, 0, -1, -7):
                 continue
@@ -106,5 +120,31 @@ def send_semester_reminders(semester, *, today=None, manual=False):
                 title=kind, message=message,
                 action_url=reverse("accounts:faculty_dashboard"),
             )
+            sent += int(notice is not None and notice.created_at.date() == today)
+    sent += _send_survey_reminders(semester, today=today, manual=manual)
+    return sent
+
+
+def _send_survey_reminders(semester, *, today, manual):
+    """Remind observees and accepted observers of completed evaluations to submit the survey before it closes."""
+    from evaluations.models import Assessment, SurveyResponse
+    deadline = semester.survey_deadline
+    if deadline is None or timezone.localtime(deadline).date() < today:
+        return 0
+    if not manual and (timezone.localtime(deadline).date() - today).days not in (7, 3, 1, 0):
+        return 0
+    submitted = set(SurveyResponse.objects.filter(survey_key__startswith="observ").values_list("survey_key", flat=True))
+    message = f"Please submit your post-completion survey by {_day(deadline)}. Late surveys are not accepted."
+    sent = 0
+    for assessment in Assessment.objects.filter(cycle__semester=semester, status="complete").select_related("faculty"):
+        recipients = []
+        if f"observee-{assessment.cycle_id}" not in submitted:
+            recipients.append((assessment.faculty, reverse("accounts:faculty_my_evaluations"), f"observee-{assessment.cycle_id}"))
+        for row in assessment.observer_requests.filter(status="accepted").select_related("candidate"):
+            if f"observer-{row.pk}" not in submitted:
+                recipients.append((row.candidate, reverse("accounts:faculty_my_observations"), f"observer-{row.pk}"))
+        for faculty, url, key in recipients:
+            notice = notify_faculty(faculty, key=f"daily:{semester.pk}:{key}:{today.isoformat()}:survey",
+                                    title="Survey deadline", message=message, action_url=url)
             sent += int(notice is not None and notice.created_at.date() == today)
     return sent

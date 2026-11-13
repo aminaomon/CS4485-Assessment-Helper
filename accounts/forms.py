@@ -128,6 +128,8 @@ class SurveyConfigurationForm(forms.ModelForm):
         value = self.cleaned_data.get("survey_deadline")
         if value and self.semester is not None and self.semester.signup_deadline and value <= self.semester.signup_deadline:
             raise forms.ValidationError("Survey deadline must follow the sign-up deadline.")
+        if value and self.semester is not None and self.semester.observation_deadline and value <= self.semester.observation_deadline:
+            raise forms.ValidationError("Survey deadline must follow the observation deadline, when surveys open.")
         return value
 
 
