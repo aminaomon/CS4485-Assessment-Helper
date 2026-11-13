@@ -13,6 +13,10 @@ class InvitationError(ValueError):
     pass
 
 
+class AlreadyAnswered(InvitationError):
+    """A repeated submission of the same answer (double click, back button, second tab)."""
+
+
 # Offers that can be sent again: the observer declined, or was not selected / was released.
 REOPENABLE_OFFER_STATUSES = {ObserverOffer.Status.DECLINED, ObserverOffer.Status.WITHDRAWN}
 
@@ -59,20 +63,25 @@ def respond_to_offer(user, offer, response, option_index=None):
     row = ObserverOffer.objects.select_for_update().select_related("assessment").get(pk=offer.pk)
     if row.candidate_id != faculty.pk:
         raise WorkflowDenied("Only the invited faculty member can respond.")
-    if row.status != ObserverOffer.Status.PENDING or row.assessment.status != Assessment.Status.CANDIDATES_READY:
-        raise InvitationError("This invitation is no longer open.")
     if response not in ("accepted", "declined"):
         raise InvitationError("Choose accept or decline.")
+    if row.status == response:
+        raise AlreadyAnswered("Your response was already saved.")
+    if row.status != ObserverOffer.Status.PENDING or row.assessment.status != Assessment.Status.CANDIDATES_READY:
+        raise InvitationError("This invitation is no longer open.")
     if response == "accepted":
         choices = available_options(row.assessment, faculty)
         if not choices:
             raise InvitationError("Your timetable no longer confirms availability. Contact the committee.")
-        try:
-            selected = (row.assessment.availability_options or [])[int(option_index)] if option_index is not None else choices[0]
+        if option_index is None:
+            selected = choices[0]
+        else:
+            try:
+                selected = (row.assessment.availability_options or [])[int(option_index)]
+            except (ValueError, TypeError, IndexError):
+                raise InvitationError("Select an available observation time.") from None
             if selected not in choices:
-                raise InvitationError("That time conflicts with your teaching schedule.")
-        except (ValueError, TypeError, IndexError):
-            raise InvitationError("Select an available observation time.") from None
+                raise InvitationError("That time conflicts with your teaching schedule. Choose another proposed time.")
         row.selected_option = selected
     row.status = response
     row.answered_at = timezone.now()
@@ -88,10 +97,12 @@ def choose_confirmed_observer(user, offer):
     assessment = _lock_assessment(original.assessment)
     require_owner(user, assessment)
     offer = ObserverOffer.objects.select_for_update().select_related("candidate").get(pk=original.pk)
-    if assessment.status != Assessment.Status.CANDIDATES_READY or offer.status != ObserverOffer.Status.ACCEPTED:
-        raise InvitationError("Select a confirmed observer before the evaluation advances.")
-    if assessment.observer_requests.filter(status__in=["pending", "accepted"]).exists():
-        raise InvitationError("An observer has already been assigned.")
+    if offer.status == ObserverOffer.Status.SELECTED:
+        raise AlreadyAnswered(f"{offer.candidate.display_name} is already your selected observer.")
+    if assessment.observer_requests.filter(status__in=["pending", "accepted"]).exists() or assessment.status != Assessment.Status.CANDIDATES_READY:
+        raise InvitationError("An observer has already been selected for this evaluation.")
+    if offer.status != ObserverOffer.Status.ACCEPTED:
+        raise InvitationError(f"{offer.candidate.display_name} hasn't confirmed an available time yet.")
     instant = timezone.now()
     request = ObserverRequest.objects.create(
         assessment=assessment, candidate=offer.candidate, created_by=user,

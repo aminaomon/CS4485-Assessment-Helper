@@ -15,3 +15,21 @@
     });
   });
 })();
+
+// Ignore repeat submits of the same form (double clicks, rapid taps). Buttons are not disabled, so the clicked
+// button's name/value is still sent; the guard resets when the page is shown again (back/forward cache).
+(() => {
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || (form.method || '').toLowerCase() !== 'post' || event.defaultPrevented) return;
+    if (form.dataset.submitting === 'true') { event.preventDefault(); return; }
+    form.dataset.submitting = 'true';
+    form.classList.add('is-submitting');
+  });
+  window.addEventListener('pageshow', () => {
+    document.querySelectorAll('form[data-submitting]').forEach(form => {
+      delete form.dataset.submitting;
+      form.classList.remove('is-submitting');
+    });
+  });
+})();

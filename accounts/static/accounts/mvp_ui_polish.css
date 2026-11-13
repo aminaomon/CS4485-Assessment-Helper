@@ -281,3 +281,6 @@
 .observation-problem summary { cursor: pointer; list-style: none; }
 .observation-problem summary::-webkit-details-marker { display: none; }
 .observation-problem[open] .portal-form { margin: 10px 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+
+/* A form that is being submitted: show it is busy and block repeat clicks visually. */
+form.is-submitting button[type="submit"], form.is-submitting button:not([type]) { opacity: .7; cursor: progress; }

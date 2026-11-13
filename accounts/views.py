@@ -14,7 +14,7 @@ from evaluations.models import Assessment, EvaluationCycle
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, incoming_observer_requests, semester_label as _semester_label
 from evaluations.services import EnrollmentError, StatusTransitionError, course_signup_options, enroll, evaluation_eligibility, signup_deadline_state
 from observations.models import ObserverRequest, ObserverOffer
-from observations.invitations import respond_to_offer, choose_confirmed_observer, invite_candidates, InvitationError
+from observations.invitations import AlreadyAnswered, respond_to_offer, choose_confirmed_observer, invite_candidates, InvitationError
 from observations.matching import strict_recommendations, available_options
 from observations.services import ObserverRequestError, list_observer_requests, update_observer_request
 
@@ -324,6 +324,8 @@ def faculty_offer_response(request, offer_id):
     offer = get_object_or_404(ObserverOffer, pk=offer_id)
     try:
         respond_to_offer(request.user, offer, request.POST.get("response"), request.POST.get("option_index"))
+    except AlreadyAnswered as exc:
+        messages.info(request, str(exc))
     except (InvitationError, WorkflowDenied) as exc:
         messages.error(request, str(exc))
     else:
@@ -337,6 +339,8 @@ def faculty_select_observer(request, offer_id):
     offer = get_object_or_404(ObserverOffer, pk=offer_id)
     try:
         choose_confirmed_observer(request.user, offer)
+    except AlreadyAnswered as exc:
+        messages.info(request, str(exc))
     except (InvitationError, WorkflowDenied, StatusTransitionError) as exc:
         messages.error(request, str(exc))
     else:
