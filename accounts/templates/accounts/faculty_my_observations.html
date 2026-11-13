@@ -79,6 +79,7 @@
           <span class="status-pill tone-neutral">Not Yet Available</span>
           <p class="observation-survey-note">Available after the observation period ends or the evaluation is complete.{% if record.survey_deadline.value %} Due {{ record.survey_deadline.value|date:'M j, Y' }}.{% endif %}</p>
         {% endif %}
+        {% if record.invitation.status == "accepted" and record.assessment.status == "observation_scheduled" %}<a class="text-link observation-problem-link" href="{% url 'accounts:contact_committee' %}?category=observation_not_held">Observation did not take place? Tell the committee →</a>{% endif %}
       </div>
     </article>
 

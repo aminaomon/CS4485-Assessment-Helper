@@ -236,3 +236,7 @@
   .segmented-filter a { flex: 1; text-align: center; }
 }
 .faculty-deadline-heading { margin: 4px 0 -4px; }
+.portal-checkbox { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--text); }
+.portal-checkbox input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+.contact-committee-hint { margin-top: 10px !important; color: var(--muted); font-size: 12px; }
+.observation-problem-link { margin-top: 12px; font-size: 12px; }

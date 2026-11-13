@@ -9,7 +9,7 @@ from evaluations.models import EvaluationCycle, SurveyConfiguration, EvaluationT
 from faculty.models import Faculty
 
 from . import roles
-from .models import FacultyAccountLink
+from .models import CommitteeAlert, FacultyAccountLink
 
 
 def _save_roles(user, selected):
@@ -181,6 +181,49 @@ class SemesterDeadlinesForm(forms.ModelForm):
             "observation_deadline": "Classroom observations should take place by this time. Surveys also open once it passes.",
         }
         widgets = {name: forms.DateTimeInput(**DATETIME_WIDGET) for name in fields}
+
+
+class CommitteeAlertForm(forms.ModelForm):
+    """Faculty-to-committee message. The view sets the sender and faculty record."""
+
+    send_email = forms.BooleanField(
+        required=False, initial=True, label="Also email the committee",
+        help_text="Committee members always see your message in their portal. Untick to skip the email copy.",
+    )
+
+    class Meta:
+        model = CommitteeAlert
+        fields = ["category", "assessment", "subject", "message"]
+        labels = {"category": "What is this about?", "assessment": "Related evaluation or observation (optional)",
+                  "message": "Details for the Assessment Committee"}
+        widgets = {"message": forms.Textarea(attrs={"rows": 6, "maxlength": 4000}),
+                   "subject": forms.TextInput(attrs={"maxlength": 160})}
+
+    def __init__(self, *args, faculty=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        from evaluations.models import Assessment
+        related = Assessment.objects.filter(Q(faculty=faculty) | Q(observer_requests__candidate=faculty, observer_requests__status="accepted")).select_related(
+            "faculty", "course", "cycle__semester").distinct() if faculty else Assessment.objects.none()
+        self.fields["assessment"].queryset = related
+        self.fields["assessment"].required = False
+        self.fields["assessment"].empty_label = "Not about a specific evaluation"
+        self.fields["assessment"].label_from_instance = lambda a: (
+            f"{'My evaluation' if a.faculty_id == getattr(faculty, 'pk', None) else 'Observing ' + a.faculty.display_name}"
+            f" · {a.course or 'Course not selected'} · {a.cycle.semester}"
+        )
+
+    def clean_message(self):
+        message = self.cleaned_data["message"].strip()
+        if not 5 <= len(message) <= 4000:
+            raise forms.ValidationError("Describe the issue in 5–4000 characters.")
+        return message
+
+
+class CommitteeAlertResolveForm(forms.Form):
+    committee_note = forms.CharField(
+        required=False, max_length=2000, label="Reply to faculty (optional)",
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
 
 
 class EvaluationTemplateForm(forms.Form):

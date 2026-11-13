@@ -25,6 +25,7 @@
     <div class="home-cycle-title"><strong>{{ evaluation_summary.semester_label }}</strong><span class="status-pill tone-{{ evaluation_summary.tone }}">{{ evaluation_summary.label }}</span></div>
     {% if evaluation_summary.any_deadline %}<p class="eyebrow faculty-deadline-heading">SEMESTER DEADLINES</p><div class="faculty-deadline-grid" aria-label="Semester deadlines">{% for row in evaluation_summary.deadlines %}<div class="figma-summary {% if row.passed %}is-passed{% endif %}"><span>{{ row.label|upper }}</span><strong>{{ row.value|date:'M j, Y'|default:'Not set' }}</strong>{% if row.passed %}<small>Passed</small>{% elif row.due_soon %}<small class="is-soon">Due soon</small>{% endif %}</div>{% endfor %}</div>{% endif %}
     <p>{{ evaluation_summary.description }}</p>
+    <p class="contact-committee-hint">Observation did not take place, or need the committee? <a class="text-link" href="{% url 'accounts:contact_committee' %}?category=observation_not_held">Contact the committee →</a></p>
     {% if evaluation_summary.observer or evaluation_summary.assessment.status == 'observation_scheduled' or evaluation_summary.assessment.status == 'form_pending' or evaluation_summary.assessment.status == 'signature_pending' or evaluation_summary.assessment.status == 'complete' %}
     <button class="evaluation-detail-preview" type="button" data-dialog-open="evaluation-details">
       <div><span>ASSIGNED OBSERVER</span><strong>{{ evaluation_summary.observer.display_name|default:'Observer assigned' }}</strong></div>

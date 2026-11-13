@@ -98,8 +98,9 @@ def committee_faculty(request):
 
 
 def _detail_extras(assessment):
-    """Hook for related records shown on the evaluation page (faculty alerts are added later)."""
-    return {}
+    """Related records shown on the evaluation page: faculty alerts about this evaluation."""
+    from .models import CommitteeAlert
+    return {"alerts": CommitteeAlert.objects.filter(assessment=assessment).select_related("faculty")}
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)

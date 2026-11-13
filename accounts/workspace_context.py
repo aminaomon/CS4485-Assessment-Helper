@@ -14,14 +14,19 @@ def workspace_context(request):
         entries = [("Dashboard", "admin_dashboard"), ("Faculty", "admin_faculty"), ("Courses & sections", "admin_courses"), ("Users & roles", "admin_accounts"), ("Data imports", "admin_imports")]
     elif roles.has_role(request.user, roles.ASSESSMENT_COMMITTEE):
         label, prefix = "ASSESSMENT COMMITTEE", "committee"
-        entries = [("Overview", "committee_dashboard"), ("Evaluation cycles", "committee_cycles"), ("Faculty members", "committee_faculty"), ("Observer assignments", "committee_assignments"), ("Reports", "committee_reports")]
+        entries = [("Overview", "committee_dashboard"), ("Evaluation cycles", "committee_cycles"), ("Faculty members", "committee_faculty"), ("Observer assignments", "committee_assignments"), ("Reports", "committee_reports"), ("Faculty alerts", "committee_alerts")]
     else:
         label, prefix, entries = "FACULTY WORKSPACE", "faculty", []
         try:
             name = get_faculty_for_user(request.user).display_name
         except FacultyLinkError:
             pass
+    open_alerts = 0
+    if prefix == "committee":
+        from .models import CommitteeAlert
+        open_alerts = CommitteeAlert.objects.filter(status=CommitteeAlert.Status.OPEN).count()
     return {
+        "committee_open_alerts": open_alerts,
         "unread_notice_count": WorkflowNotification.objects.filter(recipient=request.user, read_at__isnull=True).count(),
         "workspace_name": name, "workspace_initials": "".join(part[0] for part in name.split()[:2]).upper(),
         "workspace_label": label, "workspace_role": prefix,

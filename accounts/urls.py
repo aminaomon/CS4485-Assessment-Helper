@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
-from . import committee_review_views, faculty_figma_views, faculty_workflow_views, observation_report_views, notification_views, committee_controls_views, views, workspace_views
+from . import alert_views, committee_review_views, faculty_figma_views, faculty_workflow_views, observation_report_views, notification_views, committee_controls_views, views, workspace_views
 from .forms import LockoutAuthenticationForm
 
 app_name = "accounts"
@@ -62,6 +62,9 @@ urlpatterns = [
     path("dashboard/committee/faculty/", committee_review_views.committee_faculty, name="committee_faculty"),
     path("dashboard/committee/assessments/<int:assessment_id>/", committee_review_views.committee_assessment_detail, name="committee_assessment_detail"),
     path("dashboard/committee/surveys/<int:response_id>/", committee_review_views.committee_survey_response, name="committee_survey_response"),
+    path("dashboard/committee/alerts/", alert_views.committee_alerts, name="committee_alerts"),
+    path("dashboard/committee/alerts/<int:alert_id>/resolve/", alert_views.committee_alert_resolve, name="committee_alert_resolve"),
+    path("dashboard/faculty/contact-committee/", alert_views.contact_committee, name="contact_committee"),
     path("dashboard/committee/assessments/<int:assessment_id>/status/", workspace_views.committee_transition, name="committee_transition"),
     path("dashboard/committee/assessments/<int:assessment_id>/coordinate/", workspace_views.committee_coordinate_observer, name="committee_coordinate_observer"),
     path("dashboard/committee/assignments/", workspace_views.committee_assignments, name="committee_assignments"),

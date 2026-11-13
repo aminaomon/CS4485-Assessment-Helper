@@ -41,6 +41,7 @@
       <a href="{% url 'accounts:faculty_evaluation_signup' %}" {% if faculty_page == 'signup' %}aria-current="page"{% endif %}>Evaluation sign-up</a>
       <a href="{% url 'accounts:faculty_observation_requests' %}" {% if faculty_page == 'requests' %}aria-current="page"{% endif %}>Requests</a>
       <a href="{% url 'accounts:faculty_profile' %}" {% if faculty_page == 'profile' %}aria-current="page"{% endif %}>Profile</a>
+      <a href="{% url 'accounts:contact_committee' %}" {% if faculty_page == 'contact' %}aria-current="page"{% endif %}>Contact committee</a>
     </nav>
     {% endblock %}
     <div class="workspace">
@@ -53,6 +54,7 @@
           <a href="{% url 'accounts:faculty_evaluation_signup' %}" class="nav-item {% if faculty_page == 'signup' %}active{% endif %}">{% include 'accounts/_nav_icon.html' with icon='signup' %}<span>Evaluation sign-up</span></a>
           <a href="{% url 'accounts:faculty_observation_requests' %}" class="nav-item {% if faculty_page == 'requests' %}active{% endif %}">{% include 'accounts/_nav_icon.html' with icon='requests' %}<span>Observation requests</span></a>
           <a href="{% url 'accounts:faculty_profile' %}" class="nav-item {% if faculty_page == 'profile' %}active{% endif %}">{% include 'accounts/_nav_icon.html' with icon='profile' %}<span>Profile &amp; teaching history</span></a>
+          <a href="{% url 'accounts:contact_committee' %}" class="nav-item {% if faculty_page == 'contact' %}active{% endif %}">{% include 'accounts/_nav_icon.html' with icon='alert' %}<span>Contact committee</span></a>
         </nav></div>
         <a class="help-item {% if request.resolver_match.url_name == 'help' %}active{% endif %}" href="{% url 'accounts:help' %}?workspace=faculty">{% include 'accounts/_nav_icon.html' with icon='help' %}Help &amp; guidance</a>
       </aside>

@@ -1,0 +1,23 @@
+{% extends 'accounts/faculty_base.html' %}
+{% block title %}Contact the Assessment Committee{% endblock %}
+{% block faculty_content %}
+<div class="page-intro"><p class="breadcrumb">Faculty / Contact committee</p><h1>Contact the Assessment Committee</h1><p>Alert the committee at any time, for example if an observation did not take place or you need the committee to act on something.</p></div>
+<div class="contact-layout">
+  <form method="post" class="home-card portal-form contact-form">{% csrf_token %}
+    <div><p class="eyebrow">NEW MESSAGE</p><h2>What do you need?</h2></div>
+    {{ form.non_field_errors }}
+    {% for field in form %}{% if field.name == 'send_email' %}<label class="portal-checkbox">{{ field }} <span>{{ field.label }}</span></label><div class="field-help">{{ field.help_text }}</div>{% else %}<div class="portal-field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endif %}{% endfor %}
+    <div class="dialog-actions"><button class="primary-button" type="submit">Send to committee</button></div>
+  </form>
+  <aside class="home-card contact-history">
+    <div><p class="eyebrow">YOUR MESSAGES</p><h2>Sent to the committee</h2></div>
+    {% for alert in alerts %}
+    <div class="contact-history-row">
+      <div class="contact-history-title"><strong>{{ alert.subject }}</strong><span class="status-pill {% if alert.status == 'open' %}tone-amber{% else %}tone-green{% endif %}">{% if alert.status == 'open' %}Awaiting committee{% else %}Resolved{% endif %}</span></div>
+      <small>{{ alert.get_category_display }} · {{ alert.created_at|date:'M j, Y' }}</small>
+      {% if alert.committee_note %}<p class="committee-reply"><strong>Committee reply:</strong> {{ alert.committee_note }}</p>{% endif %}
+    </div>
+    {% empty %}<div class="request-empty"><strong>No messages yet</strong><p>Messages you send appear here with the committee's reply.</p></div>{% endfor %}
+  </aside>
+</div>
+{% endblock %}

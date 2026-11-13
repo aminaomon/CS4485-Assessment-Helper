@@ -35,7 +35,7 @@ def _send_email(notification_id):
         WorkflowNotification.objects.filter(pk=notification_id).update(email_attempted_at=timezone.now())
 
 
-def notify_user(user, *, key, title, message, action_url=""):
+def notify_user(user, *, key, title, message, action_url="", email=True):
     if user is None or not user.is_active:
         return None
     if action_url and not action_url.startswith("/") or action_url.startswith("//"):
@@ -44,7 +44,7 @@ def notify_user(user, *, key, title, message, action_url=""):
         recipient=user, dedupe_key=str(key)[:160],
         defaults={"title": title[:160], "message": message, "action_url": action_url[:250]},
     )
-    if created and user.email:
+    if created and email and user.email:
         transaction.on_commit(partial(_send_email, notification.pk))
     return notification
 
@@ -54,12 +54,12 @@ def notify_faculty(faculty, **kwargs):
     return notify_user(link.account if link else None, **kwargs)
 
 
-def notify_committee(*, key, title, message, action_url=""):
+def notify_committee(*, key, title, message, action_url="", email=True):
     """Notify every active Assessment Committee member (in-app, with optional email)."""
     from django.contrib.auth import get_user_model
     from . import roles
     members = get_user_model().objects.filter(groups__name=roles.ASSESSMENT_COMMITTEE, is_active=True).distinct()
-    return [notify_user(member, key=key, title=title, message=message, action_url=action_url) for member in members]
+    return [notify_user(member, key=key, title=title, message=message, action_url=action_url, email=email) for member in members]
 
 
 def notify_committee_of_evaluation(assessment, *, stage, message):

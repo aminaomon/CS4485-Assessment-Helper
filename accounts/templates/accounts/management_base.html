@@ -8,6 +8,7 @@
     <a href="{% url 'accounts:committee_faculty' %}" {% if request.resolver_match.url_name == 'committee_faculty' %}aria-current="page"{% endif %}>Faculty members</a>
     <a href="{% url 'accounts:committee_assignments' %}" {% if 'assignment' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Observer assignments</a>
     <a href="{% url 'accounts:committee_reports' %}" {% if 'report' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Reports</a>
+    <a href="{% url 'accounts:committee_alerts' %}" {% if 'alert' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Faculty alerts{% if committee_open_alerts %} ({{ committee_open_alerts }}){% endif %}</a>
   {% else %}
     <a href="{% url 'accounts:admin_dashboard' %}" {% if request.resolver_match.url_name == 'admin_dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
     <a href="{% url 'accounts:admin_faculty' %}" {% if 'faculty' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Faculty</a>
@@ -29,6 +30,7 @@
         <a class="nav-item {% if request.resolver_match.url_name == 'committee_faculty' %}active{% endif %}" href="{% url 'accounts:committee_faculty' %}">{% include 'accounts/_nav_icon.html' with icon='faculty' %}<span>Faculty members</span></a>
         <a class="nav-item {% if 'assignment' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:committee_assignments' %}">{% include 'accounts/_nav_icon.html' with icon='assignments' %}<span>Observer assignments</span></a>
         <a class="nav-item {% if 'report' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:committee_reports' %}">{% include 'accounts/_nav_icon.html' with icon='reports' %}<span>Reports</span></a>
+        <a class="nav-item {% if 'alert' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:committee_alerts' %}">{% include 'accounts/_nav_icon.html' with icon='alert' %}<span>Faculty alerts</span>{% if committee_open_alerts %}<span class="nav-count" aria-label="{{ committee_open_alerts }} open">{{ committee_open_alerts }}</span>{% endif %}</a>
       </nav>
     {% else %}
       <p class="workspace-label">ADMINISTRATION</p>

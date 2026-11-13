@@ -34,7 +34,7 @@ from . import roles, security
 from .decorators import role_required
 from .faculty_link import FacultyLinkError, get_faculty_for_user
 from .forms import AccountCreateForm, AccountEditForm, CourseRecordForm, CycleRecordForm, FacultyRecordForm, SemesterFilterForm, SurveyConfigurationForm
-from .models import FacultyAccountLink, SecurityEvent
+from .models import CommitteeAlert, FacultyAccountLink, SecurityEvent
 
 
 def _page(request, queryset):
@@ -187,6 +187,7 @@ def committee_overview(request):
         "complete_count": sum(row["cycle"].status == "complete" for row in rows),
         "survey": survey, "deadlines": semester_deadlines(semester),
         "submitted_forms": [row for row in rows if row["report"] is not None],
+        "open_alert_count": CommitteeAlert.objects.filter(status=CommitteeAlert.Status.OPEN).count(),
         "survey_count": semester_survey_responses(semester).count() if semester else 0,
         "kpis": semester_kpis(semester), "matching_shortfalls": shortfalls,
     })
