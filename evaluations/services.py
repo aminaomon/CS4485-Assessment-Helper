@@ -35,6 +35,23 @@ def reference_time(at=None):
     return at
 
 
+def _no_cycle_reason(today):
+    """Say which semester is (or isn't) in session, so the page never looks empty between terms."""
+    from courses.models import Semester
+    current = Semester.objects.filter(starts_on__lte=today, ends_on__gte=today).order_by("-starts_on").first()
+    if current is not None:
+        return (f"You don't have an evaluation cycle in {current.code}. If you expected one, "
+                "contact the Assessment Committee.")
+    previous = Semester.objects.filter(ends_on__lt=today).order_by("-ends_on").first()
+    upcoming = Semester.objects.filter(starts_on__gt=today).order_by("starts_on").first()
+    parts = ["No semester is in session today."]
+    if previous is not None:
+        parts.append(f"{previous.code} ended on {previous.ends_on:%B %-d, %Y}.")
+    if upcoming is not None:
+        parts.append(f"{upcoming.code} starts on {upcoming.starts_on:%B %-d, %Y}; sign-up opens once your cycle is created.")
+    return " ".join(parts)
+
+
 def evaluation_eligibility(faculty, *, at=None):
     """The existing current-semester cycle is authoritative for eligibility.
 
@@ -56,7 +73,7 @@ def evaluation_eligibility(faculty, *, at=None):
         .first()
     )
     if cycle is None:
-        return EligibilityDecision(False, "No evaluation cycle is open for the current semester.")
+        return EligibilityDecision(False, _no_cycle_reason(today))
     if cycle.status == EvaluationCycle.Status.COMPLETE:
         return EligibilityDecision(False, "This evaluation cycle is already complete.", cycle)
     if cycle.status not in (EvaluationCycle.Status.DUE, EvaluationCycle.Status.ACTIVE):

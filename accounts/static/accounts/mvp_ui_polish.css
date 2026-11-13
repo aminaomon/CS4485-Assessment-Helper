@@ -284,3 +284,10 @@
 
 /* A form that is being submitted: show it is busy and block repeat clicks visually. */
 form.is-submitting button[type="submit"], form.is-submitting button:not([type]) { opacity: .7; cursor: progress; }
+
+/* Neutral information banner (not green: green means done / success). */
+.workflow-message.info { border-color: var(--select-border); background: var(--select-soft); color: #22476a; }
+.workflow-message.info a { color: inherit; text-decoration: underline; }
+/* "Class" markers on the sign-up calendar are information, not success. */
+.calendar-class-marker { color: #4c5f53 !important; }
+.calendar-class-dot { background: #6f7b74 !important; }
