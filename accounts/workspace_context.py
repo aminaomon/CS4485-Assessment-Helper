@@ -22,11 +22,15 @@ def workspace_context(request):
         except FacultyLinkError:
             pass
     open_alerts = 0
+    own_faculty = None
     if prefix == "committee":
+        from evaluations.authorization import own_faculty_id
         from .models import CommitteeAlert
         open_alerts = CommitteeAlert.objects.filter(status=CommitteeAlert.Status.OPEN).count()
+        own_faculty = own_faculty_id(request.user)  # Committee members who are also faculty can't act on their own records.
     return {
         "committee_open_alerts": open_alerts,
+        "committee_own_faculty_id": own_faculty,
         "unread_notice_count": WorkflowNotification.objects.filter(recipient=request.user, read_at__isnull=True).count(),
         "workspace_name": name, "workspace_initials": "".join(part[0] for part in name.split()[:2]).upper(),
         "workspace_label": label, "workspace_role": prefix,

@@ -112,6 +112,10 @@ def committee_alert_resolve(request, alert_id):
     alert = get_object_or_404(CommitteeAlert.objects.select_related("assessment"), pk=alert_id)
     back = request.POST.get("return_status", "open")
     back = back if back in dict(ALERT_FILTERS) else "open"
+    from evaluations.authorization import WorkflowDenied, own_faculty_id
+    own = own_faculty_id(request.user)
+    if own is not None and (alert.faculty_id == own or (alert.assessment is not None and alert.assessment.faculty_id == own)):
+        raise WorkflowDenied("You can't resolve an alert about yourself or your own evaluation. Another committee member will handle it.")
     form = CommitteeAlertResolveForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Keep the reply under 2000 characters.")

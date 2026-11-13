@@ -30,9 +30,33 @@ def is_committee(user):
     return user is not None and has_role(user, ASSESSMENT_COMMITTEE)
 
 
+def own_faculty_id(user):
+    """The faculty record linked to this account, or None (committee-only accounts have none)."""
+    if user is None or not user.is_authenticated:
+        return None
+    try:
+        return get_faculty_for_user(user).pk
+    except FacultyLinkError:
+        return None
+
+
+def owns_assessment(user, assessment):
+    return assessment is not None and own_faculty_id(user) == assessment.faculty_id
+
+
+def acts_as_committee(user, assessment):
+    """Committee rights apply to everyone's evaluation except your own (conflict of interest)."""
+    return is_committee(user) and not owns_assessment(user, assessment)
+
+
+def require_not_own(user, assessment, message="You can't review or act on your own evaluation as a committee member. Another committee member will handle it."):
+    if owns_assessment(user, assessment):
+        raise WorkflowDenied(message)
+
+
 def require_workflow_actor(user, assessment):
-    """Committee members act by account role, independently of faculty links."""
-    if not is_committee(user):
+    """Committee members act by account role, independently of faculty links, except on their own evaluation."""
+    if not acts_as_committee(user, assessment):
         require_owner(user, assessment)
 
 
@@ -44,13 +68,13 @@ def require_status_actor(user, assessment, new_status):
     """Committee prepares, schedules and flags overdue work (and resumes it);
     the evaluated faculty member submits the form and signs."""
     require_workflow_actor(user, assessment)
-    if new_status in ("candidates_ready", "needs_ac") and not is_committee(user):
+    if new_status in ("candidates_ready", "needs_ac") and not acts_as_committee(user, assessment):
         raise WorkflowDenied("Only the Assessment Committee can prepare or escalate candidates.")
     from .services import ALLOWED_STATUS_TRANSITIONS
 
     if not isinstance(new_status, str) or new_status not in ALLOWED_STATUS_TRANSITIONS.get(assessment.status, set()):
         return  # The service rejects invalid transitions with a conflict.
-    if (new_status in COMMITTEE_STATUSES or assessment.status in ("overdue", "needs_ac")) and not is_committee(user):
+    if (new_status in COMMITTEE_STATUSES or assessment.status in ("overdue", "needs_ac")) and not acts_as_committee(user, assessment):
         raise WorkflowDenied("Only the Assessment Committee can make this workflow change.")
     if new_status in OWNER_STATUSES:
         require_owner(user, assessment)
@@ -72,7 +96,7 @@ def require_request_actor(user, row, new_status):
 
 
 def request_read_scope(user, assessment):
-    if can_audit(user):
+    if can_audit(user) and not owns_assessment(user, assessment):
         return "audit", None
     faculty = require_faculty(user)
     if assessment.faculty_id == faculty.pk:

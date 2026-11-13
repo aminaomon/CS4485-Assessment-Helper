@@ -128,12 +128,13 @@ def release_observer(user, assessment, *, reason=""):
     The accepted request is cancelled (kept as history), the selected offer is withdrawn, and the evaluation
     returns to "Candidates ready". Not allowed once the observer has submitted the evaluation form.
     """
-    from evaluations.authorization import is_committee
+    from evaluations.authorization import acts_as_committee, owns_assessment
     from evaluations.models import ObservationReport
 
     current = _lock_assessment(assessment)
-    if not is_committee(user):
-        raise WorkflowDenied("Only the Assessment Committee can release an observer.")
+    if not acts_as_committee(user, current):
+        raise WorkflowDenied("You can't release the observer on your own evaluation." if owns_assessment(user, current)
+                             else "Only the Assessment Committee can release an observer.")
     if current.status not in RELEASABLE_STATUSES:
         raise InvitationError("An observer can only be released after one is confirmed and before the evaluation form is submitted.")
     if ObservationReport.objects.filter(assessment=current).exists():

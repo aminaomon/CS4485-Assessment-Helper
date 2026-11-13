@@ -209,8 +209,14 @@ def committee_cycles(request):
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
 def cycle_edit(request, cycle_id=None):
+    from evaluations.authorization import own_faculty_id
     cycle = get_object_or_404(EvaluationCycle, pk=cycle_id) if cycle_id else None
+    own = own_faculty_id(request.user)
+    if cycle is not None and own is not None and cycle.faculty_id == own:
+        raise WorkflowDenied("You can't edit your own evaluation cycle. Another committee member will handle it.")
     form = CycleRecordForm(request.POST or None, instance=cycle)
+    if request.method == "POST" and form.is_valid() and own is not None and form.cleaned_data["faculty"].pk == own:
+        form.add_error("faculty", "You can't create or move an evaluation cycle onto your own faculty record.")
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "Evaluation cycle saved.")
@@ -236,7 +242,9 @@ def committee_transition(request, assessment_id):
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
 def committee_coordinate_observer(request, assessment_id):
+    from evaluations.authorization import require_not_own
     assessment = get_object_or_404(Assessment.objects.select_related("faculty", "course"), pk=assessment_id)
+    require_not_own(request.user, assessment)
     if request.method == "POST":
         try:
             chosen = request.POST.getlist("candidate_ids") or [request.POST.get("candidate_id")]

@@ -14,6 +14,7 @@ from evaluations.models import Assessment, EvaluationCycle, EvaluationTemplate, 
 from evaluations.presentation import STATUS_COPY, semester_label
 from evaluations.surveys import answer_rows, assessment_survey_responses, survey_assessment
 from faculty.models import Faculty
+from evaluations.authorization import require_not_own
 from observations.invitations import RELEASABLE_STATUSES
 from observations.models import ObserverRequest
 
@@ -113,6 +114,7 @@ def _detail_extras(assessment):
 def committee_assessment_detail(request, assessment_id):
     assessment = get_object_or_404(
         Assessment.objects.select_related("faculty__account_link__account", "course", "cycle__semester"), pk=assessment_id)
+    require_not_own(request.user, assessment)
     semester = assessment.cycle.semester
     report = ObservationReport.objects.select_related("observer", "assessment__cycle__semester").filter(assessment=assessment).first()
     template = EvaluationTemplate.objects.filter(semester=semester).first()
@@ -138,6 +140,7 @@ def committee_assessment_detail(request, assessment_id):
 def committee_survey_response(request, response_id):
     response = get_object_or_404(SurveyResponse.objects.select_related("faculty", "submitted_by"), pk=response_id)
     assessment = survey_assessment(response)
+    require_not_own(request.user, assessment)
     return render(request, "accounts/committee_survey_response.html", {
         "response": response, "assessment": assessment, "answers": answer_rows(response),
         "semester": assessment.cycle.semester if assessment else None,

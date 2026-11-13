@@ -12,7 +12,9 @@
     </div>
     <p class="record-text">{{ alert.message|linebreaksbr }}</p>
     {% if alert.assessment %}<a class="text-link" href="{% url 'accounts:committee_assessment_detail' alert.assessment.pk %}">Related evaluation: {{ alert.assessment.faculty.display_name }} · {{ alert.assessment.course|default:'course not selected' }} →</a>{% endif %}
-    {% if alert.status == 'resolved' %}
+    {% if committee_own_faculty_id and alert.faculty_id == committee_own_faculty_id or committee_own_faculty_id and alert.assessment.faculty_id == committee_own_faculty_id %}
+      <p class="workflow-note own-record-note">This alert is about you or your own evaluation, so another committee member will respond.</p>
+    {% elif alert.status == 'resolved' %}
       <div class="figma-summary"><span>RESOLVED {{ alert.resolved_at|date:'M j, Y' }}{% if alert.resolved_by %} BY {{ alert.resolved_by.get_full_name|default:alert.resolved_by.username|upper }}{% endif %}</span><strong>{{ alert.committee_note|default:'No reply was added.' }}</strong></div>
       <form method="post" action="{% url 'accounts:committee_alert_resolve' alert.pk %}" class="dialog-actions">{% csrf_token %}<input type="hidden" name="return_status" value="{{ selected }}"><button class="secondary-button" name="action" value="reopen">Reopen</button></form>
     {% else %}
