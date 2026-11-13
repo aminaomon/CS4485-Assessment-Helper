@@ -21,11 +21,10 @@ def eligibility_accuracy(assessments):
     """
     from observations.eligibility import EligibilityPolicy, assess_observer_eligibility
     from observations.matching import available_options
-    from faculty.models import Faculty
 
     assigned = ObserverRequest.objects.filter(
         assessment__in=assessments, status="accepted"
-    ).select_related("assessment__faculty", "assessment__course", "assessment__cycle__semester")
+    ).select_related("assessment__faculty", "assessment__course", "assessment__cycle__semester", "candidate")
 
     total = 0
     correct = 0
@@ -33,9 +32,7 @@ def eligibility_accuracy(assessments):
         assessment = request.assessment
         if assessment.course_id is None:
             continue
-        candidate = Faculty.objects.filter(pk=request.candidate_id).first()
-        if candidate is None:
-            continue
+        candidate = request.candidate
         total += 1
         try:
             result = assess_observer_eligibility(
@@ -64,14 +61,14 @@ def semester_kpis(semester):
     observers_used = assigned.values("candidate_id").distinct().count()
     from .surveys import survey_progress
     surveys = survey_progress(semester)
-    unmatched = sum(
-        not assessment.observer_requests.filter(status="accepted").exists()
-        for assessment in assessments
-    )
+    unmatched = assessments.exclude(observer_requests__status="accepted").count()
     missing = assessments.filter(observation_missed=True).count()
     # Count match sufficiency with actual recommendations (no invented matches).
-    from observations.matching import strict_recommendations
-    counts = [strict_recommendations(a)[1] for a in assessments.select_related("course", "faculty", "cycle__semester") if a.course_id]
+    from observations.matching import semester_candidates, strict_recommendations
+    pool = semester_candidates(semester) if semester else []
+    recommendation_counts = {a.pk: strict_recommendations(a, pool)[1]
+                             for a in assessments.select_related("course", "faculty", "cycle__semester") if a.course_id}
+    counts = list(recommendation_counts.values())
     sufficiency = round(sum(min(5, c) for c in counts) / (5 * len(counts)) * 100, 1) if counts else 0.0
     rank_groups = {}
     for cycle in cycles.select_related("faculty"):
@@ -99,6 +96,8 @@ def semester_kpis(semester):
         "survey_count": surveys["received"],
         "survey_progress": surveys,
         "recommendation_sufficiency_rate": sufficiency,
+        # Per-assessment verified match counts, reused by the overview's matching alerts.
+        "recommendation_counts": recommendation_counts,
         "overdue": cycles.filter(status="due", due_date__lt=timezone.localdate()).count() if semester else 0,
         # Live self-consistency proxy; see eligibility_accuracy() for the spec caveat.
         "eligibility_accuracy": eligibility_accuracy(assessments),

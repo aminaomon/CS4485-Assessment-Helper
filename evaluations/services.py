@@ -74,7 +74,7 @@ def evaluation_eligibility(faculty, *, at=None):
 SIGNUP_DUE_SOON_DAYS = 3
 
 
-def signup_deadline_state(cycle, *, at=None):
+def signup_deadline_state(cycle, *, at=None, signed_up=None):
     """Deadline state for reminders and committee reporting.
 
     Returns one of: none (no cycle/deadline), closed (cycle complete),
@@ -85,7 +85,8 @@ def signup_deadline_state(cycle, *, at=None):
         return "none"
     if cycle.status == EvaluationCycle.Status.COMPLETE:
         return "closed"
-    if Assessment.objects.filter(cycle=cycle).exists():
+    # Callers that already loaded the assessment pass signed_up to skip the lookup.
+    if signed_up if signed_up is not None else Assessment.objects.filter(cycle=cycle).exists():
         return "signed_up"
     deadline = cycle.semester.signup_deadline
     if deadline is None:

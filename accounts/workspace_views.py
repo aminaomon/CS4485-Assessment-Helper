@@ -124,11 +124,17 @@ def _search_context(request):
 
 
 def _cycle_rows(semester, query="", state=""):
-    cycles = EvaluationCycle.objects.filter(semester=semester).select_related("faculty", "semester", "assessment__course")
+    cycles = EvaluationCycle.objects.filter(semester=semester).select_related(
+        "faculty__account_link__account", "semester", "assessment__course")
     if query:
         cycles = cycles.filter(pk__in=EvaluationCycle.objects.filter(semester=semester).filter(cycle_search_filter(query)).values("pk"))
     reports = {report.assessment_id: report for report in ObservationReport.objects.filter(
         assessment__cycle__semester=semester).select_related("observer")}
+    # One query for every class taught this semester, grouped by (faculty, course), instead of one per row.
+    taught = {}
+    for item in TeachingAssignment.objects.filter(section__semester=semester).select_related(
+            "section").prefetch_related("section__meetings"):
+        taught.setdefault((item.faculty_id, item.section.course_id), []).append(item)
     rows = []
     for cycle in cycles:
         assessment = getattr(cycle, "assessment", None)
@@ -139,18 +145,14 @@ def _cycle_rows(semester, query="", state=""):
         else:
             label, tone, next_action = "Not signed up", "neutral", "Complete evaluation sign-up"
         rank_state, _ = due_state(cycle.faculty, cycle.semester)
-        overdue = signup_deadline_state(cycle) == "overdue" or (rank_state == "overdue" and cycle.status != EvaluationCycle.Status.COMPLETE)
+        overdue = signup_deadline_state(cycle, signed_up=assessment is not None) == "overdue" or (rank_state == "overdue" and cycle.status != EvaluationCycle.Status.COMPLETE)
         if overdue:
             label, tone, next_action = ("Sign-up overdue", "rust", "Follow up on missed sign-up") if assessment is None else ("Evaluation overdue", "rust", "Complete or resolve outstanding observation")
         sections = []
         if assessment and assessment.course_id:
-            related = TeachingAssignment.objects.filter(
-                faculty=cycle.faculty,
-                section__course=assessment.course,
-                section__semester=cycle.semester,
-            ).select_related("section").prefetch_related("section__meetings")
-            sections = [{"number": a.section.number, "meetings": list(a.section.meetings.all())} for a in related]
-        link = FacultyAccountLink.objects.select_related("account").filter(faculty=cycle.faculty).first()
+            sections = [{"number": a.section.number, "meetings": list(a.section.meetings.all())}
+                        for a in taught.get((cycle.faculty_id, assessment.course_id), [])]
+        link = getattr(cycle.faculty, "account_link", None)
         report = reports.get(assessment.pk) if assessment else None
         row = {"cycle": cycle, "assessment": assessment, "label": label, "tone": tone,
                "next_action": next_action, "overdue": overdue, "report": report,
@@ -171,11 +173,12 @@ def committee_overview(request):
     search = _search_context(request)
     visible_rows = _cycle_rows(semester, search["query"], search["state"]) if search["query"] or search["state"] else rows
     survey = SurveyConfiguration.objects.filter(semester=semester).first() if semester else None
+    kpis = semester_kpis(semester)
     shortfalls = []
     for row in rows:
         assessment = row["assessment"]
         if assessment and assessment.status in ("signed_up", "candidates_ready", "needs_ac") and assessment.course_id:
-            _, available_count = strict_recommendations(assessment)
+            available_count = kpis["recommendation_counts"][assessment.pk]
             if available_count < 5:
                 shortfalls.append({"assessment": assessment, "available": available_count})
     return render(request, "accounts/committee_dashboard.html", {
@@ -189,7 +192,7 @@ def committee_overview(request):
         "submitted_forms": sorted((row for row in rows if row["report"] is not None),
                                   key=lambda row: row["report"].submitted_at, reverse=True),
         "survey_count": semester_survey_responses(semester).count() if semester else 0,
-        "kpis": semester_kpis(semester), "matching_shortfalls": shortfalls,
+        "kpis": kpis, "matching_shortfalls": shortfalls,
     })
 
 

@@ -73,18 +73,26 @@ def available_options(assessment, candidate):
     return clear
 
 
-def strict_recommendations(assessment):
-    """Return up to five matches and the full count, never padded with guesses."""
+def semester_candidates(semester):
+    """Active faculty who signed up this semester, the observer pool for every evaluation in it."""
+    candidate_ids = Faculty.objects.filter(
+        assessments__cycle__semester=semester, account_link__account__is_active=True,
+    ).values_list("pk", flat=True).distinct()
+    return list(Faculty.objects.filter(pk__in=list(candidate_ids)).order_by("display_name"))
+
+
+def strict_recommendations(assessment, pool=None):
+    """Return up to five matches and the full count, never padded with guesses.
+
+    `pool` is an optional semester_candidates() list for the assessment's semester, so callers
+    scoring many evaluations look the pool up once.
+    """
     course = assessment.course
     if course is None or not course.department or not assessment.faculty.department or not course.course_level:
         return [], 0
-    candidate_ids = list(
-        Faculty.objects.filter(
-            assessments__cycle__semester=assessment.cycle.semester,
-            account_link__account__is_active=True,
-        ).exclude(pk=assessment.faculty_id).values_list("pk", flat=True).distinct()
-    )
-    candidates = list(Faculty.objects.filter(pk__in=candidate_ids).order_by("display_name"))
+    if pool is None:
+        pool = semester_candidates(assessment.cycle.semester)
+    candidates = [candidate for candidate in pool if candidate.pk != assessment.faculty_id]
     if not candidates:
         return [], 0
     result = assess_observer_eligibility(
