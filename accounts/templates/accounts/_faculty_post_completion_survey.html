@@ -2,7 +2,7 @@
   <form method="post" class="dialog-content figma-survey-form">
     {% csrf_token %}<input type="hidden" name="survey_key" value="{{ record.key }}">
     <div class="dialog-heading">
-      <div><p class="eyebrow">{{ survey_role|upper }} · POST-COMPLETION</p><h2 id="survey-title-{{ record.key }}">Observation Survey</h2><p class="workflow-note">{{ survey_description }}</p></div>
+      <div><p class="eyebrow">{{ survey_role|upper }} · POST-COMPLETION</p><h2 id="survey-title-{{ record.key }}">Observation Survey</h2><p class="workflow-note">{{ survey_description }}{% if record.survey_deadline.value %} · Submit by {{ record.survey_deadline.value|date:'M j, Y, g:i A' }}{% endif %}</p></div>
       <button class="dialog-close" type="button" data-dialog-close aria-label="Close survey">×</button>
     </div>
     <fieldset class="survey-role-card"><legend>What was your role in this observation?</legend><div class="survey-role-option selected"><strong>✓ {{ survey_role|title }}</strong><span>{% if survey_role == 'observer' %}I observed and evaluated another Faculty member.{% else %}I was the Faculty member being observed and evaluated.{% endif %}</span></div><p>This required role is selected from the observation record and cannot be changed for this survey.</p></fieldset>

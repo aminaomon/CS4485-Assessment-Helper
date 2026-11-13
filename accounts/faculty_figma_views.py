@@ -7,6 +7,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 
 from evaluations.authorization import WorkflowDenied
+from evaluations.deadlines import deadline_state, survey_closed
 from evaluations.models import Assessment, EvaluationCycle, SurveyResponse
 from evaluations.presentation import STATUS_COPY, semester_label as _semester_label
 from evaluations.services import (
@@ -29,10 +30,13 @@ def _survey_state(request):
     return set(SurveyResponse.objects.filter(submitted_by=request.user).values_list("survey_key", flat=True))
 
 
-def _handle_survey_post(request, valid_keys, redirect_name):
+def _handle_survey_post(request, valid_keys, redirect_name, closed_keys=()):
     if request.method != "POST":
         return None
     key = request.POST.get("survey_key", "")
+    if key in closed_keys:
+        messages.error(request, "The survey deadline has passed, so new responses are no longer accepted. Contact the Assessment Committee if you need help.")
+        return redirect(redirect_name)
     if key not in valid_keys:
         messages.error(request, "That survey is not available for this record.")
         return redirect(redirect_name)
@@ -274,7 +278,7 @@ def faculty_my_evaluations(request):
         .order_by("-semester__starts_on", "-pk")
     )
     records = []
-    valid_keys = set()
+    valid_keys, closed_keys = set(), set()
     completed_surveys = _survey_state(request)
     for cycle in cycles:
         assessment = getattr(cycle, "assessment", None)
@@ -283,9 +287,15 @@ def faculty_my_evaluations(request):
         )
         key = f"observee-{cycle.pk}"
         survey_available = bool(assessment) and (is_complete or bool(cycle.semester.observation_deadline and timezone.now() >= cycle.semester.observation_deadline))
+        closed = survey_available and survey_closed(cycle.semester) and key not in completed_surveys
+        if closed:
+            closed_keys.add(key)
+            survey_available = False
         if survey_available:
             valid_keys.add(key)
         records.append({
+            "survey_closed": closed,
+            "survey_deadline": deadline_state(cycle.semester.survey_deadline),
             "key": key,
             "semester": _semester_label(cycle.semester),
             "course": assessment.course if assessment else None,
@@ -296,7 +306,7 @@ def faculty_my_evaluations(request):
             "due_date": cycle.due_date,
         })
 
-    response = _handle_survey_post(request, valid_keys, "accounts:faculty_my_evaluations")
+    response = _handle_survey_post(request, valid_keys, "accounts:faculty_my_evaluations", closed_keys)
     if response:
         return response
     context["records"] = records
@@ -320,16 +330,23 @@ def faculty_my_observations(request):
         .order_by("-sent_at", "-pk")
     )
     records = []
-    valid_keys = set()
+    valid_keys, closed_keys = set(), set()
     completed_surveys = _survey_state(request)
     for invitation in invitations:
         assessment = invitation.assessment
+        semester = assessment.cycle.semester
         is_complete = assessment.status == Assessment.Status.COMPLETE
         key = f"observer-{invitation.pk}"
-        survey_available = is_complete or bool(assessment.cycle.semester.observation_deadline and timezone.now() >= assessment.cycle.semester.observation_deadline)
+        survey_available = is_complete or bool(semester.observation_deadline and timezone.now() >= semester.observation_deadline)
+        closed = survey_available and invitation.status == ObserverRequest.Status.ACCEPTED and survey_closed(semester) and key not in completed_surveys
+        if closed:
+            closed_keys.add(key)
+            survey_available = False
         if survey_available and invitation.status == ObserverRequest.Status.ACCEPTED:
             valid_keys.add(key)
         records.append({
+            "survey_closed": closed,
+            "survey_deadline": deadline_state(semester.survey_deadline),
             "key": key,
             "invitation": invitation,
             "assessment": assessment,
@@ -338,7 +355,7 @@ def faculty_my_observations(request):
             "survey_completed": key in completed_surveys,
         })
 
-    response = _handle_survey_post(request, valid_keys, "accounts:faculty_my_observations")
+    response = _handle_survey_post(request, valid_keys, "accounts:faculty_my_observations", closed_keys)
     if response:
         return response
     context["records"] = records

@@ -93,11 +93,42 @@ class CycleRecordForm(forms.ModelForm):
         widgets = {"due_date": forms.DateInput(attrs={"type": "date"})}
 
 
+DATETIME_WIDGET = {"attrs": {"type": "datetime-local"}, "format": "%Y-%m-%dT%H:%M"}
+
+
 class SurveyConfigurationForm(forms.ModelForm):
+    """Survey wording shown to faculty, plus the semester's survey deadline."""
+    survey_deadline = forms.DateTimeField(
+        required=False, label="Survey deadline",
+        help_text="Faculty cannot submit the post-completion survey after this date and time. Leave blank to keep it open.",
+        widget=forms.DateTimeInput(**DATETIME_WIDGET),
+    )
+
     class Meta:
         model = SurveyConfiguration
         fields = ["system_experience", "overall_feedback"]
-        widgets = {name: forms.Textarea(attrs={"rows": 4}) for name in fields}
+        labels = {
+            "system_experience": "System Experience introduction",
+            "overall_feedback": "Overall Feedback introduction",
+        }
+        help_texts = {
+            "system_experience": "Shown above questions 1–8 (sign-up, navigation, documents, notifications and forms).",
+            "overall_feedback": "Shown above questions 9–11 (satisfaction, what worked well and suggested improvements).",
+        }
+        widgets = {name: forms.Textarea(attrs={"rows": 3}) for name in fields}
+
+    def __init__(self, *args, semester=None, **kwargs):
+        self.semester = semester
+        super().__init__(*args, **kwargs)
+        if semester is not None and not self.is_bound:
+            self.fields["survey_deadline"].initial = semester.survey_deadline
+        self.order_fields(["survey_deadline", "system_experience", "overall_feedback"])
+
+    def clean_survey_deadline(self):
+        value = self.cleaned_data.get("survey_deadline")
+        if value and self.semester is not None and self.semester.signup_deadline and value <= self.semester.signup_deadline:
+            raise forms.ValidationError("Survey deadline must follow the sign-up deadline.")
+        return value
 
 
 class SemesterFilterForm(forms.Form):
@@ -127,13 +158,24 @@ class LockoutAuthenticationForm(AuthenticationForm):
 
 
 class SemesterDeadlinesForm(forms.ModelForm):
+    """The three faculty-facing deadlines, plus the optional observation window."""
+
     class Meta:
         model = Semester
-        fields = ["signup_deadline", "observation_deadline", "feedback_deadline"]
-        widgets = {
-            name: forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M")
-            for name in fields
+        fields = ["signup_deadline", "feedback_deadline", "survey_deadline", "observation_deadline"]
+        labels = {
+            "signup_deadline": "1. Sign-up deadline",
+            "feedback_deadline": "2. Evaluation form submission deadline",
+            "survey_deadline": "3. Survey deadline",
+            "observation_deadline": "Observation window closes (optional)",
         }
+        help_texts = {
+            "signup_deadline": "Faculty cannot sign up or change availability after this time.",
+            "feedback_deadline": "Observers submit the signed evaluation form, and observees complete their reflection and signature, by this time.",
+            "survey_deadline": "Observees and observers submit the post-completion survey by this time. Late surveys are not accepted.",
+            "observation_deadline": "Classroom observations should take place by this time. Surveys also open once it passes.",
+        }
+        widgets = {name: forms.DateTimeInput(**DATETIME_WIDGET) for name in fields}
 
 
 class EvaluationTemplateForm(forms.Form):

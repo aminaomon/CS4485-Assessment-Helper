@@ -7,8 +7,9 @@
   <div class="figma-record-list">
     {% for record in records %}
     <div class="figma-record-row">
-      <div><p><strong>{{ record.semester }}{% if record.course %} · {{ record.course }}{% endif %}</strong></p><p class="meta">{% if record.complete %}Completed evaluation · Documents and signatures complete{% else %}Current evaluation · Survey opens after the observation period{% endif %}</p></div>
+      <div><p><strong>{{ record.semester }}{% if record.course %} · {{ record.course }}{% endif %}</strong></p><p class="meta">{% if record.complete %}Completed evaluation · Documents and signatures complete{% else %}Current evaluation · Survey opens after the observation period{% endif %}{% if record.survey_deadline.value and not record.survey_completed %} · Survey {% if record.survey_closed %}closed{% else %}due{% endif %} {{ record.survey_deadline.value|date:'M j, Y' }}{% endif %}</p></div>
       {% if record.survey_completed %}<span class="status-pill tone-green">Survey Completed</span>
+      {% elif record.survey_closed %}<span class="status-pill tone-rust">Survey Closed</span>
       {% elif record.survey_available %}<button class="primary-button" type="button" data-dialog-open="survey-{{ record.key }}">Complete Survey</button>
       {% else %}<span class="status-pill tone-neutral">Not Yet Available</span>{% endif %}
     </div>

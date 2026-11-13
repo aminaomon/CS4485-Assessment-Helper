@@ -142,10 +142,24 @@
 .record-search select { min-height: 42px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--text); font: inherit; font-size: 13px; }
 .record-search-field input:focus, .record-search select:focus { outline: 2px solid #9fb8ab; outline-offset: 1px; }
 .record-search-count { margin: 0; padding: 12px 24px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 12px; }
-.course-chip { display: inline-block !important; margin: 0 6px 4px 0 !important; padding: 2px 8px; border-radius: 999px; background: var(--muted-bg); }
+.course-chip { white-space: nowrap; display: inline-block !important; margin: 0 6px 4px 0 !important; padding: 2px 8px; border-radius: 999px; background: var(--muted-bg); }
 .nav-item .nav-count { margin-left: auto; min-width: 20px; padding: 1px 7px; border-radius: 999px; background: var(--due-soft); color: var(--due-text); font-size: 11px; font-weight: 600; text-align: center; }
 @media (max-width: 600px) {
   .record-search-heading { padding: 14px 16px; }
   .record-search > * { flex: 1 1 100%; }
   .record-search .primary-button { width: 100%; }
 }
+
+/* Tweaks: semester deadlines. */
+.deadline-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.deadline-list li { display: flex; align-items: center; gap: 8px; }
+.deadline-list li > span { min-width: 112px; color: var(--muted); }
+.deadline-list li > strong { font-weight: 500; }
+.deadline-list .status-pill { padding: 1px 8px; font-size: 11px; font-style: normal; }
+.faculty-deadline-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.faculty-deadline-grid small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
+.faculty-deadline-grid .is-passed small { color: var(--due-text); }
+.faculty-deadline-grid .is-soon { color: var(--active-text) !important; }
+.observation-survey-note.is-late, .is-late small { color: var(--due-text) !important; }
+.survey-section-intro { margin: 0 0 12px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+@media (max-width: 600px) { .faculty-deadline-grid { grid-template-columns: 1fr; } }

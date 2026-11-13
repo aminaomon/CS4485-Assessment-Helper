@@ -69,11 +69,15 @@
         <p class="observation-survey-label">POST-COMPLETION SURVEY</p>
         {% if record.survey_completed %}
           <span class="status-pill tone-green">Survey Completed</span>
+        {% elif record.survey_closed %}
+          <span class="status-pill tone-rust">Survey Closed</span>
+          <p class="observation-survey-note">The survey deadline was {{ record.survey_deadline.value|date:'M j, Y' }}.</p>
         {% elif record.survey_available %}
           <button class="primary-button" type="button" data-dialog-open="survey-{{ record.key }}">Complete Survey</button>
+          {% if record.survey_deadline.value %}<p class="observation-survey-note {% if record.survey_deadline.due_soon %}is-late{% endif %}">Due {{ record.survey_deadline.value|date:'M j, Y, g:i A' }}</p>{% endif %}
         {% else %}
           <span class="status-pill tone-neutral">Not Yet Available</span>
-          <p class="observation-survey-note">Available after the observation period ends or the evaluation is complete.</p>
+          <p class="observation-survey-note">Available after the observation period ends or the evaluation is complete.{% if record.survey_deadline.value %} Due {{ record.survey_deadline.value|date:'M j, Y' }}.{% endif %}</p>
         {% endif %}
       </div>
     </article>

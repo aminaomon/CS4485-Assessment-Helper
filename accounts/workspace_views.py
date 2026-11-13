@@ -15,6 +15,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from courses.models import Course, Section, Semester, TeachingAssignment
+from evaluations.deadlines import semester_deadlines
 from evaluations.models import Assessment, EvaluationCycle, SurveyConfiguration
 from evaluations.metrics import semester_kpis
 from evaluations.cycles import sync_cycles, due_state
@@ -158,7 +159,7 @@ def committee_overview(request):
         "active_count": sum(row["assessment"] is not None and row["cycle"].status != "complete" and row["assessment"].status != "cancelled" for row in rows),
         "overdue_count": sum(row["overdue"] for row in rows),
         "complete_count": sum(row["cycle"].status == "complete" for row in rows),
-        "survey": survey, "survey_form": SurveyConfigurationForm(instance=survey),
+        "survey": survey, "deadlines": semester_deadlines(semester),
         "kpis": semester_kpis(semester), "matching_shortfalls": shortfalls,
     })
 
@@ -277,11 +278,14 @@ def committee_reports(request):
 def survey_edit(request, semester_id):
     semester = get_object_or_404(Semester, pk=semester_id)
     instance = SurveyConfiguration.objects.filter(semester=semester).first()
-    form = SurveyConfigurationForm(request.POST or None, instance=instance)
+    form = SurveyConfigurationForm(request.POST or None, instance=instance, semester=semester)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
-            Semester.objects.select_for_update().get(pk=semester.pk)
-            SurveyConfiguration.objects.update_or_create(semester=semester, defaults={**form.cleaned_data, "updated_by": request.user})
+            locked = Semester.objects.select_for_update().get(pk=semester.pk)
+            data = {key: form.cleaned_data[key] for key in ("system_experience", "overall_feedback")}
+            SurveyConfiguration.objects.update_or_create(semester=semester, defaults={**data, "updated_by": request.user})
+            locked.survey_deadline = form.cleaned_data["survey_deadline"]
+            locked.save(update_fields=["survey_deadline"])
         messages.success(request, "Survey changes saved.")
         return redirect(reverse("accounts:committee_dashboard") + f"?semester={semester.pk}")
     return render(request, "accounts/management_form.html", {"heading": "Manage Survey", "description": semester_label(semester), "form": form, "back_route": "accounts:committee_dashboard"})
