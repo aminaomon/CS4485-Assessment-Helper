@@ -240,3 +240,4 @@
 .portal-checkbox input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
 .contact-committee-hint { margin-top: 10px !important; color: var(--muted); font-size: 12px; }
 .observation-problem-link { margin-top: 12px; font-size: 12px; }
+.contact-history-title .status-pill { white-space: nowrap; flex-shrink: 0; }

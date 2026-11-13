@@ -204,6 +204,7 @@ class CommitteeAlertForm(forms.ModelForm):
         from evaluations.models import Assessment
         related = Assessment.objects.filter(Q(faculty=faculty) | Q(observer_requests__candidate=faculty, observer_requests__status="accepted")).select_related(
             "faculty", "course", "cycle__semester").distinct() if faculty else Assessment.objects.none()
+        self.fields["category"].choices = [("", "Choose a topic")] + list(CommitteeAlert.Category.choices)
         self.fields["assessment"].queryset = related
         self.fields["assessment"].required = False
         self.fields["assessment"].empty_label = "Not about a specific evaluation"
