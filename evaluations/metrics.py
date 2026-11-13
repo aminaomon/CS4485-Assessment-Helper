@@ -1,7 +1,7 @@
 """Assessment Committee metrics computed from persisted evaluation facts."""
 from django.utils import timezone
 from observations.models import ObserverRequest
-from .models import Assessment, EvaluationCycle, SurveyResponse
+from .models import Assessment, EvaluationCycle
 
 
 def _rate(numerator, denominator):
@@ -62,10 +62,8 @@ def semester_kpis(semester):
     invitations = ObserverRequest.objects.filter(assessment__in=assessments)
     assigned = invitations.filter(status="accepted")
     observers_used = assigned.values("candidate_id").distinct().count()
-    survey_responses = SurveyResponse.objects.filter(
-        survey_key__in=["observee-" + str(pk) for pk in cycles.values_list("pk", flat=True)],
-        role="observee",
-    ).count()
+    from .surveys import survey_progress
+    surveys = survey_progress(semester)
     unmatched = sum(
         not assessment.observer_requests.filter(status="accepted").exists()
         for assessment in assessments
@@ -96,8 +94,10 @@ def semester_kpis(semester):
         "observer_count": observers_used,
         "unmatched": unmatched,
         "missing_observations": missing,
-        "survey_completion_rate": _rate(survey_responses, total_signups),
-        "survey_count": survey_responses,
+        # Received / expected surveys from completed evaluations (observee + each accepted observer).
+        "survey_completion_rate": surveys["rate"] if surveys["rate"] is not None else 0.0,
+        "survey_count": surveys["received"],
+        "survey_progress": surveys,
         "recommendation_sufficiency_rate": sufficiency,
         "overdue": cycles.filter(status="due", due_date__lt=timezone.localdate()).count() if semester else 0,
         # Live self-consistency proxy; see eligibility_accuracy() for the spec caveat.

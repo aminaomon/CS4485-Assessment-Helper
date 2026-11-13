@@ -34,6 +34,43 @@ def semester_survey_responses(semester):
     return SurveyResponse.objects.filter(survey_key__in=semester_survey_keys(semester)).select_related("faculty", "submitted_by")
 
 
+def survey_progress(semester):
+    """Survey completion for a semester, shared by the overview KPI and the Manage survey page.
+
+    A survey opens when an evaluation is complete, so each completed evaluation expects one
+    observee response plus one per accepted observer. Completion = received / expected.
+    """
+    from django.db.models import Prefetch
+
+    progress = {"observee_expected": 0, "observee_received": 0, "observer_expected": 0, "observer_received": 0,
+                "expected": 0, "received": 0, "rate": None, "outstanding": []}
+    if semester is None:
+        return progress
+    complete = list(Assessment.objects.filter(cycle__semester=semester, status=Assessment.Status.COMPLETE).select_related(
+        "faculty", "course").prefetch_related(Prefetch(
+            "observer_requests", to_attr="accepted_requests",
+            queryset=ObserverRequest.objects.filter(status=ObserverRequest.Status.ACCEPTED).select_related("candidate"))))
+    keys = [f"observee-{a.cycle_id}" for a in complete] + [f"observer-{r.pk}" for a in complete for r in a.accepted_requests]
+    submitted = set(SurveyResponse.objects.filter(survey_key__in=keys).values_list("survey_key", flat=True)) if keys else set()
+    for assessment in complete:
+        progress["observee_expected"] += 1
+        if f"observee-{assessment.cycle_id}" in submitted:
+            progress["observee_received"] += 1
+        else:
+            progress["outstanding"].append({"person": assessment.faculty, "role": "Observee", "assessment": assessment})
+        for row in assessment.accepted_requests:
+            progress["observer_expected"] += 1
+            if f"observer-{row.pk}" in submitted:
+                progress["observer_received"] += 1
+            else:
+                progress["outstanding"].append({"person": row.candidate, "role": "Observer", "assessment": assessment})
+    progress["expected"] = progress["observee_expected"] + progress["observer_expected"]
+    progress["received"] = progress["observee_received"] + progress["observer_received"]
+    if progress["expected"]:
+        progress["rate"] = round(100 * progress["received"] / progress["expected"], 1)
+    return progress
+
+
 def survey_assessment(response):
     """The evaluation a survey response describes, or None for an unknown key."""
     kind, _, raw_id = response.survey_key.partition("-")

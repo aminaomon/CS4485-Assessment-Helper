@@ -26,11 +26,17 @@
   </article>
   <article class="committee-kpi-card">
     <div class="committee-kpi-top"><span class="committee-kpi-label">Survey completion</span><span class="committee-kpi-unit">Rate</span></div>
+    {% with p=kpis.survey_progress %}{% if not p.expected %}
+    <strong class="committee-kpi-value">&mdash;</strong>
+    <div class="committee-kpi-bottom-label">No completed evaluations yet</div>
+    <p class="committee-kpi-detail">Surveys open once an evaluation is complete</p>
+    {% else %}
     <strong class="committee-kpi-value">{{ kpis.survey_completion_rate }}<span>%</span></strong>
     <div class="committee-kpi-progress" role="img" aria-label="{{ kpis.survey_completion_rate }} percent survey completion">
       <span style="width: {{ kpis.survey_completion_rate }}%;"></span>
     </div>
-    <p class="committee-kpi-detail"><strong>{{ kpis.survey_count }}</strong> observee survey responses from <strong>{{ kpis.signed_up }}</strong> signups</p>
+    <p class="committee-kpi-detail"><strong>{{ p.received }} of {{ p.expected }}</strong> expected surveys: observees {{ p.observee_received }}/{{ p.observee_expected }}, observers {{ p.observer_received }}/{{ p.observer_expected }}</p>
+    {% endif %}{% endwith %}
   </article>
   <article class="committee-kpi-card">
     <div class="committee-kpi-top"><span class="committee-kpi-label">Eligibility accuracy</span><span class="committee-kpi-unit">Rate</span></div>

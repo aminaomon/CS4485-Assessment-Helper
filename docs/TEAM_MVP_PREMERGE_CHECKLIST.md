@@ -76,7 +76,7 @@ Use the password set by `seed_demo_users`. A user may need a *fresh* fictional c
 - [ ] Participation = signups / due cycles. Verify displayed numerator and denominator against the faculty records.
 - [ ] Observer utilization = **distinct confirmed** observers / signups; count changes after selection, not when a candidate merely accepts an invitation.
 - [ ] Recommendation sufficiency = verified matches relative to five per course-linked signup; shortage labels are clear.
-- [ ] Survey completion currently counts observee responses only. **Flag sponsor's desired observer+observee denominator as a product-definition review**, not a passing metric by assumption.
+- [ ] Survey completion now counts both roles: surveys received ÷ surveys expected from completed evaluations (one observee + one per accepted observer), shown with separate observee/observer counts on the overview and Manage survey. **Confirm this definition with the sponsor.**
 - [ ] Unmatched = assessments with no confirmed observer. Missing observations counts explicitly reported issues, **not** automatic overdue detection.
 - [ ] Reports includes rank-level due/outstanding totals and outstanding-share progress bars.
 - [ ] Reports explains formulas and flags **Eligibility accuracy: not measurable** without independent labeled test results; do not show fabricated accuracy.

@@ -70,3 +70,45 @@ class ManageSurveyTests(WorkflowFixtures, TestCase):
             SurveyResponse.objects.create(submitted_by=self.observer, faculty=self.jordan, survey_key=f"observer-{request.pk}",
                                           role="observer", answers={})
         self.assertEqual(count(), baseline)
+
+
+class SurveyCompletionConsistencyTests(WorkflowFixtures, TestCase):
+    """Item 4: the overview KPI and Manage survey use the same received / expected definition."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.cycle.status = EvaluationCycle.Status.COMPLETE
+        cls.cycle.save()
+        cls.assessment = Assessment.objects.create(faculty=cls.taylor, cycle=cls.cycle, course=cls.course, status=Assessment.Status.COMPLETE)
+        cls.request = ObserverRequest.objects.create(assessment=cls.assessment, candidate=cls.jordan, status="accepted", created_by=cls.owner)
+        # An in-progress evaluation does not expect a survey yet.
+        other_cycle = EvaluationCycle.objects.create(faculty=cls.other, semester=cls.semester)
+        Assessment.objects.create(faculty=cls.other, cycle=other_cycle, course=cls.course, status=Assessment.Status.SIGNED_UP)
+        SurveyResponse.objects.create(submitted_by=cls.observer, faculty=cls.jordan, survey_key=f"observer-{cls.request.pk}",
+                                      role="observer", answers={})
+
+    def test_overview_and_manage_survey_agree(self):
+        from evaluations.metrics import semester_kpis
+        from evaluations.surveys import survey_progress
+
+        progress = survey_progress(self.semester)
+        self.assertEqual((progress["observee_received"], progress["observee_expected"],
+                          progress["observer_received"], progress["observer_expected"], progress["rate"]), (0, 1, 1, 1, 50.0))
+        self.assertEqual(semester_kpis(self.semester)["survey_completion_rate"], 50.0)
+        self.client.force_login(self.committee)
+        overview = self.client.get(reverse("accounts:committee_dashboard"), {"semester": self.semester.pk})
+        self.assertContains(overview, "observees 0/1, observers 1/1")
+        manage = self.client.get(reverse("accounts:committee_survey", args=[self.semester.pk]))
+        self.assertContains(manage, "50.0%")
+        self.assertContains(manage, "observees 0/1, observers 1/1")
+        self.assertEqual([row["role"] for row in manage.context["outstanding"]], ["Observee"])
+
+    def test_no_completed_evaluations_shows_a_dash(self):
+        from evaluations.surveys import survey_progress
+
+        Assessment.objects.filter(pk=self.assessment.pk).update(status=Assessment.Status.SIGNATURE_PENDING)
+        self.assertIsNone(survey_progress(self.semester)["rate"])
+        self.client.force_login(self.committee)
+        self.assertContains(self.client.get(reverse("accounts:committee_dashboard"), {"semester": self.semester.pk}),
+                            "No completed evaluations yet")

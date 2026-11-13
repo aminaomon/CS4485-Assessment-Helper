@@ -8,7 +8,7 @@
 </div>
 
 <section class="management-metrics survey-metrics">
-  <div class="management-metric-card"><span>Responses received</span><strong>{{ responses|length }}</strong><small>Observee and observer surveys combined</small></div>
+  <div class="management-metric-card"><span>Survey completion</span><strong>{% if progress.expected %}{{ progress.rate }}%{% else %}&mdash;{% endif %}</strong><small>{{ progress.received }} of {{ progress.expected }} expected · observees {{ progress.observee_received }}/{{ progress.observee_expected }}, observers {{ progress.observer_received }}/{{ progress.observer_expected }}</small></div>
   <div class="management-metric-card {% if outstanding %}attention{% endif %}"><span>Awaiting response</span><strong>{{ outstanding|length }}</strong><small>From completed evaluations</small></div>
   <div class="management-metric-card {% if survey_deadline.passed %}attention{% endif %}"><span>Survey deadline</span><strong class="metric-date">{{ survey_deadline.value|localtime|date:'M j, Y'|default:'Not set' }}</strong><small>{% if survey_deadline.passed %}Closed: new responses are no longer accepted{% elif survey_deadline.value %}Open until {{ survey_deadline.value|localtime|date:'g:i A T' }}{% else %}Open with no deadline{% endif %}</small></div>
 </section>
@@ -28,7 +28,7 @@
 </div>
 
 <section class="table-card management-tracking-card">
-  <div class="section-heading workflow-section-heading"><div><h2>Submitted surveys</h2><p>Open any response to read every answer. New submissions appear here immediately.</p></div></div>
+  <div class="section-heading workflow-section-heading"><div><h2>Submitted surveys ({{ responses|length }})</h2><p>Observee and observer responses. Open any response to read every answer. New submissions appear here immediately.</p></div></div>
   <div class="data-table-wrap"><table class="data-table">
     <thead><tr><th>Respondent</th><th>Role</th><th>Evaluation</th><th>Overall satisfaction</th><th>Submitted</th><th>Response</th></tr></thead>
     <tbody>{% for row in responses %}<tr>
