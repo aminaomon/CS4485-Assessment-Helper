@@ -67,7 +67,7 @@ CYCLE_STATE_FILTERS = (
 
 
 def search_terms(request):
-    return " ".join(request.GET.get("q", "").split())[:100]
+    return " ".join(request.GET.get("q", "").replace("\x00", "").split())[:100]
 
 
 COURSE_CODE = re.compile(r"^([A-Za-z]{2,4})[-_]?(\d{3,4}[A-Za-z]?)$")
