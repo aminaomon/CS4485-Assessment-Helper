@@ -11,7 +11,7 @@ reflection, a scheduled observation, an overdue/missed observation, faculty
 alerts, and all semester deadlines. Safe to re-run: records are updated, not
 duplicated.
 """
-from datetime import time, timedelta
+from datetime import date, time, timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
@@ -98,11 +98,22 @@ class Command(BaseCommand):
         semester.save()
         classes = seed_classes(semester, people)
 
-        def option(days):
-            day = today + timedelta(days=days)
-            return {"date": day.isoformat(), "time": "08:00", "location": "ECSS 2.410"}
+        def meeting_options(name, *, past=False, count=2):
+            """Real proposed times: dates the person's first demo class meets, in the sign-up page's exact format,
+            so matching can read them (the old "08:00" placeholder matched nothing and gave zero recommendations)."""
+            _, _, _, _, _, days, start, end, room = DEMO_CLASSES[name][0]
+            label = f"{start.strftime('%I:%M %p').lstrip('0')}–{end.strftime('%I:%M %p').lstrip('0')}"
+            step = timedelta(days=-1 if past else 1)
+            day, found = today + step, []
+            while len(found) < count and semester.starts_on <= day <= semester.ends_on:
+                if day.strftime("%A").lower() in days:
+                    found.append({"date": day.isoformat(), "time": label, "location": room})
+                day += step
+            if not found and past:
+                return meeting_options(name, count=count)
+            return sorted(found, key=lambda item: item["date"])
 
-        def assessment(name, status, **extra):
+        def assessment(name, status, options=None, **extra):
             faculty = people[name]
             cycle, _ = EvaluationCycle.objects.get_or_create(
                 faculty=faculty, semester=semester,
@@ -112,22 +123,23 @@ class Command(BaseCommand):
             cycle.save(update_fields=["status"])
             record, _ = Assessment.objects.get_or_create(faculty=faculty, cycle=cycle, defaults={"course": course})
             record.course = classes.get(name, course)
-            record.preferred_date = today + timedelta(days=3)
-            record.availability_options = [option(3), option(10)]
+            record.availability_options = options if options is not None else meeting_options(name)
+            record.preferred_date = date.fromisoformat(record.availability_options[0]["date"]) if record.availability_options else None
             record.status = status
             for field, value in extra.items():
                 setattr(record, field, value)
             record.save()
             return record
 
-        def accept(record, observer_name):
+        def accept(record, observer_name, chosen=None):
             ObserverRequest.objects.filter(assessment=record).exclude(candidate=people[observer_name]).filter(
                 status__in=["pending", "accepted"]).update(status="cancelled")
+            chosen = chosen or record.availability_options[0]
             row, _ = ObserverRequest.objects.get_or_create(
                 assessment=record, candidate=people[observer_name],
-                defaults={"created_by": committee, "status": "accepted", "answered_at": now, "selected_option": option(3)},
+                defaults={"created_by": committee, "status": "accepted", "answered_at": now, "selected_option": chosen},
             )
-            row.status, row.selected_option = "accepted", option(3)
+            row.status, row.selected_option = "accepted", chosen
             row.save()
             return row
 
@@ -149,10 +161,13 @@ class Command(BaseCommand):
             SurveyResponse.objects.get_or_create(submitted_by=user, survey_key=key, defaults={
                 "faculty": faculty, "role": role, "answers": SURVEY_ANSWERS})
 
-        taylor = assessment("Taylor Morgan", Assessment.Status.OBSERVATION_SCHEDULED)
-        accept(taylor, "Avery Chen")
+        # Taylor's observation took place at the most recent class, so Avery can submit the form now.
+        taylor_held = meeting_options("Taylor Morgan", past=True, count=1)
+        taylor = assessment("Taylor Morgan", Assessment.Status.OBSERVATION_SCHEDULED,
+                            options=taylor_held + meeting_options("Taylor Morgan", count=2))
+        accept(taylor, "Avery Chen", taylor_held[0] if taylor_held else None)
 
-        avery = assessment("Avery Chen", Assessment.Status.COMPLETE,
+        avery = assessment("Avery Chen", Assessment.Status.COMPLETE, options=meeting_options("Avery Chen", past=True),
                            reflection_strengths="Students stayed engaged during the live coding segment.",
                            reflection_growth="I will leave more time for questions at the end.",
                            acknowledged_at=now - timedelta(days=1))
@@ -161,13 +176,13 @@ class Command(BaseCommand):
         survey("demo.observer1", f"observee-{avery.cycle_id}", people["Avery Chen"], "observee")
         survey("demo.observer2", f"observer-{request.pk}", people["Morgan Patel"], "observer")
 
-        morgan = assessment("Morgan Patel", Assessment.Status.FORM_PENDING)
+        morgan = assessment("Morgan Patel", Assessment.Status.FORM_PENDING, options=meeting_options("Morgan Patel", past=True))
         accept(morgan, "Riley Okafor")
         report(morgan, "Riley Okafor", observee_signed=False)
 
         assessment("Riley Okafor", Assessment.Status.SIGNED_UP)
         assessment("Casey Romero", Assessment.Status.CANDIDATES_READY)
-        jamie = assessment("Jamie Novak", Assessment.Status.OVERDUE, observation_missed=True,
+        jamie = assessment("Jamie Novak", Assessment.Status.OVERDUE, options=meeting_options("Jamie Novak", past=True), observation_missed=True,
                            observation_missed_reason="The observer could not attend because class was moved online that day.")
         accept(jamie, "Casey Romero")
 
