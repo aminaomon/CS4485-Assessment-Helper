@@ -88,9 +88,16 @@ def report_missed(request, assessment_id):
         messages.error(request, str(exc))
         return redirect(back)
     from evaluations.missed import MissedObservationError, record_observation_issue
-    from .alert_views import notify_committee_of_alert
+    from .alert_views import LIMIT_MESSAGE, alert_throttle, notify_committee_of_alert
     from .models import CommitteeAlert
     with transaction.atomic():
+        if alert_throttle(request.user, faculty)[0] == "limited":
+            messages.error(request, LIMIT_MESSAGE)
+            return redirect(back)
+        if CommitteeAlert.objects.filter(assessment=assessment, faculty=faculty, status=CommitteeAlert.Status.OPEN,
+                                         message__iexact=reason).exists():
+            messages.info(request, "The committee already has this report. They will follow up.")
+            return redirect(back)
         try:
             current, missed = record_observation_issue(assessment, reason=reason, document=file)
         except MissedObservationError as exc:

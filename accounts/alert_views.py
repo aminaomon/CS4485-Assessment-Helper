@@ -1,4 +1,6 @@
 """Faculty can alert the Assessment Committee at any time; the committee works the alerts inbox."""
+from datetime import timedelta
+
 from django.contrib import messages
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
@@ -17,6 +19,35 @@ from .notifications import notify_committee, notify_faculty
 from .views import _faculty_context
 
 ALERT_FILTERS = (("open", "Open"), ("resolved", "Resolved"), ("all", "All"))
+
+# Each alert notifies (and may email) the whole committee, so a sender is limited and exact repeats are merged.
+ALERT_RATE_LIMIT = 5
+ALERT_RATE_WINDOW = timedelta(hours=1)
+ALERT_DUPLICATE_WINDOW = timedelta(minutes=10)
+
+
+def alert_throttle(user, faculty, *, subject=None, message=None):
+    """Call inside a transaction. Returns ("duplicate", alert), ("limited", None) or (None, None).
+
+    Locks the faculty row so simultaneous submissions from several tabs are counted one at a time.
+    """
+    from faculty.models import Faculty
+    Faculty.objects.select_for_update().filter(pk=faculty.pk).first()
+    now = timezone.now()
+    duplicate = None if subject is None else CommitteeAlert.objects.filter(
+        faculty=faculty, status=CommitteeAlert.Status.OPEN, created_at__gte=now - ALERT_DUPLICATE_WINDOW,
+        subject__iexact=subject.strip(), message__iexact=(message or "").strip(),
+    ).first()
+    if duplicate is not None:
+        return "duplicate", duplicate
+    if CommitteeAlert.objects.filter(submitted_by=user, created_at__gte=now - ALERT_RATE_WINDOW).count() >= ALERT_RATE_LIMIT:
+        return "limited", None
+    return None, None
+
+
+LIMIT_MESSAGE = (f"You have sent {ALERT_RATE_LIMIT} messages to the committee in the last hour. Please wait for a reply "
+                 "or add details to an earlier message before sending another.")
+DUPLICATE_MESSAGE = "The committee already has this message (sent a few minutes ago). They will reply here."
 
 
 def notify_committee_of_alert(alert, *, email=True):
@@ -39,12 +70,20 @@ def contact_committee(request):
     form = CommitteeAlertForm(request.POST or None, faculty=faculty, initial=initial)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
-            alert = form.save(commit=False)
-            alert.submitted_by, alert.faculty = request.user, faculty
-            alert.save()
-            notify_committee_of_alert(alert, email=form.cleaned_data.get("send_email", False))
-        messages.success(request, "Your message was sent to the Assessment Committee. You will see their reply here.")
-        return redirect("accounts:contact_committee")
+            state, _ = alert_throttle(request.user, faculty, subject=form.cleaned_data["subject"], message=form.cleaned_data["message"])
+            if state is None:
+                alert = form.save(commit=False)
+                alert.submitted_by, alert.faculty = request.user, faculty
+                alert.save()
+                notify_committee_of_alert(alert, email=form.cleaned_data.get("send_email", False))
+        if state == "duplicate":
+            messages.info(request, DUPLICATE_MESSAGE)
+            return redirect("accounts:contact_committee")
+        if state == "limited":
+            form.add_error(None, LIMIT_MESSAGE)
+        else:
+            messages.success(request, "Your message was sent to the Assessment Committee. You will see their reply here.")
+            return redirect("accounts:contact_committee")
     context.update({
         "faculty_page": "contact", "form": form,
         "alerts": CommitteeAlert.objects.filter(faculty=faculty).select_related("assessment__course", "resolved_by")[:25],
