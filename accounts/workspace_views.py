@@ -214,7 +214,10 @@ def cycle_edit(request, cycle_id=None):
     own = own_faculty_id(request.user)
     if cycle is not None and own is not None and cycle.faculty_id == own:
         raise WorkflowDenied("You can't edit your own evaluation cycle. Another committee member will handle it.")
-    form = CycleRecordForm(request.POST or None, instance=cycle)
+    initial = {key: request.GET[key] for key in ("faculty", "semester") if cycle is None and request.GET.get(key, "").isdigit()}
+    if initial.get("faculty"):
+        initial["approve_early"] = True  # Arrived from "Approve early evaluation" on the Faculty members page.
+    form = CycleRecordForm(request.POST or None, instance=cycle, actor=request.user, initial=initial)
     if request.method == "POST" and form.is_valid() and own is not None and form.cleaned_data["faculty"].pk == own:
         form.add_error("faculty", "You can't create or move an evaluation cycle onto your own faculty record.")
     if request.method == "POST" and form.is_valid():

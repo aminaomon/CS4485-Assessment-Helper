@@ -23,6 +23,7 @@
       </td>
       <td><span class="status-pill tone-{{ item.tone }}">{{ item.label }}</span>
         {% if item.report and item.report.submitted_late %}<small class="record-flag tone-rust-text">Evaluation form submitted late · {{ item.report.submitted_at|date:'M j' }}</small>{% elif item.report %}<small class="record-flag tone-green-text">✓ Evaluation form submitted {{ item.report.submitted_at|date:'M j' }}</small>{% elif item.form_late %}<small class="record-flag tone-rust-text">Evaluation form past due</small>{% endif %}
+        {% if item.cycle.early_approved_at %}<small class="record-flag">Early evaluation approved {{ item.cycle.early_approved_at|date:'M j' }}</small>{% endif %}
         {% if item.assessment.reflection_late %}<small class="record-flag tone-rust-text">Reflection signed late · {{ item.assessment.acknowledged_at|date:'M j' }}</small>{% endif %}
         {% if item.assessment.observation_missed %}<small class="record-flag tone-rust-text">Observation reported missed</small>{% endif %}</td>
       <td>{{ item.next_action }}</td>

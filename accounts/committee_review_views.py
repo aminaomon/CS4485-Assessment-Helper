@@ -59,6 +59,9 @@ def _faculty_row(person, semester):
         state, label, tone = "in_progress", STATUS_COPY[assessment.status][0], STATUS_COPY[assessment.status][3]
         if rank_state == "overdue" or assessment.status == "overdue":
             state, tone = "overdue", "rust"
+    elif cycle and rank_state == "not_due" and cycle.early_approved_at is None:
+        # A cycle exists but the rank rule still blocks sign-up until the committee approves it early.
+        state, label, tone = "not_due", "Not yet due · needs early approval to sign up", "neutral"
     elif cycle or rank_state != "not_due":
         # Same rule as the Evaluation cycles page: a missed sign-up deadline is overdue too.
         signup_missed = bool(cycle and semester.signup_deadline and timezone.now() > semester.signup_deadline)

@@ -17,6 +17,11 @@ class EvaluationCycle(models.Model):
     semester = models.ForeignKey("courses.Semester", on_delete=models.PROTECT, related_name="evaluation_cycles")
     due_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=30, choices=Status.choices, default=Status.DUE)
+    # Committee approval for an evaluation before the rank-based due date (overrides "not yet due" at sign-up).
+    early_approved_at = models.DateTimeField(null=True, blank=True)
+    early_approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", editable=False,
+    )
 
     class Meta:
         db_table = "evaluation_cycle"

@@ -64,8 +64,8 @@ def evaluation_eligibility(faculty, *, at=None):
     last = faculty.last_completed_evaluation
     from .cycles import next_due_date
     due = next_due_date(faculty)
-    if due is not None and due > cycle.semester.ends_on:
-        return EligibilityDecision(False, f"You are not yet due; your next evaluation is due in {due:%B %Y}.", cycle)
+    if due is not None and due > cycle.semester.ends_on and cycle.early_approved_at is None:
+        return EligibilityDecision(False, f"You are not yet due; your next evaluation is due in {due:%B %Y}. Contact the Assessment Committee if you need an early evaluation.", cycle)
     if cycle.semester.signup_deadline is not None and instant > cycle.semester.signup_deadline:
         return EligibilityDecision(False, "The sign-up deadline for this semester has passed.", cycle)
     return EligibilityDecision(True, "", cycle)

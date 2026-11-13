@@ -87,10 +87,43 @@ class CourseRecordForm(forms.ModelForm):
 
 
 class CycleRecordForm(forms.ModelForm):
+    approve_early = forms.BooleanField(
+        required=False, label="Approve early evaluation",
+        help_text="Lets this faculty member sign up this semester even though their rank-based due date is later.",
+    )
+
     class Meta:
         model = EvaluationCycle
         fields = ["faculty", "semester", "due_date", "status"]
         widgets = {"due_date": forms.DateInput(attrs={"type": "date"})}
+
+    def __init__(self, *args, actor=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.actor = actor
+        self.fields["approve_early"].initial = bool(self.instance.pk and self.instance.early_approved_at)
+
+    def clean(self):
+        cleaned = super().clean()
+        faculty, semester = cleaned.get("faculty"), cleaned.get("semester")
+        if faculty is not None and semester is not None and not cleaned.get("approve_early"):
+            from evaluations.cycles import due_state
+            state, anniversary = due_state(faculty, semester)
+            if state == "not_due":
+                self.add_error("approve_early", f"{faculty.display_name} is not due until {anniversary:%B %-d, %Y}, so they "
+                               "could not sign up. Tick \u201cApprove early evaluation\u201d to allow it this semester.")
+        return cleaned
+
+    def save(self, commit=True):
+        from django.utils import timezone
+        cycle = super().save(commit=False)
+        if self.cleaned_data.get("approve_early"):
+            if cycle.early_approved_at is None:
+                cycle.early_approved_at, cycle.early_approved_by = timezone.now(), self.actor
+        else:
+            cycle.early_approved_at, cycle.early_approved_by = None, None
+        if commit:
+            cycle.save()
+        return cycle
 
 
 DATETIME_WIDGET = {"attrs": {"type": "datetime-local"}, "format": "%Y-%m-%dT%H:%M"}
