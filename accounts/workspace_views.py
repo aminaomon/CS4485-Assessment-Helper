@@ -1,5 +1,6 @@
 """Backend-connected committee, administration, and supporting screens."""
 import csv
+import re
 from datetime import timedelta
 
 from django.contrib import messages
@@ -67,10 +68,22 @@ def search_terms(request):
     return " ".join(request.GET.get("q", "").split())[:100]
 
 
-def cycle_search_filter(query):
-    """Every word must match the faculty name, email, rank, department or a class this semester."""
-    condition = Q()
+COURSE_CODE = re.compile(r"^([A-Za-z]{2,4})[-_]?(\d{3,4}[A-Za-z]?)$")
+
+
+def search_tokens(query):
+    """Split a query into words, treating a joined class code such as CS3300 or CS-3300 as "CS 3300"."""
+    tokens = []
     for term in query.split():
+        match = COURSE_CODE.match(term)
+        tokens.extend(match.groups() if match else [term])
+    return tokens
+
+
+def cycle_search_filter(query):
+    """Every word must match the faculty name, email, rank, department, or a class (code or class number) this semester."""
+    condition = Q()
+    for term in search_tokens(query):
         condition &= (
             Q(faculty__display_name__icontains=term) | Q(faculty__rank__icontains=term)
             | Q(faculty__department__icontains=term)
@@ -82,6 +95,8 @@ def cycle_search_filter(query):
             | Q(faculty__teaching_assignments__section__course__course_number__icontains=term,
                 faculty__teaching_assignments__section__semester=F("semester"))
             | Q(faculty__teaching_assignments__section__course__subject_prefix__iexact=term,
+                faculty__teaching_assignments__section__semester=F("semester"))
+            | Q(faculty__teaching_assignments__section__class_number__iexact=term,
                 faculty__teaching_assignments__section__semester=F("semester"))
         )
     return condition

@@ -37,7 +37,7 @@
 
 <section class="management-cycle-bar">
   <div><p class="eyebrow">SEMESTER</p><strong>{{ semester_label }}</strong><span>{{ total_rows }} faculty evaluation record{{ total_rows|pluralize }}</span></div>
-  <form class="management-semester-filter" method="get">{{ filter_form.semester }}<button class="secondary-button" type="submit">Apply semester</button></form>
+  <form class="management-semester-filter" method="get">{{ filter_form.semester }}{% if query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}{% if state %}<input type="hidden" name="state" value="{{ state }}">{% endif %}<button class="secondary-button" type="submit">Apply semester</button></form>
 </section>
 
 <div class="management-metrics ac-metrics">

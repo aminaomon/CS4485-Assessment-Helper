@@ -10,7 +10,7 @@ from faculty.models import Faculty
 
 from . import roles
 from .decorators import role_required
-from .workspace_views import _page, _semester, search_terms
+from .workspace_views import _page, _semester, search_terms, search_tokens
 
 DUE_FILTERS = (
     ("", "All faculty"),
@@ -24,10 +24,11 @@ DUE_FILTERS = (
 
 def faculty_search_filter(query, semester):
     condition = Q()
-    for term in query.split():
+    for term in search_tokens(query):
         course = Q(teaching_assignments__section__course__course_number__icontains=term) | Q(
             teaching_assignments__section__course__subject_prefix__iexact=term) | Q(
-            teaching_assignments__section__course__title__icontains=term)
+            teaching_assignments__section__course__title__icontains=term) | Q(
+            teaching_assignments__section__class_number__iexact=term)
         if semester is not None:
             course &= Q(teaching_assignments__section__semester=semester)
         condition &= (
@@ -53,7 +54,7 @@ def _faculty_row(person, semester):
         label, tone = ("Overdue · not signed up", "rust") if state == "overdue" else ("Due · not signed up", "amber")
     else:
         state, label, tone = "not_due", "Not due", "neutral"
-    courses = sorted({str(a.section.course) for a in person.semester_teaching})
+    courses = sorted({(str(a.section.course), a.section.class_number or "") for a in person.semester_teaching})
     link = getattr(person, "account_link", None)
     return {"faculty": person, "cycle": cycle, "assessment": assessment, "state": state, "label": label, "tone": tone,
             "courses": courses, "email": link.account.email if link else "",

@@ -7,7 +7,7 @@
 </div>
 <section class="management-cycle-bar">
   <div><p class="eyebrow">SEMESTER</p><strong>{{ selected_semester|default:'No semester' }}</strong><span>{% if query or state %}{{ cycle_rows|length }} of {{ total_rows }}{% else %}{{ cycle_rows|length }}{% endif %} faculty evaluation record{{ total_rows|pluralize }}</span></div>
-  <form class="management-semester-filter" method="get">{{ filter_form.semester }}<button class="secondary-button" type="submit">Apply semester</button></form>
+  <form class="management-semester-filter" method="get">{{ filter_form.semester }}{% if query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}{% if state %}<input type="hidden" name="state" value="{{ state }}">{% endif %}<button class="secondary-button" type="submit">Apply semester</button></form>
 </section>
 <section class="table-card management-tracking-card">
   <div class="record-search-heading">{% include 'accounts/_record_search.html' with search_label='Search evaluation cycles' %}</div>

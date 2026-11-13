@@ -59,7 +59,7 @@
       </td>
     </tr>
     {% empty %}
-    <tr><td colspan="5" class="table-empty">{% if query or state %}No faculty match “{{ query|default:'this filter' }}”. Try a name, email, rank or class number such as 3300.{% else %}No evaluation cycles for this semester.{% endif %}</td></tr>
+    <tr><td colspan="5" class="table-empty">{% if total_rows and query or total_rows and state %}{% if query %}No faculty match “{{ query }}”{% if state %} with this status filter{% endif %}.{% else %}No faculty match this status filter.{% endif %} Try a name, email, position, class (CS 3300) or class number.{% else %}No evaluation cycles for this semester.{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>

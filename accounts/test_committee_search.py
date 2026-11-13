@@ -67,3 +67,33 @@ class CommitteeSearchTests(WorkflowFixtures, TestCase):
         self.client.force_login(self.owner)
         response = self.client.get(reverse("accounts:committee_faculty"))
         self.assertNotEqual(response.status_code, 200)
+
+
+class CommitteeSearchCodeTests(WorkflowFixtures, TestCase):
+    """Joined class codes, section class numbers, and keeping the search when the semester changes."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        EvaluationCycle.objects.create(faculty=cls.jordan, semester=cls.semester)
+        cls.jordans.section.class_number = "90003"
+        cls.jordans.section.save()
+
+    def setUp(self):
+        self.client.force_login(self.committee)
+
+    def test_joined_course_code_and_class_number_filter_both_lists(self):
+        for route, key in (("accounts:committee_cycles", "cycle_rows"), ("accounts:committee_faculty", "page_obj")):
+            for query, expected in (("CS3300", 2), ("cs-3300", 2), ("90003", 1), ("9000", 0)):
+                with self.subTest(route=route, query=query):
+                    response = self.client.get(reverse(route), {"semester": self.semester.pk, "q": query})
+                    self.assertEqual(len(list(response.context[key])), expected)
+        response = self.client.get(reverse("accounts:committee_faculty"), {"semester": self.semester.pk, "q": "90003"})
+        self.assertEqual(list(response.context["page_obj"])[0]["faculty"], self.jordan)
+        self.assertContains(response, "CS 3300 · 90003")
+
+    def test_semester_filter_keeps_search_and_status(self):
+        for route in ("accounts:committee_cycles", "accounts:committee_dashboard", "accounts:committee_faculty"):
+            with self.subTest(route=route):
+                response = self.client.get(reverse(route), {"semester": self.semester.pk, "q": "jordan"})
+                self.assertContains(response, '<input type="hidden" name="q" value="jordan">', html=True)
