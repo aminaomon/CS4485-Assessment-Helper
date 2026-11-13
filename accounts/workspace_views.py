@@ -17,7 +17,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from courses.models import Course, Section, Semester, TeachingAssignment
 from evaluations.deadlines import semester_deadlines
-from evaluations.models import Assessment, EvaluationCycle, SurveyConfiguration
+from evaluations.models import Assessment, EvaluationCycle, ObservationReport, SurveyConfiguration
+from evaluations.surveys import semester_survey_responses
 from evaluations.metrics import semester_kpis
 from evaluations.cycles import sync_cycles, due_state
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, semester_label
@@ -59,6 +60,7 @@ CYCLE_STATE_FILTERS = (
     ("", "All statuses"),
     ("not_signed_up", "Not signed up"),
     ("in_progress", "In progress"),
+    ("form_submitted", "Evaluation form submitted"),
     ("complete", "Complete"),
     ("attention", "Needs attention / overdue"),
 )
@@ -108,7 +110,11 @@ def _row_state(row):
         return "complete"
     if row["overdue"] or (assessment and assessment.status in ("overdue", "needs_ac")):
         return "attention"
-    return "not_signed_up" if assessment is None else "in_progress"
+    if assessment is None:
+        return "not_signed_up"
+    if row["report"] is not None:
+        return "form_submitted"
+    return "in_progress"
 
 
 def _search_context(request):
@@ -121,6 +127,8 @@ def _cycle_rows(semester, query="", state=""):
     cycles = EvaluationCycle.objects.filter(semester=semester).select_related("faculty", "semester", "assessment__course")
     if query:
         cycles = cycles.filter(pk__in=EvaluationCycle.objects.filter(semester=semester).filter(cycle_search_filter(query)).values("pk"))
+    reports = {report.assessment_id: report for report in ObservationReport.objects.filter(
+        assessment__cycle__semester=semester).select_related("observer")}
     rows = []
     for cycle in cycles:
         assessment = getattr(cycle, "assessment", None)
@@ -143,8 +151,9 @@ def _cycle_rows(semester, query="", state=""):
             ).select_related("section").prefetch_related("section__meetings")
             sections = [{"number": a.section.number, "meetings": list(a.section.meetings.all())} for a in related]
         link = FacultyAccountLink.objects.select_related("account").filter(faculty=cycle.faculty).first()
+        report = reports.get(assessment.pk) if assessment else None
         row = {"cycle": cycle, "assessment": assessment, "label": label, "tone": tone,
-               "next_action": next_action, "overdue": overdue,
+               "next_action": next_action, "overdue": overdue, "report": report,
                "sections": sections, "email": link.account.email if link else ""}
         row["state"] = _row_state(row)
         if state and row["state"] != state:
@@ -175,6 +184,8 @@ def committee_overview(request):
         "overdue_count": sum(row["overdue"] for row in rows),
         "complete_count": sum(row["cycle"].status == "complete" for row in rows),
         "survey": survey, "deadlines": semester_deadlines(semester),
+        "submitted_forms": [row for row in rows if row["report"] is not None],
+        "survey_count": semester_survey_responses(semester).count() if semester else 0,
         "kpis": semester_kpis(semester), "matching_shortfalls": shortfalls,
     })
 

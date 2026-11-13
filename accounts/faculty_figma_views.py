@@ -4,6 +4,7 @@ import json
 
 from django.contrib import messages
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 
 from evaluations.authorization import WorkflowDenied
@@ -58,6 +59,10 @@ def _handle_survey_post(request, valid_keys, redirect_name, closed_keys=()):
     if not created:
         messages.info(request, "This survey has already been submitted.")
     else:
+        from .notifications import notify_committee
+        notify_committee(key=f"survey:{record.pk}", title="Survey response received",
+                         message=f"{record.faculty.display_name} submitted the {role} post-completion survey.",
+                         action_url=reverse("accounts:committee_survey_response", args=[record.pk]))
         messages.success(request, "Survey submitted and saved. Thank you for your feedback.")
     return redirect(redirect_name)
 

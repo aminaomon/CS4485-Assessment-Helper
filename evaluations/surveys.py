@@ -1,0 +1,58 @@
+"""Committee-side lookups for post-completion survey responses.
+
+Survey keys are ``observee-<cycle id>`` or ``observer-<observer request id>``.
+"""
+from observations.models import ObserverRequest
+
+from .models import Assessment, EvaluationCycle, SurveyResponse
+
+# Order and wording match accounts/_faculty_post_completion_survey.html.
+SURVEY_QUESTIONS = (
+    ("signup_ease", "How easy was it to sign up for and confirm your observation?", "1 = Very difficult · 5 = Very easy"),
+    ("navigation_ease", "How easy was it to navigate the Assessment Helper system?", "1 = Very difficult · 5 = Very easy"),
+    ("document_access", "Were you able to easily access the required observation documents?", ""),
+    ("notifications", "Were the notifications and reminders clear and helpful?", "1–5 or N/A"),
+    ("forms_ease", "How easy was it to complete the required forms and signatures?", "1–5 or N/A"),
+    ("status_tracking", "Were you able to easily track your observation status and deadlines?", ""),
+    ("technical_issues", "Did you experience any technical issues?", ""),
+    ("technical_details", "If yes, what technical issues did you experience?", ""),
+    ("satisfaction", "Overall, how satisfied were you with the observation process?", "1 = Very dissatisfied · 5 = Very satisfied"),
+    ("worked_well", "What worked well during the observation process?", ""),
+    ("improvements", "What improvements would you suggest?", ""),
+)
+
+
+def semester_survey_keys(semester):
+    if semester is None:
+        return []
+    cycles = EvaluationCycle.objects.filter(semester=semester).values_list("pk", flat=True)
+    requests = ObserverRequest.objects.filter(assessment__cycle__semester=semester).values_list("pk", flat=True)
+    return [f"observee-{pk}" for pk in cycles] + [f"observer-{pk}" for pk in requests]
+
+
+def semester_survey_responses(semester):
+    return SurveyResponse.objects.filter(survey_key__in=semester_survey_keys(semester)).select_related("faculty", "submitted_by")
+
+
+def survey_assessment(response):
+    """The evaluation a survey response describes, or None for an unknown key."""
+    kind, _, raw_id = response.survey_key.partition("-")
+    if not raw_id.isdigit():
+        return None
+    if kind == "observee":
+        return Assessment.objects.select_related("faculty", "course", "cycle__semester").filter(cycle_id=int(raw_id)).first()
+    if kind == "observer":
+        request = ObserverRequest.objects.select_related(
+            "assessment__faculty", "assessment__course", "assessment__cycle__semester").filter(pk=int(raw_id)).first()
+        return request.assessment if request else None
+    return None
+
+
+def assessment_survey_responses(assessment):
+    keys = [f"observee-{assessment.cycle_id}"] + [f"observer-{pk}" for pk in assessment.observer_requests.values_list("pk", flat=True)]
+    return SurveyResponse.objects.filter(survey_key__in=keys).select_related("faculty", "submitted_by").order_by("role", "submitted_at")
+
+
+def answer_rows(response):
+    return [{"key": key, "question": question, "scale": scale, "answer": (response.answers or {}).get(key, "")}
+            for key, question, scale in SURVEY_QUESTIONS]

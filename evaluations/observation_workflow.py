@@ -60,8 +60,10 @@ def submit_observation(user, assessment, *, ratings, comments, signature, eviden
         observer_signature=faculty.display_name, observer_signed_at=timezone.now(), evidence=evidence,
     )
     _transition_locked(current, Assessment.Status.FORM_PENDING)
-    from accounts.notifications import notify_observee
+    from accounts.notifications import notify_committee_of_evaluation, notify_observee
     notify_observee(current, stage="observer-report-submitted", message="Your observer submitted the signed classroom evaluation. Please review and complete your reflection.")
+    notify_committee_of_evaluation(current, stage="observer-report-submitted",
+                                   message=f"{faculty.display_name} submitted the signed evaluation form for {current.faculty.display_name}. It is ready to view.")
     return report
 
 
@@ -91,8 +93,10 @@ def acknowledge_observation(user, assessment, *, signature):
     cycle.save(update_fields=["status"])
     faculty.last_completed_evaluation = timezone.localdate()
     faculty.save(update_fields=["last_completed_evaluation"])
-    from accounts.notifications import notify_observee, notify_observer, survey_due_suffix
+    from accounts.notifications import notify_committee_of_evaluation, notify_observee, notify_observer, survey_due_suffix
     due = survey_due_suffix(cycle.semester)
+    notify_committee_of_evaluation(current, stage="acknowledged",
+                                   message=f"{faculty.display_name} reviewed and signed their evaluation. The completed evaluation form is ready to view.")
     notify_observee(current, stage="complete-survey", message=f"Your evaluation is complete. Please submit the post-observation survey.{due}")
     notify_observer(report.observer, current, stage="complete-survey", message=f"The evaluation you observed is complete. Please submit your post-observation survey.{due}")
     return report

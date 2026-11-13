@@ -49,6 +49,23 @@
 
 <section class="table-card management-tracking-card">
   <div class="section-heading workflow-section-heading">
+    <div><h2>Submitted evaluation forms</h2><p>Signed observer forms appear here automatically as soon as they are submitted. {{ survey_count }} survey response{{ survey_count|pluralize }} received this semester.</p></div>
+    {% if selected_semester %}<a class="text-link" href="{% url 'accounts:committee_survey' selected_semester.pk %}">View survey responses →</a>{% endif %}
+  </div>
+  <div class="data-table-wrap"><table class="data-table">
+    <thead><tr><th>Observee / course</th><th>Observer</th><th>Submitted</th><th>Observee reflection &amp; signature</th><th>Record</th></tr></thead>
+    <tbody>{% for item in submitted_forms %}<tr>
+      <td><strong>{{ item.cycle.faculty.display_name }}</strong><small>{{ item.assessment.course }}</small></td>
+      <td>{{ item.report.observer.display_name }}</td>
+      <td>{{ item.report.submitted_at|date:'M j, Y' }}</td>
+      <td>{% if item.report.observee_signed_at %}<span class="status-pill tone-green">Signed {{ item.report.observee_signed_at|date:'M j' }}</span>{% else %}<span class="status-pill tone-amber">Awaiting observee</span>{% endif %}</td>
+      <td><a class="text-link" href="{% url 'accounts:committee_assessment_detail' item.assessment.pk %}">View evaluation form →</a></td>
+    </tr>{% empty %}<tr><td colspan="5" class="table-empty">No evaluation forms have been submitted for {{ semester_label }} yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section class="table-card management-tracking-card">
+  <div class="section-heading workflow-section-heading">
     <div><h2>Evaluation tracking</h2><p>Live faculty records for {{ semester_label }}. Status changes continue through the real workflow controls below.</p></div>
     <div class="tracking-heading-actions">{% if overdue_count %}<span class="status-pill tone-rust">{{ overdue_count }} overdue</span>{% endif %}<a class="text-link" href="{% url 'accounts:committee_cycles' %}">Manage cycles →</a></div>
   </div>

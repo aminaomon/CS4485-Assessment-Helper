@@ -181,3 +181,57 @@
   .data-table td:nth-child(2) { min-width: 180px; }
   .data-table td:first-child { min-width: 170px; }
 }
+
+/* Tweaks: committee evaluation records, surveys and faculty alerts. */
+.record-flag { margin-top: 6px !important; font-weight: 500; }
+.tone-green-text { color: var(--primary) !important; }
+.tone-rust-text { color: var(--due-text) !important; }
+.detail-status { align-self: flex-start; margin-top: 34px; }
+.detail-summary-grid, .signature-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.signature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.detail-summary-grid small, .signature-grid small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.figma-summary.is-late { border-color: #d9b8a4; background: var(--due-soft); }
+.rating-list { display: flex; flex-direction: column; gap: 12px; }
+.rating-row { display: grid; grid-template-columns: minmax(160px, 1.2fr) minmax(120px, 2fr) 56px; align-items: center; gap: 16px; font-size: 13px; }
+.rating-row strong { text-align: right; font-weight: 600; }
+.record-block h3, .evaluation-review-copy h3 { margin: 0 0 8px; font-size: 15px; }
+.evaluation-review-copy .span-two { grid-column: 1 / -1; }
+.survey-response-summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; }
+.survey-response-summary small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.survey-answer-list { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0 0 0 20px; }
+.survey-answer-list li { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.survey-answer-list li:last-child { border-bottom: 0; }
+.survey-question { margin: 0 !important; color: var(--text) !important; font-weight: 500; }
+.survey-question small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.survey-answer { margin: 6px 0 0 !important; color: var(--primary) !important; font-weight: 600; }
+.survey-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.metric-date { font-size: 26px !important; }
+.survey-manage-layout, .contact-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr); gap: 24px; align-items: start; }
+.survey-settings-form, .contact-form { max-width: none; }
+.survey-question-preview ol { display: flex; flex-direction: column; gap: 10px; margin: 0; padding-left: 20px; color: var(--text); font-size: 13px; line-height: 1.5; }
+.survey-question-preview small { display: block; color: var(--muted); font-size: 11px; }
+.contact-history-row { display: flex; flex-direction: column; gap: 4px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.contact-history-row:last-child { border-bottom: 0; }
+.contact-history-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; font-size: 14px; }
+.contact-history-row small { color: var(--muted); font-size: 12px; }
+.committee-reply { padding: 10px 12px; border-radius: 6px; background: var(--green-soft); color: var(--text) !important; font-size: 13px !important; }
+.segmented-filter { display: inline-flex; width: fit-content; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.segmented-filter a { padding: 7px 14px; border-radius: 6px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.segmented-filter a[aria-current="page"] { background: var(--green-soft); color: var(--primary); }
+.alert-list { display: flex; flex-direction: column; gap: 16px; }
+.alert-card h2 { margin-top: 4px !important; }
+.alert-resolve-form { max-width: none; padding-top: 4px; border-top: 1px solid var(--border); }
+.committee-alert-banner { margin-bottom: 4px; }
+@media (max-width: 1100px) {
+  .detail-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .survey-manage-layout, .contact-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .detail-summary-grid, .signature-grid, .survey-metrics { grid-template-columns: 1fr; }
+  .detail-status { margin-top: 0; }
+  .rating-row { grid-template-columns: 1fr 48px; }
+  .rating-row .committee-kpi-progress { grid-column: 1 / -1; grid-row: 2; }
+  .survey-response-summary { flex-direction: column; align-items: stretch; }
+  .segmented-filter { width: 100%; }
+  .segmented-filter a { flex: 1; text-align: center; }
+}

@@ -54,6 +54,21 @@ def notify_faculty(faculty, **kwargs):
     return notify_user(link.account if link else None, **kwargs)
 
 
+def notify_committee(*, key, title, message, action_url=""):
+    """Notify every active Assessment Committee member (in-app, with optional email)."""
+    from django.contrib.auth import get_user_model
+    from . import roles
+    members = get_user_model().objects.filter(groups__name=roles.ASSESSMENT_COMMITTEE, is_active=True).distinct()
+    return [notify_user(member, key=key, title=title, message=message, action_url=action_url) for member in members]
+
+
+def notify_committee_of_evaluation(assessment, *, stage, message):
+    return notify_committee(
+        key=f"assessment:{assessment.pk}:committee:{stage}", title="Evaluation form update", message=message,
+        action_url=reverse("accounts:committee_assessment_detail", args=[assessment.pk]),
+    )
+
+
 def notify_observee(assessment, *, stage, message):
     return notify_faculty(
         assessment.faculty,

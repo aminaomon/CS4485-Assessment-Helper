@@ -21,9 +21,12 @@
           <small>{{ option.date }} {{ option.time }}{% if option.location %} · {{ option.location }}{% endif %}</small>
         {% endfor %}
       </td>
-      <td><span class="status-pill tone-{{ item.tone }}">{{ item.label }}</span></td>
+      <td><span class="status-pill tone-{{ item.tone }}">{{ item.label }}</span>
+        {% if item.report %}<small class="record-flag tone-green-text">✓ Evaluation form submitted {{ item.report.submitted_at|date:'M j' }}</small>{% endif %}
+        {% if item.assessment.observation_missed %}<small class="record-flag tone-rust-text">Observation reported missed</small>{% endif %}</td>
       <td>{{ item.next_action }}</td>
       <td>
+        {% if item.assessment %}<a class="text-link" href="{% url 'accounts:committee_assessment_detail' item.assessment.pk %}">{% if item.report %}View evaluation form →{% else %}View evaluation →{% endif %}</a>{% endif %}
         <a class="text-link" href="{% url 'accounts:committee_cycle_edit' item.cycle.pk %}">Cycle details →</a>
         {% if item.assessment.status == 'signed_up' %}
           <form method="post" action="{% url 'accounts:committee_transition' item.assessment.pk %}">

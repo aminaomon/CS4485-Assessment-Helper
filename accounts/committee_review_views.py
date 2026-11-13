@@ -1,12 +1,19 @@
-"""Committee view of every faculty member and their evaluation due status."""
+"""Committee views of faculty due status and submitted evaluation records.
+
+Submitted observer forms, observee reflections and surveys are read directly
+from saved records, so the committee sees them as soon as they are submitted.
+"""
 from django.db.models import Prefetch, Q
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, render
 
 from courses.models import TeachingAssignment
 from evaluations.cycles import due_state, next_due_date
-from evaluations.models import EvaluationCycle
+from evaluations.deadlines import deadline_state, semester_deadlines
+from evaluations.models import Assessment, EvaluationCycle, EvaluationTemplate, ObservationReport, SurveyResponse
 from evaluations.presentation import STATUS_COPY, semester_label
+from evaluations.surveys import answer_rows, assessment_survey_responses, survey_assessment
 from faculty.models import Faculty
+from observations.models import ObserverRequest
 
 from . import roles
 from .decorators import role_required
@@ -87,4 +94,44 @@ def committee_faculty(request):
         "filter_form": filter_form, "query": query, "due": due, "due_filters": DUE_FILTERS,
         "page_obj": _page(request, rows), "result_count": len(rows), "counts": counts,
         "total_faculty": Faculty.objects.count(),
+    })
+
+
+def _detail_extras(assessment):
+    """Hook for related records shown on the evaluation page (faculty alerts are added later)."""
+    return {}
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+def committee_assessment_detail(request, assessment_id):
+    assessment = get_object_or_404(
+        Assessment.objects.select_related("faculty__account_link__account", "course", "cycle__semester"), pk=assessment_id)
+    semester = assessment.cycle.semester
+    report = ObservationReport.objects.select_related("observer").filter(assessment=assessment).first()
+    template = EvaluationTemplate.objects.filter(semester=semester).first()
+    maximum = template.maximum_rating if template else 5
+    observer = assessment.observer_requests.filter(status=ObserverRequest.Status.ACCEPTED).select_related("candidate").first()
+    surveys = [{"response": response, "answers": answer_rows(response)} for response in assessment_survey_responses(assessment)]
+    label, description, next_action, tone, _ = STATUS_COPY[assessment.status]
+    return render(request, "accounts/committee_assessment_detail.html", {
+        "assessment": assessment, "semester_label": semester_label(semester), "report": report,
+        "ratings": [{"label": key, "value": value, "percent": round(100 * int(value) / maximum) if str(value).isdigit() else 0}
+                    for key, value in (report.ratings.items() if report else [])],
+        "maximum_rating": maximum, "observer": observer.candidate if observer else None,
+        "selected_option": observer.selected_option if observer else None,
+        "surveys": surveys, "status_label": label, "status_tone": tone, "next_action": next_action,
+        "form_deadline": deadline_state(semester.feedback_deadline), "deadlines": semester_deadlines(semester),
+        "has_reflection": any([assessment.reflection_strengths, assessment.reflection_growth, assessment.reflection_additional]),
+        **_detail_extras(assessment),
+    })
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+def committee_survey_response(request, response_id):
+    response = get_object_or_404(SurveyResponse.objects.select_related("faculty", "submitted_by"), pk=response_id)
+    assessment = survey_assessment(response)
+    return render(request, "accounts/committee_survey_response.html", {
+        "response": response, "assessment": assessment, "answers": answer_rows(response),
+        "semester": assessment.cycle.semester if assessment else None,
+        "semester_label": semester_label(assessment.cycle.semester) if assessment else "",
     })
