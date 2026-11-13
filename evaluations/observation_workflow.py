@@ -31,6 +31,24 @@ def validate_pdf(upload):
     return upload
 
 
+def confirmed_observation_date(assessment):
+    """The date of the observee's proposed time that the confirmed observer accepted (None if unknown)."""
+    from datetime import date
+
+    request = assessment.observer_requests.filter(status="accepted").only("selected_option").first()
+    option = request.selected_option if request else None
+    try:
+        return date.fromisoformat(str(option["date"])) if isinstance(option, dict) and option.get("date") else None
+    except ValueError:
+        return None
+
+
+def observation_not_yet_held(assessment, *, today=None):
+    """True while the confirmed observation date is still in the future (the form attests it took place)."""
+    held_on = confirmed_observation_date(assessment)
+    return held_on is not None and held_on > (today or timezone.localdate())
+
+
 @transaction.atomic
 def submit_observation(user, assessment, *, ratings, comments, signature, evidence=None):
     faculty = require_faculty(user)
@@ -42,6 +60,10 @@ def submit_observation(user, assessment, *, ratings, comments, signature, eviden
         raise WorkflowDenied("Only the confirmed observer can submit this evaluation.")
     if ObservationReport.objects.filter(assessment=current).exists():
         raise ObservationError("An observation report was already submitted.")
+    if observation_not_yet_held(current):
+        raise ObservationError(
+            f"The observation is scheduled for {confirmed_observation_date(current):%B %-d, %Y}. "
+            "Submit the evaluation form on or after that date.")
     labels, maximum = _template(current)
     try:
         values = {label: int(ratings[label]) for label in labels}

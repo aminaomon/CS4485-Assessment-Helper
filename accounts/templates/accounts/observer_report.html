@@ -39,6 +39,9 @@
     <label class="acknowledgment-card"><input type="checkbox" name="sign" required><span>I confirm I observed this class in person, and these ratings and notes reflect my observations.</span></label>
     <div class="dialog-actions"><a class="secondary-button" href="{% url 'accounts:faculty_my_observations' %}">Cancel</a><button class="primary-button" type="submit">Sign and submit evaluation</button></div>
   </form>
+  {% elif not_yet_held %}
+    <p class="workflow-note">The observation is scheduled for {{ observation_date|date:'l, F j, Y' }}. The form attests that you observed the class, so it opens on that date.</p>
+    <a class="secondary-button" href="{% url 'accounts:faculty_my_observations' %}">Back to observations</a>
   {% else %}
     <p class="workflow-note">This report can be submitted when the Assessment Committee confirms the observation is scheduled.</p>
     <a class="secondary-button" href="{% url 'accounts:faculty_my_observations' %}">Back to observations</a>

@@ -1,6 +1,7 @@
 """Figma-aligned faculty pages backed by the existing demo database."""
 
 import json
+from datetime import date
 
 from django.contrib import messages
 from django.shortcuts import redirect, render
@@ -366,7 +367,14 @@ def faculty_my_observations(request):
             survey_available = False
         if survey_available and invitation.status == ObserverRequest.Status.ACCEPTED:
             valid_keys.add(key)
+        held_on = None
+        if invitation.status == ObserverRequest.Status.ACCEPTED and isinstance(invitation.selected_option, dict):
+            try:
+                held_on = date.fromisoformat(str(invitation.selected_option.get("date")))
+            except ValueError:
+                held_on = None
         records.append({
+            "form_opens_on": held_on if held_on and held_on > timezone.localdate() else None,
             "survey_closed": closed,
             "survey_deadline": deadline_state(semester.survey_deadline),
             "form_deadline": deadline_state(semester.feedback_deadline),
