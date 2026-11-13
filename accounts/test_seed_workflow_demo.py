@@ -23,3 +23,10 @@ class SeedWorkflowDemoTests(TestCase):
         self.assertEqual(CommitteeAlert.objects.count(), 2)
         self.assertTrue(Section.objects.filter(class_number="90161", course__course_number="4485").exists())
         self.assertGreaterEqual(len(set(Assessment.objects.values_list("course__course_number", flat=True))), 5)
+        # Rank-based due rules: only Jamie (missed spring anniversary) is overdue; Taylor is due this semester.
+        from courses.models import Semester
+        from evaluations.cycles import due_state
+        from faculty.models import Faculty
+        semester = Semester.objects.get(code="26f")
+        state = {name: due_state(Faculty.objects.get(display_name=name), semester)[0] for name in ("Taylor Morgan", "Jamie Novak")}
+        self.assertEqual(state, {"Taylor Morgan": "due", "Jamie Novak": "overdue"})

@@ -22,6 +22,7 @@ from accounts import roles
 from accounts.models import CommitteeAlert
 from courses.models import Course, Section, SectionMeeting, Semester, TeachingAssignment
 from evaluations.models import Assessment, EvaluationCycle, ObservationReport, SurveyResponse
+from evaluations.cycles import next_due_date
 from faculty.models import Faculty
 from observations.models import ObserverRequest
 
@@ -67,6 +68,13 @@ def seed_classes(semester, people):
             TeachingAssignment.objects.get_or_create(faculty=people[name], section=section)
             first.setdefault(name, course)
     return first
+
+
+def shift_years(day, years):
+    try:
+        return day.replace(year=day.year + years)
+    except ValueError:  # February 29
+        return day.replace(year=day.year + years, day=28)
 
 
 class Command(BaseCommand):
@@ -162,6 +170,25 @@ class Command(BaseCommand):
         jamie = assessment("Jamie Novak", Assessment.Status.OVERDUE, observation_missed=True,
                            observation_missed_reason="The observer could not attend because class was moved online that day.")
         accept(jamie, "Casey Romero")
+
+        # Evaluation history consistent with the rank rules in evaluations/cycles.py:
+        # Assistant Professors are due every year and Associate/Full every two years after
+        # their last completed evaluation. Taylor's anniversary falls inside this semester
+        # (due, not overdue); Avery just completed; Jamie's anniversary passed in the spring
+        # and was never met, so Jamie is the one intentionally overdue record.
+        def history(name, last, record=None):
+            faculty = people[name]
+            faculty.last_completed_evaluation = last
+            faculty.save(update_fields=["last_completed_evaluation"])
+            if record is not None:
+                due = next_due_date(faculty)
+                if due is not None and record.cycle.status != EvaluationCycle.Status.COMPLETE:
+                    EvaluationCycle.objects.filter(pk=record.cycle_id).update(due_date=due)
+
+        taylor_due = min(max(today + timedelta(days=7), semester.starts_on), semester.ends_on)
+        history("Taylor Morgan", shift_years(taylor_due, -1), taylor)
+        history("Avery Chen", today - timedelta(days=1))
+        history("Jamie Novak", shift_years(semester.starts_on - timedelta(days=120), -2), jamie)
 
         def alert(username, faculty, category, subject, message, *, record=None, resolved_note=None):
             user = get_user_model().objects.get(username=username)

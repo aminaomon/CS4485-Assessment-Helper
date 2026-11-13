@@ -5,6 +5,7 @@ from saved records, so the committee sees them as soon as they are submitted.
 """
 from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
 
 from courses.models import TeachingAssignment
 from evaluations.cycles import due_state, next_due_date
@@ -57,15 +58,19 @@ def _faculty_row(person, semester):
         if rank_state == "overdue" or assessment.status == "overdue":
             state, tone = "overdue", "rust"
     elif cycle or rank_state != "not_due":
-        state = "overdue" if rank_state == "overdue" else "due"
+        # Same rule as the Evaluation cycles page: a missed sign-up deadline is overdue too.
+        signup_missed = bool(cycle and semester.signup_deadline and timezone.now() > semester.signup_deadline)
+        state = "overdue" if rank_state == "overdue" or signup_missed else "due"
         label, tone = ("Overdue · not signed up", "rust") if state == "overdue" else ("Due · not signed up", "amber")
     else:
         state, label, tone = "not_due", "Not due", "neutral"
     courses = sorted({(str(a.section.course), a.section.class_number or "") for a in person.semester_teaching})
     link = getattr(person, "account_link", None)
+    next_due = next_due_date(person) or (cycle.due_date if cycle else None)
     return {"faculty": person, "cycle": cycle, "assessment": assessment, "state": state, "label": label, "tone": tone,
             "courses": courses, "email": link.account.email if link else "",
-            "next_due": next_due_date(person) or (cycle.due_date if cycle else None)}
+            "next_due": next_due,
+            "due_passed": bool(next_due and state != "complete" and next_due < timezone.localdate())}
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
