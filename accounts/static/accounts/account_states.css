@@ -169,3 +169,6 @@
   .form-actions .primary-button,
   .form-actions .secondary-button { width: 100%; }
 }
+.state-contacts { margin-top: 16px; font-size: 13px; line-height: 1.6; }
+.state-contacts ul { margin: 6px 0 0; padding-left: 18px; }
+.state-contacts a { overflow-wrap: anywhere; }

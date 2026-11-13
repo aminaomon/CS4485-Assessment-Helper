@@ -117,9 +117,16 @@ def committee_alert_resolve(request, alert_id):
     if own is not None and (alert.faculty_id == own or (alert.assessment is not None and alert.assessment.faculty_id == own)):
         raise WorkflowDenied("You can't resolve an alert about yourself or your own evaluation. Another committee member will handle it.")
     form = CommitteeAlertResolveForm(request.POST)
-    if not form.is_valid():
+    action = request.POST.get("action")
+    if action not in ("resolve", "reopen"):
+        messages.error(request, "Choose whether to resolve or reopen the alert.")
+    elif not form.is_valid():
         messages.error(request, "Keep the reply under 2000 characters.")
-    elif request.POST.get("action") == "reopen":
+    elif action == "reopen" and alert.status == CommitteeAlert.Status.OPEN:
+        messages.info(request, "This alert is already open.")
+    elif action == "resolve" and alert.status == CommitteeAlert.Status.RESOLVED:
+        messages.error(request, "This alert was already resolved (possibly in another tab). Reopen it first to change the reply.")
+    elif action == "reopen":
         alert.status, alert.resolved_at, alert.resolved_by = CommitteeAlert.Status.OPEN, None, None
         alert.save(update_fields=["status", "resolved_at", "resolved_by"])
         messages.success(request, "Alert reopened.")
