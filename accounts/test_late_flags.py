@@ -49,7 +49,7 @@ class LateFlagTests(WorkflowFixtures, TestCase):
         self.assertContains(self.client.get(reverse("accounts:committee_cycles"), {"semester": self.semester.pk}), "Reflection signed late")
         kpis = semester_kpis(self.semester)
         self.assertEqual((kpis["late_forms"], kpis["late_reflections"]), (0, 1))
-        self.assertContains(self.client.get(reverse("accounts:committee_reports"), {"semester": self.semester.pk}), "Late submissions")
+        self.assertContains(self.client.get(reverse("accounts:committee_reports"), {"semester": self.semester.pk}), "Late after the form deadline:")
 
     def test_no_deadline_means_never_late(self):
         Semester.objects.filter(pk=self.semester.pk).update(feedback_deadline=None)

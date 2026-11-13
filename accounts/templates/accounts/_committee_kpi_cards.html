@@ -58,16 +58,10 @@
     <div class="committee-kpi-bottom-label">Still need an observer</div>
     <p class="committee-kpi-detail">Assessment records without a confirmed observer</p>
   </article>
-  <article class="committee-kpi-card {% if kpis.missing_observations %}committee-kpi-attention{% endif %}">
+  <article class="committee-kpi-card {% if kpis.missing_observations or kpis.late_forms or kpis.late_reflections %}committee-kpi-attention{% endif %}">
     <div class="committee-kpi-top"><span class="committee-kpi-label">Missing observations</span><span class="committee-kpi-unit">Count</span></div>
     <strong class="committee-kpi-value">{{ kpis.missing_observations }}</strong>
     <div class="committee-kpi-bottom-label">Reported issues</div>
-    <p class="committee-kpi-detail">Observations explicitly marked as missed</p>
-  </article>
-  <article class="committee-kpi-card {% if kpis.late_forms or kpis.late_reflections %}committee-kpi-attention{% endif %}">
-    <div class="committee-kpi-top"><span class="committee-kpi-label">Late submissions</span><span class="committee-kpi-unit">Count</span></div>
-    <strong class="committee-kpi-value">{{ kpis.late_forms|add:kpis.late_reflections }}</strong>
-    <div class="committee-kpi-bottom-label">After the evaluation form deadline</div>
-    <p class="committee-kpi-detail">{{ kpis.late_forms }} evaluation form{{ kpis.late_forms|pluralize }} · {{ kpis.late_reflections }} reflection{{ kpis.late_reflections|pluralize }}</p>
+    <p class="committee-kpi-detail">Observations explicitly marked as missed{% if kpis.late_forms or kpis.late_reflections %}<br><strong>Late after the form deadline:</strong> {{ kpis.late_forms }} evaluation form{{ kpis.late_forms|pluralize }} · {{ kpis.late_reflections }} reflection{{ kpis.late_reflections|pluralize }}{% endif %}</p>
   </article>
 </div>
