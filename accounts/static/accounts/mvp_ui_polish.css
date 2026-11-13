@@ -257,3 +257,17 @@
 .release-observer-form textarea { width: 100%; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font: inherit; }
 .danger-button { border-color: #d9b8ad !important; color: #8a3b24 !important; }
 .danger-button:hover { background: #fbf1ee !important; }
+
+/* Colour language: green = done / success only. Choices use blue; the day being viewed is a neutral outline. */
+:root { --select: #2d5f8b; --select-soft: #eaf1f8; --select-border: #9fbad3; }
+.reference-calendar .calendar-day.is-focused,
+.calendar-day.is-focused, .calendar-day.is-focused:hover { background: #fff; color: var(--text); border-color: var(--border); box-shadow: inset 0 0 0 2px #6f7b74; }
+.calendar-day.is-focused .calendar-day-number { background: transparent; color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1.5px #6f7b74; }
+.reference-calendar .calendar-day.has-choice { background: var(--select-soft); }
+.reference-calendar .calendar-day.has-choice.is-focused { box-shadow: inset 0 0 0 2px var(--select); }
+.calendar-day.has-choice .calendar-day-number { background: var(--select); color: #fff; box-shadow: none; }
+.calendar-choice-count { background: var(--select) !important; }
+.meeting-choice.selected { border-color: var(--select) !important; background: var(--select-soft) !important; box-shadow: inset 0 0 0 1px var(--select); }
+.meeting-choice.selected .meeting-choice-mark { color: var(--select); }
+.meeting-choice:disabled { opacity: .55; background: #f6f7f5; }
+.selected-day-panel > p.is-limit { padding: 8px 10px; border: 1px solid #e6d6bc; border-radius: 6px; background: #fbf6ee; color: #7a5a35; font-weight: 500; }

@@ -25,7 +25,7 @@
         <div class="calendar-toolbar"><button type="button" id="calendar-previous" aria-label="Previous month">‹</button><h4 id="calendar-month" aria-live="polite"></h4><button type="button" id="calendar-next" aria-label="Next month">›</button></div>
         <div class="calendar-weekdays" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div class="calendar-days" id="calendar-days" role="group" aria-labelledby="calendar-month"></div>
       </div>
-      <section class="selected-day-panel" id="selected-day-panel" hidden><h3 id="selected-day-heading"></h3><p id="selected-day-copy">Choose one or more available class times for this date.</p><div class="meeting-previews" id="meeting-previews"></div></section>
+      <section class="selected-day-panel" id="selected-day-panel" hidden><h3 id="selected-day-heading"></h3><p id="selected-day-copy">Choose up to 3 class times.</p><div class="meeting-previews" id="meeting-previews"></div></section>
     </div>
     {% if signup_error %}<p class="form-error" role="alert">{{ signup_error }}</p>{% endif %}
   </form>

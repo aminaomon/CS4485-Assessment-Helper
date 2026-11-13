@@ -104,7 +104,7 @@ def _validate_availability_options(course_options, course_id, raw_value):
         options = json.loads(raw_value or "[]")
     except json.JSONDecodeError:
         raise EnrollmentError("Your observation options could not be read. Please select them again.") from None
-    if not isinstance(options, list) or not 1 <= len(options) <= 3:
+    if not isinstance(options, list) or not options:
         raise EnrollmentError("Select between one and three proposed observation dates and times.")
 
     validated = []
@@ -120,12 +120,12 @@ def _validate_availability_options(course_options, course_id, raw_value):
             raise EnrollmentError("Choose observation options from the available class dates and times.")
         key = (date_value, time_value, match["location"])
         if key in seen:
-            continue
+            raise EnrollmentError("Each proposed observation time can be chosen only once. Remove the duplicate and try again.")
         seen.add(key)
         validated.append({"date": date_value, "time": time_value, "location": match["location"]})
-    if not validated:
-        raise EnrollmentError("Select at least one proposed observation date and time.")
-    return validated[:3]
+    if not 1 <= len(validated) <= 3:
+        raise EnrollmentError("Select between one and three proposed observation dates and times.")
+    return validated
 
 
 def _legacy_availability_payload(course_options, course_id, preferred_date):

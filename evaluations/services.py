@@ -115,6 +115,18 @@ def positive_id(value, message):
     return parsed
 
 
+def _meeting_started(meeting, instant):
+    """True once a meeting with a known start time has begun today (in the meeting's own time zone)."""
+    if not meeting.start_time:
+        return False
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    try:
+        zone = ZoneInfo(meeting.timezone) if meeting.timezone else timezone.get_current_timezone()
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = timezone.get_current_timezone()
+    return timezone.localtime(instant, zone).time() >= meeting.start_time
+
+
 def course_signup_options(faculty, cycle, *, at=None):
     """Owned current-term courses and upcoming dates from their recurring meetings."""
     today = timezone.localdate(reference_time(at))
@@ -137,6 +149,8 @@ def course_signup_options(faculty, cycle, *, at=None):
             first = max(today, cycle.semester.starts_on, meeting.starts_on or cycle.semester.starts_on)
             last = min(cycle.semester.ends_on, meeting.ends_on or cycle.semester.ends_on)
             first += timedelta(days=(weekdays[meeting.weekday] - first.weekday()) % 7)
+            if first == today and _meeting_started(meeting, reference_time(at)):
+                first += timedelta(days=7)  # Today's class already began; it can't be observed any more.
             while first <= last:
                 key = first.isoformat()
                 option["dates"].add(key)
