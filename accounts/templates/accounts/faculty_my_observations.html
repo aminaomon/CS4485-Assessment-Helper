@@ -79,7 +79,16 @@
           <span class="status-pill tone-neutral">Not Yet Available</span>
           <p class="observation-survey-note">Available after the observation period ends or the evaluation is complete.{% if record.survey_deadline.value %} Due {{ record.survey_deadline.value|date:'M j, Y' }}.{% endif %}</p>
         {% endif %}
-        {% if record.invitation.status == "accepted" and record.assessment.status == "observation_scheduled" %}<a class="text-link observation-problem-link" href="{% url 'accounts:contact_committee' %}?category=observation_not_held">Observation did not take place? Tell the committee →</a>{% endif %}
+        {% if record.invitation.status == "accepted" and record.assessment.status == "observation_scheduled" or record.invitation.status == "accepted" and record.assessment.status == "observer_assigned" %}
+        <details class="observation-problem">
+          <summary class="text-link observation-problem-link">Observation did not take place?</summary>
+          <form class="portal-form" method="post" enctype="multipart/form-data" action="{% url 'accounts:report_missed' record.assessment.pk %}">{% csrf_token %}
+            <div class="portal-field"><label for="missed-{{ record.assessment.pk }}">What happened?</label><textarea id="missed-{{ record.assessment.pk }}" name="reason" minlength="5" maxlength="2000" rows="3" required></textarea></div>
+            <div class="portal-field"><label for="missed-file-{{ record.assessment.pk }}">Supporting document (PDF, optional)</label><input id="missed-file-{{ record.assessment.pk }}" type="file" name="issue_document" accept="application/pdf,.pdf"></div>
+            <button class="secondary-button" type="submit">Report missed observation</button>
+          </form>
+          <a class="text-link" href="{% url 'accounts:contact_committee' %}?category=scheduling">Something else? Contact the committee →</a>
+        </details>{% endif %}
       </div>
     </article>
 

@@ -4,7 +4,6 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts import roles
@@ -14,7 +13,6 @@ from evaluations.authorization import require_owner
 from evaluations.deadlines import deadline_state
 from evaluations.models import Assessment, EvaluationTemplate, ObservationReport, default_observation_criteria
 from evaluations.observation_workflow import confirmed_observation_date, observation_not_yet_held, submit_observation, validate_pdf, ObservationError
-from evaluations.services import _lock_assessment, _transition_locked
 from observations.models import ObserverRequest
 
 
@@ -68,42 +66,50 @@ def observer_report(request, assessment_id):
 @role_required(roles.FACULTY)
 @require_POST
 def report_missed(request, assessment_id):
-    assessment = get_object_or_404(Assessment, pk=assessment_id)
-    require_owner(request.user, assessment)
-    reason = request.POST.get("reason", "").strip()
+    """The observee or the confirmed observer reports that the observation did not take place (or another issue)."""
+    assessment = get_object_or_404(Assessment.objects.select_related("faculty"), pk=assessment_id)
+    try:
+        faculty = get_faculty_for_user(request.user)
+    except FacultyLinkError:
+        raise PermissionDenied("This account is not linked to a faculty record.") from None
+    is_owner = assessment.faculty_id == faculty.pk
+    is_observer = ObserverRequest.objects.filter(assessment=assessment, candidate=faculty, status="accepted").exists()
+    if not (is_owner or is_observer):
+        raise PermissionDenied("Only the observee or the confirmed observer can report an observation issue.")
+    back = "accounts:faculty_observation_requests" if is_owner else "accounts:faculty_my_observations"
+    reason = request.POST.get("reason", "").replace("\x00", "").strip()
     if not 5 <= len(reason) <= 2000:
         messages.error(request, "Describe why the observation could not occur (5–2000 characters).")
-        return redirect("accounts:faculty_observation_requests")
+        return redirect(back)
     file = request.FILES.get("issue_document")
     try:
         validate_pdf(file)
     except ObservationError as exc:
         messages.error(request, str(exc))
-        return redirect("accounts:faculty_observation_requests")
+        return redirect(back)
+    from evaluations.missed import MissedObservationError, record_observation_issue
+    from .alert_views import notify_committee_of_alert
+    from .models import CommitteeAlert
     with transaction.atomic():
-        current = _lock_assessment(assessment)
-        missed = current.status in (Assessment.Status.OBSERVER_ASSIGNED, Assessment.Status.OBSERVATION_SCHEDULED)
-        issue_only = current.status in (Assessment.Status.FORM_PENDING, Assessment.Status.SIGNATURE_PENDING, Assessment.Status.COMPLETE, Assessment.Status.OVERDUE)
-        if not (missed or issue_only):
-            messages.error(request, "A confirmed observation is required before reporting an issue.")
-            return redirect("accounts:faculty_observation_requests")
-        current.observation_missed = current.observation_missed or missed
-        current.observation_missed_reason = reason
-        if file is not None:
-            current.issue_document = file
-        current.save(update_fields=["observation_missed", "observation_missed_reason", "issue_document", "updated_at"])
-        if missed:
-            _transition_locked(current, Assessment.Status.OVERDUE)
-        from django.contrib.auth import get_user_model
-        from . import roles
-        from .notifications import notify_user
-        for ac in get_user_model().objects.filter(groups__name=roles.ASSESSMENT_COMMITTEE, is_active=True).distinct():
-            notify_user(ac, key=f"observation-issue:{current.pk}:{timezone.now().date()}",
-                        title="Observation issue requires review",
-                        message=f"{current.faculty.display_name} reported a classroom observation issue.",
-                        action_url="/dashboard/committee/cycles/")
-    messages.success(request, "Your observation issue was recorded for committee review.")
-    return redirect("accounts:faculty_observation_requests")
+        try:
+            current, missed = record_observation_issue(assessment, reason=reason, document=file)
+        except MissedObservationError as exc:
+            messages.error(request, str(exc))
+            return redirect(back)
+        role = "observee" if is_owner else "observer"
+        alert = CommitteeAlert.objects.create(
+            submitted_by=request.user, faculty=faculty, assessment=current,
+            category=CommitteeAlert.Category.OBSERVATION_NOT_HELD if missed else CommitteeAlert.Category.SCHEDULING,
+            subject=(f"Observation did not take place (reported by the {role})" if missed
+                     else f"Observation issue reported by the {role}"),
+            message=reason,
+        )
+        notify_committee_of_alert(alert)
+    if missed:
+        messages.success(request, "Recorded: the observation did not take place. The evaluation is now overdue and the committee will arrange next steps.")
+    else:
+        messages.success(request, "Your observation issue was recorded for committee review.")
+    return redirect(back)
 
 
 @role_required(roles.FACULTY, roles.ASSESSMENT_COMMITTEE, roles.ADMINISTRATOR)

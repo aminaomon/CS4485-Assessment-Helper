@@ -6,6 +6,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from evaluations.missed import MISSABLE_STATUSES
+
 from . import roles
 from .decorators import role_required
 from .faculty_link import FacultyLinkError
@@ -61,13 +63,16 @@ def committee_alerts(request):
         "alerts": rows[:200], "filters": ALERT_FILTERS, "selected": selected,
         "open_count": CommitteeAlert.objects.filter(status=CommitteeAlert.Status.OPEN).count(),
         "resolve_form": CommitteeAlertResolveForm(),
+        "missable_statuses": sorted(MISSABLE_STATUSES),
     })
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
 @require_POST
 def committee_alert_resolve(request, alert_id):
-    alert = get_object_or_404(CommitteeAlert, pk=alert_id)
+    alert = get_object_or_404(CommitteeAlert.objects.select_related("assessment"), pk=alert_id)
+    back = request.POST.get("return_status", "open")
+    back = back if back in dict(ALERT_FILTERS) else "open"
     form = CommitteeAlertResolveForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Keep the reply under 2000 characters.")
@@ -76,15 +81,33 @@ def committee_alert_resolve(request, alert_id):
         alert.save(update_fields=["status", "resolved_at", "resolved_by"])
         messages.success(request, "Alert reopened.")
     else:
+        marked_missed = False
+        if request.POST.get("mark_missed") == "on":
+            from evaluations.missed import MissedObservationError, can_mark_missed, record_observation_issue
+            if alert.category != CommitteeAlert.Category.OBSERVATION_NOT_HELD or not can_mark_missed(alert.assessment):
+                messages.error(request, "Only an “observation did not take place” alert about a scheduled observation can mark it missed.")
+                return redirect(reverse("accounts:committee_alerts") + f"?status={back}")
+            try:
+                record_observation_issue(alert.assessment, reason=alert.message)
+            except MissedObservationError as exc:
+                messages.error(request, str(exc))
+                return redirect(reverse("accounts:committee_alerts") + f"?status={back}")
+            marked_missed = True
         alert.status = CommitteeAlert.Status.RESOLVED
         alert.resolved_at, alert.resolved_by = timezone.now(), request.user
         alert.committee_note = form.cleaned_data["committee_note"].strip() or alert.committee_note
         alert.save(update_fields=["status", "resolved_at", "resolved_by", "committee_note"])
         reply = f" Committee reply: {alert.committee_note}" if alert.committee_note else ""
+        if marked_missed:
+            reply += " The committee marked the observation as missed and will arrange next steps."
+            if alert.assessment.faculty_id != alert.faculty_id:
+                from .notifications import notify_observee
+                notify_observee(alert.assessment, stage=f"marked-missed-{alert.pk}",
+                                message="The Assessment Committee marked your observation as missed. They will contact you about rescheduling.")
         notify_faculty(alert.faculty, key=f"committee-alert:{alert.pk}:resolved:{alert.resolved_at:%Y%m%d%H%M%S}",
                        title="The Assessment Committee responded",
                        message=f"Your message \u201c{alert.subject}\u201d was marked resolved.{reply}",
                        action_url=reverse("accounts:contact_committee"))
-        messages.success(request, "Alert marked resolved and the faculty member was notified.")
-    back = request.POST.get("return_status", "open")
-    return redirect(reverse("accounts:committee_alerts") + f"?status={back if back in dict(ALERT_FILTERS) else 'open'}")
+        messages.success(request, "Observation marked missed (evaluation now overdue), alert resolved and the faculty member notified."
+                         if marked_missed else "Alert marked resolved and the faculty member was notified.")
+    return redirect(reverse("accounts:committee_alerts") + f"?status={back}")

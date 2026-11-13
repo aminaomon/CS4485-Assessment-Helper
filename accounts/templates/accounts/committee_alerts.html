@@ -18,6 +18,7 @@
     {% else %}
       <form method="post" action="{% url 'accounts:committee_alert_resolve' alert.pk %}" class="portal-form alert-resolve-form">{% csrf_token %}<input type="hidden" name="return_status" value="{{ selected }}">
         <div class="portal-field"><label for="note-{{ alert.pk }}">Reply to faculty (optional)</label><textarea id="note-{{ alert.pk }}" name="committee_note" rows="2" maxlength="2000"></textarea></div>
+        {% if alert.category == 'observation_not_held' and alert.assessment and alert.assessment.status in missable_statuses %}<label class="portal-checkbox"><input type="checkbox" name="mark_missed"> Mark the observation as missed (moves {{ alert.assessment.faculty.display_name }}'s evaluation to Overdue so you can resume scheduling or release the observer)</label>{% elif alert.category == 'observation_not_held' and alert.assessment.observation_missed %}<p class="workflow-note">This observation is already recorded as missed.</p>{% endif %}
         <div class="dialog-actions"><button class="primary-button" name="action" value="resolve">Mark resolved &amp; notify</button></div>
       </form>
     {% endif %}
