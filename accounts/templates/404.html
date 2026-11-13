@@ -1,0 +1,38 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page not found · Assessment Helper</title>
+  <link rel="stylesheet" href="{% static 'accounts/faculty_profile.css' %}">
+  <link rel="stylesheet" href="{% static 'accounts/account_states.css' %}">
+</head>
+<body class="figma-body">
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark"><img src="{% static 'accounts/figma/457d5.svg' %}" alt=""></span>
+        <span class="brand-name">Assessment Helper</span>
+      </div>
+      {% if request.user.is_authenticated %}
+      <div class="header-actions">
+        <div class="account-cluster">
+          <span class="avatar">{{ request.user.username|slice:":2"|upper }}</span>
+          <span class="account-name">{{ request.user.username }}</span>
+        </div>
+      </div>
+      {% endif %}
+    </header>
+
+    <main class="state-main centered-state-main full-state-main">
+      <section class="state-card access-state-card">
+        <p class="state-eyebrow access-eyebrow">NOT FOUND</p>
+        <h1>This page isn’t available</h1>
+        <p>The link may be out of date, or the item it pointed to was cancelled, reassigned, or removed. Your current tasks are on your dashboard.</p>
+        {% if request.user.is_authenticated %}<a class="primary-button link-button" href="{% url 'accounts:dashboard' %}">Go to dashboard</a>{% else %}<a class="primary-button link-button" href="{% url 'accounts:login' %}">Sign in</a>{% endif %}
+      </section>
+    </main>
+  </div>
+</body>
+</html>

@@ -51,6 +51,7 @@ urlpatterns = [
     path("dashboard/faculty/offers/<int:offer_id>/select/", views.faculty_select_observer, name="faculty_select_observer"),
     path("dashboard/notifications/", notification_views.inbox, name="notifications"),
     path("dashboard/notifications/<int:notice_id>/read/", notification_views.mark_read, name="notification_read"),
+    path("dashboard/notifications/<int:notice_id>/open/", notification_views.open_notification, name="notification_open"),
     path("help/", workspace_views.help_guidance, name="help"),
     path("dashboard/faculty/evaluation-form/", faculty_workflow_views.evaluation_document, {"document": "form"}, name="evaluation_form"),
     path("dashboard/faculty/evaluation-review/", faculty_workflow_views.evaluation_document, {"document": "review"}, name="evaluation_review"),

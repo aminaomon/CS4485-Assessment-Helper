@@ -40,3 +40,23 @@ class StripNullCharactersMiddleware:
             cleaned._mutable = False
             request.GET = cleaned
         return self.get_response(request)
+
+
+class PrivatePageCacheMiddleware:
+    """Tell browsers and proxies not to store pages shown to a signed-in user.
+
+    Without this, the Back button after signing out (or on a shared computer) could redisplay private evaluation
+    pages from the browser cache, and a re-opened tab showed stale forms that were then resubmitted.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated and not response.has_header("Cache-Control"):
+            from django.utils.cache import add_never_cache_headers, patch_cache_control
+            add_never_cache_headers(response)
+            patch_cache_control(response, private=True)
+        return response

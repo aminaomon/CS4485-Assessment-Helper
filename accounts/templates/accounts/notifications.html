@@ -9,7 +9,7 @@
         <strong>{{ notice.title }}</strong>
         <p>{{ notice.message }}</p>
         <small>{{ notice.created_at|date:'M j, Y, g:i A T' }}</small>
-        {% if notice.action_url %}<p><a class="text-link" href="{{ notice.action_url }}">Open related workflow →</a></p>{% endif %}
+        {% if notice.action_url %}<p><a class="text-link" href="{% url 'accounts:notification_open' notice.pk %}">Open related workflow →</a></p>{% endif %}
       </div>
       {% if notice.read_at %}<span class="status-pill tone-neutral">Read</span>{% else %}
       <form method="post" action="{% url 'accounts:notification_read' notice.pk %}">{% csrf_token %}<button class="secondary-button" type="submit">Mark read</button></form>

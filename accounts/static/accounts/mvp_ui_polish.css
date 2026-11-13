@@ -291,3 +291,4 @@ form.is-submitting button[type="submit"], form.is-submitting button:not([type]) 
 /* "Class" markers on the sign-up calendar are information, not success. */
 .calendar-class-marker { color: #4c5f53 !important; }
 .calendar-class-dot { background: #6f7b74 !important; }
+.draft-restored-note { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; background: var(--select-soft); color: #22476a; font-size: 13px; }
