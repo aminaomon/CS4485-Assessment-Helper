@@ -59,7 +59,7 @@
       </td>
     </tr>
     {% empty %}
-    <tr><td colspan="5">No evaluation cycles for this semester.</td></tr>
+    <tr><td colspan="5" class="table-empty">{% if query or state %}No faculty match “{{ query|default:'this filter' }}”. Try a name, email, rank or class number such as 3300.{% else %}No evaluation cycles for this semester.{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>

@@ -14,7 +14,7 @@ def workspace_context(request):
         entries = [("Dashboard", "admin_dashboard"), ("Faculty", "admin_faculty"), ("Courses & sections", "admin_courses"), ("Users & roles", "admin_accounts"), ("Data imports", "admin_imports")]
     elif roles.has_role(request.user, roles.ASSESSMENT_COMMITTEE):
         label, prefix = "ASSESSMENT COMMITTEE", "committee"
-        entries = [("Overview", "committee_dashboard"), ("Evaluation cycles", "committee_cycles"), ("Observer assignments", "committee_assignments"), ("Reports", "committee_reports")]
+        entries = [("Overview", "committee_dashboard"), ("Evaluation cycles", "committee_cycles"), ("Faculty members", "committee_faculty"), ("Observer assignments", "committee_assignments"), ("Reports", "committee_reports")]
     else:
         label, prefix, entries = "FACULTY WORKSPACE", "faculty", []
         try:

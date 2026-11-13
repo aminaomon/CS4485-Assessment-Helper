@@ -5,6 +5,7 @@
   {% if workspace_role == 'committee' or '/dashboard/committee/' in request.path %}
     <a href="{% url 'accounts:committee_dashboard' %}" {% if request.resolver_match.url_name == 'committee_dashboard' %}aria-current="page"{% endif %}>Overview</a>
     <a href="{% url 'accounts:committee_cycles' %}" {% if 'cycle' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Evaluation cycles</a>
+    <a href="{% url 'accounts:committee_faculty' %}" {% if request.resolver_match.url_name == 'committee_faculty' %}aria-current="page"{% endif %}>Faculty members</a>
     <a href="{% url 'accounts:committee_assignments' %}" {% if 'assignment' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Observer assignments</a>
     <a href="{% url 'accounts:committee_reports' %}" {% if 'report' in request.resolver_match.url_name %}aria-current="page"{% endif %}>Reports</a>
   {% else %}
@@ -25,6 +26,7 @@
       <nav class="sidebar-nav" aria-label="Assessment Committee">
         <a class="nav-item {% if request.resolver_match.url_name == 'committee_dashboard' %}active{% endif %}" href="{% url 'accounts:committee_dashboard' %}">{% include 'accounts/_nav_icon.html' with icon='overview' %}<span>Overview</span></a>
         <a class="nav-item {% if 'cycle' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:committee_cycles' %}">{% include 'accounts/_nav_icon.html' with icon='cycles' %}<span>Evaluation cycles</span></a>
+        <a class="nav-item {% if request.resolver_match.url_name == 'committee_faculty' %}active{% endif %}" href="{% url 'accounts:committee_faculty' %}">{% include 'accounts/_nav_icon.html' with icon='faculty' %}<span>Faculty members</span></a>
         <a class="nav-item {% if 'assignment' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:committee_assignments' %}">{% include 'accounts/_nav_icon.html' with icon='assignments' %}<span>Observer assignments</span></a>
         <a class="nav-item {% if 'report' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'accounts:committee_reports' %}">{% include 'accounts/_nav_icon.html' with icon='reports' %}<span>Reports</span></a>
       </nav>

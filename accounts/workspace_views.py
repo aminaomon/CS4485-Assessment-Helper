@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Max, Q
+from django.db.models import Count, F, Max, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -53,8 +53,58 @@ def _semester(request):
     return selected, form
 
 
-def _cycle_rows(semester):
+CYCLE_STATE_FILTERS = (
+    ("", "All statuses"),
+    ("not_signed_up", "Not signed up"),
+    ("in_progress", "In progress"),
+    ("complete", "Complete"),
+    ("attention", "Needs attention / overdue"),
+)
+
+
+def search_terms(request):
+    return " ".join(request.GET.get("q", "").split())[:100]
+
+
+def cycle_search_filter(query):
+    """Every word must match the faculty name, email, rank, department or a class this semester."""
+    condition = Q()
+    for term in query.split():
+        condition &= (
+            Q(faculty__display_name__icontains=term) | Q(faculty__rank__icontains=term)
+            | Q(faculty__department__icontains=term)
+            | Q(faculty__account_link__account__email__icontains=term)
+            | Q(faculty__account_link__account__username__icontains=term)
+            | Q(assessment__course__subject_prefix__iexact=term)
+            | Q(assessment__course__course_number__icontains=term)
+            | Q(assessment__course__title__icontains=term)
+            | Q(faculty__teaching_assignments__section__course__course_number__icontains=term,
+                faculty__teaching_assignments__section__semester=F("semester"))
+            | Q(faculty__teaching_assignments__section__course__subject_prefix__iexact=term,
+                faculty__teaching_assignments__section__semester=F("semester"))
+        )
+    return condition
+
+
+def _row_state(row):
+    assessment = row["assessment"]
+    if row["cycle"].status == EvaluationCycle.Status.COMPLETE:
+        return "complete"
+    if row["overdue"] or (assessment and assessment.status in ("overdue", "needs_ac")):
+        return "attention"
+    return "not_signed_up" if assessment is None else "in_progress"
+
+
+def _search_context(request):
+    state = request.GET.get("state", "")
+    return {"query": search_terms(request), "state": state if state in dict(CYCLE_STATE_FILTERS) else "",
+            "state_filters": CYCLE_STATE_FILTERS}
+
+
+def _cycle_rows(semester, query="", state=""):
     cycles = EvaluationCycle.objects.filter(semester=semester).select_related("faculty", "semester", "assessment__course")
+    if query:
+        cycles = cycles.filter(pk__in=EvaluationCycle.objects.filter(semester=semester).filter(cycle_search_filter(query)).values("pk"))
     rows = []
     for cycle in cycles:
         assessment = getattr(cycle, "assessment", None)
@@ -77,9 +127,13 @@ def _cycle_rows(semester):
             ).select_related("section").prefetch_related("section__meetings")
             sections = [{"number": a.section.number, "meetings": list(a.section.meetings.all())} for a in related]
         link = FacultyAccountLink.objects.select_related("account").filter(faculty=cycle.faculty).first()
-        rows.append({"cycle": cycle, "assessment": assessment, "label": label, "tone": tone,
-                     "next_action": next_action, "overdue": overdue,
-                     "sections": sections, "email": link.account.email if link else ""})
+        row = {"cycle": cycle, "assessment": assessment, "label": label, "tone": tone,
+               "next_action": next_action, "overdue": overdue,
+               "sections": sections, "email": link.account.email if link else ""}
+        row["state"] = _row_state(row)
+        if state and row["state"] != state:
+            continue
+        rows.append(row)
     return rows
 
 
@@ -87,6 +141,8 @@ def _cycle_rows(semester):
 def committee_overview(request):
     semester, filter_form = _semester(request)
     rows = _cycle_rows(semester)
+    search = _search_context(request)
+    visible_rows = _cycle_rows(semester, search["query"], search["state"]) if search["query"] or search["state"] else rows
     survey = SurveyConfiguration.objects.filter(semester=semester).first() if semester else None
     shortfalls = []
     for row in rows:
@@ -97,7 +153,7 @@ def committee_overview(request):
                 shortfalls.append({"assessment": assessment, "available": available_count})
     return render(request, "accounts/committee_dashboard.html", {
         "selected_semester": semester, "semester_label": semester_label(semester) if semester else "No semester",
-        "filter_form": filter_form, "cycle_rows": rows,
+        "filter_form": filter_form, "cycle_rows": visible_rows, "total_rows": len(rows), **search,
         "awaiting_count": sum(row["assessment"] is None and row["cycle"].status != "complete" for row in rows),
         "active_count": sum(row["assessment"] is not None and row["cycle"].status != "complete" and row["assessment"].status != "cancelled" for row in rows),
         "overdue_count": sum(row["overdue"] for row in rows),
@@ -110,7 +166,12 @@ def committee_overview(request):
 @role_required(roles.ASSESSMENT_COMMITTEE)
 def committee_cycles(request):
     semester, filter_form = _semester(request)
-    return render(request, "accounts/committee_cycles.html", {"selected_semester": semester, "filter_form": filter_form, "cycle_rows": _cycle_rows(semester)})
+    search = _search_context(request)
+    return render(request, "accounts/committee_cycles.html", {
+        "selected_semester": semester, "filter_form": filter_form, **search,
+        "cycle_rows": _cycle_rows(semester, search["query"], search["state"]),
+        "total_rows": EvaluationCycle.objects.filter(semester=semester).count() if semester else 0,
+    })
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)

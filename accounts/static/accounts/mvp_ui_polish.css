@@ -132,3 +132,20 @@
 .record-text { white-space: normal; overflow-wrap: anywhere; color: var(--text) !important; font-size: 14px !important; line-height: 1.65 !important; }
 .record-signature { margin-top: 12px !important; font-size: 12px !important; }
 .evaluation-document-note { margin-bottom: 4px; }
+
+/* Tweaks: search bars on committee record lists. */
+.record-search-heading { padding: 18px 24px; border-bottom: 1px solid var(--border); background: #fff; }
+.record-search { width: 100%; }
+.record-search-field { position: relative; display: flex; flex: 1 1 320px; min-width: 0; align-items: center; color: var(--muted); }
+.record-search-field svg { position: absolute; left: 12px; pointer-events: none; }
+.record-search-field input { width: 100%; min-height: 42px; padding: 10px 14px 10px 36px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--text); font: inherit; font-size: 14px; }
+.record-search select { min-height: 42px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--text); font: inherit; font-size: 13px; }
+.record-search-field input:focus, .record-search select:focus { outline: 2px solid #9fb8ab; outline-offset: 1px; }
+.record-search-count { margin: 0; padding: 12px 24px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+.course-chip { display: inline-block !important; margin: 0 6px 4px 0 !important; padding: 2px 8px; border-radius: 999px; background: var(--muted-bg); }
+.nav-item .nav-count { margin-left: auto; min-width: 20px; padding: 1px 7px; border-radius: 999px; background: var(--due-soft); color: var(--due-text); font-size: 11px; font-weight: 600; text-align: center; }
+@media (max-width: 600px) {
+  .record-search-heading { padding: 14px 16px; }
+  .record-search > * { flex: 1 1 100%; }
+  .record-search .primary-button { width: 100%; }
+}

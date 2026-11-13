@@ -36,7 +36,7 @@
 {% endif %}
 
 <section class="management-cycle-bar">
-  <div><p class="eyebrow">SEMESTER</p><strong>{{ semester_label }}</strong><span>{{ cycle_rows|length }} faculty evaluation record{{ cycle_rows|length|pluralize }}</span></div>
+  <div><p class="eyebrow">SEMESTER</p><strong>{{ semester_label }}</strong><span>{{ total_rows }} faculty evaluation record{{ total_rows|pluralize }}</span></div>
   <form class="management-semester-filter" method="get">{{ filter_form.semester }}<button class="secondary-button" type="submit">Apply semester</button></form>
 </section>
 
@@ -52,6 +52,8 @@
     <div><h2>Evaluation tracking</h2><p>Live faculty records for {{ semester_label }}. Status changes continue through the real workflow controls below.</p></div>
     <div class="tracking-heading-actions">{% if overdue_count %}<span class="status-pill tone-rust">{{ overdue_count }} overdue</span>{% endif %}<a class="text-link" href="{% url 'accounts:committee_cycles' %}">Manage cycles →</a></div>
   </div>
+  <div class="record-search-heading">{% include 'accounts/_record_search.html' with search_label='Search evaluation tracking' %}</div>
+  {% if query or state %}<p class="record-search-count">Showing {{ cycle_rows|length }} of {{ total_rows }} records.</p>{% endif %}
   {% include 'accounts/_cycle_records.html' %}
 </section>
 
