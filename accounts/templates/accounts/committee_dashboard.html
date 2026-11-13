@@ -28,7 +28,7 @@
 </section>
 {% if matching_shortfalls %}
 <section class="table-card management-tracking-card">
-  <div class="section-heading"><div><h2>Observer matching alerts</h2><p>These sign-ups have fewer than five verified available observers. Review unmatched faculty before sending invitations.</p></div><span class="status-pill tone-rust">{{ matching_shortfalls|length }} need attention</span></div>
+  <div class="section-heading workflow-section-heading"><div><h2>Observer matching alerts</h2><p>These sign-ups have fewer than five verified available observers. Review unmatched faculty before sending invitations.</p></div><span class="status-pill tone-rust">{{ matching_shortfalls|length }} need attention</span></div>
   <div class="data-table-wrap"><table class="data-table"><thead><tr><th>Observee</th><th>Eligible candidates</th><th>Action</th></tr></thead>
     <tbody>{% for row in matching_shortfalls %}<tr><td>{{ row.assessment.faculty.display_name }} · {{ row.assessment.course }}</td><td>{{ row.available }} / 5</td><td><a class="text-link" href="{% url 'accounts:committee_coordinate_observer' row.assessment.pk %}">Review matches →</a></td></tr>{% endfor %}</tbody>
   </table></div>

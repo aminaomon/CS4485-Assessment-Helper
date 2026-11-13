@@ -105,3 +105,30 @@
   .invite-form .dialog-actions { justify-content: stretch; }
   .invite-form .dialog-actions button { flex: 1 1 0; min-width: 0; padding: 10px 8px; font-size: 12px; white-space: nowrap; }
 }
+
+/* Tweaks: centre button text. Link-style buttons (<a class="secondary-button">) previously
+   rendered their label at the top of the button instead of vertically centred. */
+.secondary-button, .primary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-align: center; line-height: 1.3; text-decoration: none; }
+.secondary-button { color: var(--text); }
+.observation-record-action .primary-button { width: 100%; padding: 8px 16px; }
+/* Stacked form fields need breathing room outside a card (observer report form). */
+.portal-form { display: flex; flex-direction: column; gap: 18px; }
+.portal-form > h3 { margin: 8px 0 0; font-size: 16px; font-weight: 600; }
+.portal-form > p { margin: -10px 0 0; color: var(--muted); font-size: 13px; }
+.field-help { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.acknowledgment-card { cursor: pointer; }
+/* Section headings with a status pill keep the pill on the right. */
+.section-heading.workflow-section-heading { align-items: flex-start; }
+.section-heading.workflow-section-heading > .status-pill { margin-top: 2px; }
+/* Empty-table messages and empty states read centred. */
+.data-table td.table-empty { padding: 32px 24px; color: var(--muted); text-align: center; }
+.centered-empty { align-items: center; text-align: center; }
+/* Saved observer report: ratings and notes in two tidy panels. */
+.rating-pairs { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.rating-pairs > div { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.rating-pairs > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.rating-pairs dt { color: var(--muted); }
+.rating-pairs dd { margin: 0; font-weight: 600; color: var(--text); }
+.record-text { white-space: normal; overflow-wrap: anywhere; color: var(--text) !important; font-size: 14px !important; line-height: 1.65 !important; }
+.record-signature { margin-top: 12px !important; font-size: 12px !important; }
+.evaluation-document-note { margin-bottom: 4px; }
