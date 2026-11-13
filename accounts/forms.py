@@ -2,6 +2,7 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth.models import Group
+from django.core.validators import MaxLengthValidator
 from django.db.models import Q
 
 from courses.models import Course, Semester
@@ -129,6 +130,9 @@ class CycleRecordForm(forms.ModelForm):
 DATETIME_WIDGET = {"attrs": {"type": "datetime-local"}, "format": "%Y-%m-%dT%H:%M"}
 
 
+SURVEY_INTRO_MAX_LENGTH = 2000
+
+
 class LocalDateTimeField(forms.DateTimeField):
     """Datetime input with a plain-language message for clock-change (daylight saving) times."""
 
@@ -172,6 +176,9 @@ class SurveyConfigurationForm(forms.ModelForm):
         # Intro texts are optional so the committee can set just the deadline; blank keeps the standard wording.
         for name in ("system_experience", "overall_feedback"):
             self.fields[name].required = False
+            self.fields[name].max_length = SURVEY_INTRO_MAX_LENGTH
+            self.fields[name].widget.attrs["maxlength"] = SURVEY_INTRO_MAX_LENGTH
+            self.fields[name].validators.append(MaxLengthValidator(SURVEY_INTRO_MAX_LENGTH))
         self.order_fields(["survey_deadline", "system_experience", "overall_feedback"])
 
     def clean_survey_deadline(self):
@@ -192,7 +199,8 @@ class SurveyConfigurationForm(forms.ModelForm):
 
 
 class SemesterFilterForm(forms.Form):
-    semester = forms.ModelChoiceField(queryset=Semester.objects.all(), required=False)
+    # No blank "---------" choice: every page always shows one semester (the current one by default).
+    semester = forms.ModelChoiceField(queryset=Semester.objects.order_by("-starts_on"), required=False, empty_label=None)
 
 
 class LockoutAuthenticationForm(AuthenticationForm):
