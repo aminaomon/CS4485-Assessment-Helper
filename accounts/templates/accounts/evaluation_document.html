@@ -5,6 +5,7 @@
 {% if form_error %}<p class="form-error" role="alert">{{ form_error }}</p>{% endif %}
 {% if document == 'form' %}
 {% if not observation_report %}<div class="request-empty evaluation-document-note"><strong>Waiting for your observer's report</strong><p>The observer's report has not been submitted yet. Reflection submission is blocked until it is available.</p></div>{% endif %}
+{% if evaluation_summary.form_deadline.value and assessment.status == 'form_pending' %}<div class="figma-reminder {% if evaluation_summary.form_deadline.passed %}overdue{% endif %}"><div><strong>{% if evaluation_summary.form_deadline.passed %}Evaluation form past due{% else %}Evaluation form due {{ evaluation_summary.form_deadline.value|date:'F j, Y, g:i A' }}{% endif %}</strong><p>{% if evaluation_summary.form_deadline.passed %}The deadline was {{ evaluation_summary.form_deadline.value|date:'F j, Y' }}. Submit as soon as possible; the committee can see late submissions.{% else %}Submit your reflection and signature by this date.{% endif %}</p></div></div>{% endif %}
 <div class="evaluation-document-layout">
   <form method="post" class="home-card evaluation-document-form">{% csrf_token %}
     <div class="figma-summary"><strong>{% if assessment.course %}{{ assessment.course }} · {{ assessment.course.title }}{% else %}Current evaluation{% endif %}</strong><span>{% if evaluation_summary.observer %}Observed by {{ evaluation_summary.observer.display_name }} · {% endif %}{{ assessment.preferred_date|date:'F j, Y'|default:'Observation date to be confirmed' }}</span></div>

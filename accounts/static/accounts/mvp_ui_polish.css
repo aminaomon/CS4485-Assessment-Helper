@@ -235,3 +235,4 @@
   .segmented-filter { width: 100%; }
   .segmented-filter a { flex: 1; text-align: center; }
 }
+.faculty-deadline-heading { margin: 4px 0 -4px; }

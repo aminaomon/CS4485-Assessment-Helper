@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from observations.models import ObserverRequest
 
+from .deadlines import deadline_state, semester_deadlines
 from .models import Assessment, EvaluationCycle
 from .services import evaluation_eligibility, signup_deadline_state
 
@@ -79,6 +80,9 @@ def faculty_evaluation_summary(faculty):
         "deadline_state": signup_deadline_state(cycle),
         "deadline_days_left": max(0, (cycle.semester.signup_deadline - timezone.now()).days) if cycle and cycle.semester.signup_deadline else None,
         "deadline_passed": bool(cycle and cycle.semester.signup_deadline and timezone.now() > cycle.semester.signup_deadline),
+        "deadlines": semester_deadlines(cycle.semester) if cycle else [],
+        "any_deadline": bool(cycle and any(row["value"] for row in semester_deadlines(cycle.semester))),
+        "form_deadline": deadline_state(cycle.semester.feedback_deadline) if cycle else deadline_state(None),
         "observer": None, "timeline": [], "can_edit": False,
         "action_url": reverse("accounts:faculty_evaluation_signup"),
         "action_label": "Start sign-up" if decision.allowed else "View sign-up",

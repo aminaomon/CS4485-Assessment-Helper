@@ -136,7 +136,32 @@ def send_semester_reminders(semester, *, today=None, manual=False):
                 action_url=reverse("accounts:faculty_dashboard"),
             )
             sent += int(notice is not None and notice.created_at.date() == today)
+    sent += _send_observer_form_reminders(semester, today=today, manual=manual)
     sent += _send_survey_reminders(semester, today=today, manual=manual)
+    return sent
+
+
+def _send_observer_form_reminders(semester, *, today, manual):
+    """Remind confirmed observers to submit the signed evaluation form by the evaluation form deadline."""
+    from evaluations.models import Assessment
+    deadline = semester.feedback_deadline
+    if deadline is None:
+        return 0
+    days = (timezone.localtime(deadline).date() - today).days
+    if not manual and days not in (7, 3, 1, 0, -1, -7):
+        return 0
+    sent = 0
+    pending = Assessment.objects.filter(cycle__semester=semester, status="observation_scheduled", observation_report__isnull=True)
+    for assessment in pending.select_related("faculty"):
+        for row in assessment.observer_requests.filter(status="accepted").select_related("candidate"):
+            if days >= 0:
+                kind, message = "Evaluation form deadline", f"Submit the signed evaluation form for {assessment.faculty.display_name} by {_day(deadline)}."
+            else:
+                kind, message = "Evaluation form past due", f"The evaluation form for {assessment.faculty.display_name} was due {_day(deadline)}. Submit it as soon as possible."
+            notice = notify_faculty(row.candidate, key=f"daily:{semester.pk}:observer-form:{row.pk}:{today.isoformat()}",
+                                    title=kind, message=message,
+                                    action_url=reverse("accounts:observer_report", args=[assessment.pk]))
+            sent += int(notice is not None and notice.created_at.date() == today)
     return sent
 
 

@@ -22,7 +22,7 @@
         {% endfor %}
       </td>
       <td><span class="status-pill tone-{{ item.tone }}">{{ item.label }}</span>
-        {% if item.report %}<small class="record-flag tone-green-text">✓ Evaluation form submitted {{ item.report.submitted_at|date:'M j' }}</small>{% endif %}
+        {% if item.report %}<small class="record-flag tone-green-text">✓ Evaluation form submitted {{ item.report.submitted_at|date:'M j' }}</small>{% elif item.form_late %}<small class="record-flag tone-rust-text">Evaluation form past due</small>{% endif %}
         {% if item.assessment.observation_missed %}<small class="record-flag tone-rust-text">Observation reported missed</small>{% endif %}</td>
       <td>{{ item.next_action }}</td>
       <td>

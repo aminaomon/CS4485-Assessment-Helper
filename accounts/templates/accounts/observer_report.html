@@ -4,8 +4,9 @@
 <div class="page-intro">
   <p class="breadcrumb">Faculty / My observations / Evaluation report</p>
   <h1>{% if existing_report %}Submitted classroom observation{% else %}Submit classroom observation{% endif %}</h1>
-  <p>{% if existing_report %}Your signed evaluation form has been saved.{% else %}Complete the evaluation criteria, record your observations, and attest that the classroom observation occurred.{% endif %}</p>
+  <p>{% if existing_report %}Your signed evaluation form is saved and visible to the Assessment Committee.{% else %}Complete the evaluation criteria, record your observations, and attest that the classroom observation occurred.{% endif %}</p>
 </div>
+{% if form_deadline.value and not existing_report %}<div class="figma-reminder {% if form_deadline.passed %}overdue{% endif %}"><div><strong>{% if form_deadline.passed %}Evaluation form past due{% else %}Evaluation form due {{ form_deadline.value|date:'F j, Y, g:i A' }}{% endif %}</strong><p>{% if form_deadline.passed %}The deadline was {{ form_deadline.value|date:'F j, Y' }}. You can still submit, and the committee will see it was late.{% else %}Submit the signed form by the committee's evaluation form deadline.{% endif %}</p></div></div>{% endif %}
 <section class="home-card">
   <div class="workflow-section-heading"><div>
     <h2>{{ assessment.faculty.display_name }}</h2>

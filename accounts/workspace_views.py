@@ -16,7 +16,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from courses.models import Course, Section, Semester, TeachingAssignment
-from evaluations.deadlines import deadline_state, semester_deadlines
+from evaluations.deadlines import deadline_state, form_deadline_passed, semester_deadlines
 from evaluations.models import Assessment, EvaluationCycle, ObservationReport, SurveyConfiguration
 from evaluations.surveys import SURVEY_QUESTIONS, semester_survey_responses, survey_assessment
 from evaluations.metrics import semester_kpis
@@ -154,6 +154,8 @@ def _cycle_rows(semester, query="", state=""):
         report = reports.get(assessment.pk) if assessment else None
         row = {"cycle": cycle, "assessment": assessment, "label": label, "tone": tone,
                "next_action": next_action, "overdue": overdue, "report": report,
+               "form_late": bool(assessment and report is None and assessment.status in ("observation_scheduled", "form_pending", "signature_pending")
+                                 and form_deadline_passed(cycle.semester)),
                "sections": sections, "email": link.account.email if link else ""}
         row["state"] = _row_state(row)
         if state and row["state"] != state:

@@ -360,6 +360,7 @@ def faculty_my_observations(request):
         records.append({
             "survey_closed": closed,
             "survey_deadline": deadline_state(semester.survey_deadline),
+            "form_deadline": deadline_state(semester.feedback_deadline),
             "survey_copy": _survey_copy(semester),
             "key": key,
             "invitation": invitation,

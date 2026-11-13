@@ -11,7 +11,7 @@
 {% elif evaluation_summary.status == 'signup_required' and evaluation_summary.deadline_state == 'overdue' %}
 <div class="figma-reminder overdue"><div><strong>Evaluation sign-up overdue</strong><p>The sign-up deadline was {{ evaluation_summary.deadline|date:'F j, Y' }}.</p></div><a href="{% url 'accounts:faculty_evaluation_signup' %}">Open evaluation sign-up</a></div>
 {% elif evaluation_summary.status == 'form_pending' %}
-<div class="figma-reminder"><div><strong>Evaluation form due soon</strong><p>Complete the required evaluation form to keep your evaluation moving.</p></div><a href="{% url 'accounts:evaluation_form' %}">Complete form</a></div>
+<div class="figma-reminder {% if evaluation_summary.form_deadline.passed %}overdue{% endif %}"><div><strong>{% if evaluation_summary.form_deadline.passed %}Evaluation form past due{% else %}Evaluation form due{% if evaluation_summary.form_deadline.value %} {{ evaluation_summary.form_deadline.value|date:'F j, Y' }}{% else %} soon{% endif %}{% endif %}</strong><p>{% if evaluation_summary.form_deadline.passed %}The evaluation form deadline was {{ evaluation_summary.form_deadline.value|date:'F j, Y' }}. Submit it as soon as possible or contact the committee.{% else %}Complete the required evaluation form to keep your evaluation moving.{% endif %}</p></div><a href="{% url 'accounts:evaluation_form' %}">Complete form</a></div>
 {% elif evaluation_summary.status == 'signature_pending' %}
 <div class="figma-reminder"><div><strong>Evaluation acknowledgment required</strong><p>Review and acknowledge the completed evaluation.</p></div><a href="{% url 'accounts:evaluation_review' %}">Review evaluation</a></div>
 {% elif evaluation_summary.status == 'overdue' %}
@@ -23,7 +23,7 @@
     <h2>Your evaluation cycle</h2>
     {% if evaluation_summary.cycle %}
     <div class="home-cycle-title"><strong>{{ evaluation_summary.semester_label }}</strong><span class="status-pill tone-{{ evaluation_summary.tone }}">{{ evaluation_summary.label }}</span></div>
-    {% if evaluation_summary.deadline %}<div class="figma-summary"><span>SIGN-UP DEADLINE</span><strong>{{ evaluation_summary.deadline|date:'F j, Y' }}</strong></div>{% endif %}
+    {% if evaluation_summary.any_deadline %}<p class="eyebrow faculty-deadline-heading">SEMESTER DEADLINES</p><div class="faculty-deadline-grid" aria-label="Semester deadlines">{% for row in evaluation_summary.deadlines %}<div class="figma-summary {% if row.passed %}is-passed{% endif %}"><span>{{ row.label|upper }}</span><strong>{{ row.value|date:'M j, Y'|default:'Not set' }}</strong>{% if row.passed %}<small>Passed</small>{% elif row.due_soon %}<small class="is-soon">Due soon</small>{% endif %}</div>{% endfor %}</div>{% endif %}
     <p>{{ evaluation_summary.description }}</p>
     {% if evaluation_summary.observer or evaluation_summary.assessment.status == 'observation_scheduled' or evaluation_summary.assessment.status == 'form_pending' or evaluation_summary.assessment.status == 'signature_pending' or evaluation_summary.assessment.status == 'complete' %}
     <button class="evaluation-detail-preview" type="button" data-dialog-open="evaluation-details">
