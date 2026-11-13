@@ -198,7 +198,8 @@ def faculty_evaluation_signup(request):
     if existing is not None and existing.status != Assessment.Status.SIGNED_UP:
         context["signup_eligible"] = False
         if request.method == "POST" or request.GET.get("edit") == "1":
-            context["signup_error"] = context["signup_error"] or "Your availability can only be edited while the evaluation is signed up."
+            # The workflow state is the reason that matters here (it outranks a passed sign-up deadline).
+            context["signup_error"] = "Your availability can only be edited while the evaluation is signed up."
 
     assessment_id = str(existing.pk) if existing else ""
     forged_legacy_sections = request.method == "POST" and bool(request.POST.getlist("sections"))

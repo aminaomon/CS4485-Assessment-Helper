@@ -32,6 +32,15 @@ class SignupMessageTests(WorkflowFixtures, TestCase):
         self.assertNotContains(response, "Duplicate submission is disabled")
         self.assertNotContains(response, "workflow-message success")
 
+    def test_stale_tab_reason_outranks_a_passed_deadline(self):
+        self.submit(self.slots[:1])
+        assessment = Assessment.objects.get()
+        Assessment.objects.filter(pk=assessment.pk).update(status=Assessment.Status.OBSERVATION_SCHEDULED)
+        type(self.semester).objects.filter(pk=self.semester.pk).update(signup_deadline=timezone.now() - timedelta(days=1))
+        response = self.submit(self.slots[1:2], assessment_id=str(assessment.pk))
+        self.assertContains(response, "Your availability can only be edited while the evaluation is signed up.")
+        self.assertNotContains(response, "The sign-up deadline for this semester has passed.")
+
     def test_successful_edit_has_no_contradicting_banner(self):
         self.submit(self.slots[:1])
         assessment = Assessment.objects.get()

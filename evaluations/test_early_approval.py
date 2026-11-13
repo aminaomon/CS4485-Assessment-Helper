@@ -57,3 +57,10 @@ class EarlyApprovalTests(WorkflowFixtures, TestCase):
 
     def test_signup_message_points_to_the_committee(self):
         self.assertIn("Contact the Assessment Committee", evaluation_eligibility(self.taylor).reason)
+
+    def test_existing_cycle_link_prefills_the_approval_box(self):
+        page = self.client.get(reverse("accounts:committee_faculty"), {"semester": self.semester.pk})
+        self.assertContains(page, f'{self.edit_url}?approve_early=1')
+        form = self.client.get(self.edit_url, {"approve_early": "1"}).context["form"]
+        self.assertTrue(form["approve_early"].value())
+        self.assertFalse(self.client.get(self.edit_url).context["form"]["approve_early"].value())
