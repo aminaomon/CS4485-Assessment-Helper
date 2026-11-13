@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, Max, Q
+from django.db.models import Count, F, Max, Prefetch, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -18,7 +18,7 @@ from django.views.decorators.http import require_GET, require_POST
 from courses.models import Course, Section, Semester, TeachingAssignment
 from evaluations.deadlines import deadline_state, form_deadline_passed, semester_deadlines
 from evaluations.models import Assessment, EvaluationCycle, ObservationReport, SurveyConfiguration
-from evaluations.surveys import SURVEY_QUESTIONS, semester_survey_responses, survey_assessment
+from evaluations.surveys import SURVEY_QUESTIONS, semester_survey_responses, survey_assessments
 from evaluations.metrics import semester_kpis
 from evaluations.cycles import sync_cycles, due_state
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, semester_label
@@ -34,7 +34,7 @@ from . import roles, security
 from .decorators import role_required
 from .faculty_link import FacultyLinkError, get_faculty_for_user
 from .forms import AccountCreateForm, AccountEditForm, CourseRecordForm, CycleRecordForm, FacultyRecordForm, SemesterFilterForm, SurveyConfigurationForm
-from .models import CommitteeAlert, FacultyAccountLink, SecurityEvent
+from .models import FacultyAccountLink, SecurityEvent
 
 
 def _page(request, queryset):
@@ -188,7 +188,6 @@ def committee_overview(request):
         "survey": survey, "deadlines": semester_deadlines(semester),
         "submitted_forms": sorted((row for row in rows if row["report"] is not None),
                                   key=lambda row: row["report"].submitted_at, reverse=True),
-        "open_alert_count": CommitteeAlert.objects.filter(status=CommitteeAlert.Status.OPEN).count(),
         "survey_count": semester_survey_responses(semester).count() if semester else 0,
         "kpis": semester_kpis(semester), "matching_shortfalls": shortfalls,
     })
@@ -322,17 +321,21 @@ def survey_edit(request, semester_id):
         return redirect("accounts:committee_survey", semester_id=semester.pk)
     responses = list(semester_survey_responses(semester).order_by("-submitted_at"))
     submitted = {response.survey_key for response in responses}
+    linked = survey_assessments(responses)
     outstanding = []
-    complete = Assessment.objects.filter(cycle__semester=semester, status=Assessment.Status.COMPLETE).select_related("faculty", "course")
+    complete = Assessment.objects.filter(cycle__semester=semester, status=Assessment.Status.COMPLETE).select_related(
+        "faculty", "course").prefetch_related(Prefetch(
+            "observer_requests", to_attr="accepted_requests",
+            queryset=ObserverRequest.objects.filter(status=ObserverRequest.Status.ACCEPTED).select_related("candidate")))
     for assessment in complete:
         if f"observee-{assessment.cycle_id}" not in submitted:
             outstanding.append({"person": assessment.faculty, "role": "Observee", "assessment": assessment})
-        for row in assessment.observer_requests.filter(status=ObserverRequest.Status.ACCEPTED).select_related("candidate"):
+        for row in assessment.accepted_requests:
             if f"observer-{row.pk}" not in submitted:
                 outstanding.append({"person": row.candidate, "role": "Observer", "assessment": assessment})
     return render(request, "accounts/committee_survey.html", {
         "semester": semester, "semester_label": semester_label(semester), "form": form, "survey": instance,
-        "responses": [{"response": response, "assessment": survey_assessment(response)} for response in responses],
+        "responses": [{"response": response, "assessment": linked[response.pk]} for response in responses],
         "outstanding": outstanding, "survey_deadline": deadline_state(semester.survey_deadline),
         "questions": SURVEY_QUESTIONS,
     })

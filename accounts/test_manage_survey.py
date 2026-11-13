@@ -47,3 +47,26 @@ class ManageSurveyTests(WorkflowFixtures, TestCase):
         self.assertEqual(SurveyConfiguration.objects.get().system_experience, "Tell us about the portal.")
         self.client.force_login(self.owner)
         self.assertContains(self.client.get(reverse("accounts:faculty_my_evaluations")), "Tell us about the portal.")
+
+    def test_query_count_does_not_grow_with_responses(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        def count():
+            with CaptureQueriesContext(connection) as queries:
+                self.assertEqual(self.client.get(self.url).status_code, 200)
+            return len(queries)
+
+        SurveyResponse.objects.create(submitted_by=self.owner, faculty=self.taylor, survey_key=f"observee-{self.cycle.pk}",
+                                      role="observee", answers={})
+        SurveyResponse.objects.create(submitted_by=self.observer, faculty=self.jordan, survey_key=f"observer-{self.request.pk}",
+                                      role="observer", answers={})
+        baseline = count()
+        for index in range(3):
+            person = self.make_faculty(f"Extra {index}")
+            cycle = EvaluationCycle.objects.create(faculty=person, semester=self.semester, status=EvaluationCycle.Status.COMPLETE)
+            assessment = Assessment.objects.create(faculty=person, cycle=cycle, course=self.course, status=Assessment.Status.COMPLETE)
+            request = ObserverRequest.objects.create(assessment=assessment, candidate=self.jordan, status="accepted", created_by=self.owner)
+            SurveyResponse.objects.create(submitted_by=self.observer, faculty=self.jordan, survey_key=f"observer-{request.pk}",
+                                          role="observer", answers={})
+        self.assertEqual(count(), baseline)

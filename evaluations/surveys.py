@@ -48,6 +48,27 @@ def survey_assessment(response):
     return None
 
 
+def survey_assessments(responses):
+    """Batch form of survey_assessment: {response pk: assessment or None} in two queries."""
+    cycle_ids, request_ids = set(), set()
+    for response in responses:
+        kind, _, raw_id = response.survey_key.partition("-")
+        if raw_id.isdigit():
+            (cycle_ids if kind == "observee" else request_ids if kind == "observer" else set()).add(int(raw_id))
+    related = ("faculty", "course", "cycle__semester")
+    by_cycle = {}
+    for assessment in Assessment.objects.select_related(*related).filter(cycle_id__in=cycle_ids).order_by("pk"):
+        by_cycle.setdefault(assessment.cycle_id, assessment)
+    by_request = {row.pk: row.assessment for row in ObserverRequest.objects.select_related(
+        *(f"assessment__{name}" for name in related)).filter(pk__in=request_ids)}
+    result = {}
+    for response in responses:
+        kind, _, raw_id = response.survey_key.partition("-")
+        source = by_cycle if kind == "observee" else by_request if kind == "observer" else {}
+        result[response.pk] = source.get(int(raw_id)) if raw_id.isdigit() else None
+    return result
+
+
 def assessment_survey_responses(assessment):
     keys = [f"observee-{assessment.cycle_id}"] + [f"observer-{pk}" for pk in assessment.observer_requests.values_list("pk", flat=True)]
     return SurveyResponse.objects.filter(survey_key__in=keys).select_related("faculty", "submitted_by").order_by("role", "submitted_at")

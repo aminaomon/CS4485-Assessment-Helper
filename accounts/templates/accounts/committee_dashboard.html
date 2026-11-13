@@ -6,8 +6,8 @@
   <div class="management-hero-actions"><a class="secondary-button" href="{% url 'accounts:committee_reports' %}">View reports ↗</a><a class="primary-button" href="{% url 'accounts:committee_cycles' %}">Manage cycles</a></div>
 </div>
 
-{% if open_alert_count %}
-<div class="figma-reminder overdue committee-alert-banner"><div><strong>{{ open_alert_count }} open faculty alert{{ open_alert_count|pluralize }}</strong><p>Faculty contacted the committee from their portal, for example about an observation that did not take place.</p></div><a href="{% url 'accounts:committee_alerts' %}">Review alerts</a></div>
+{% if committee_open_alerts %}
+<div class="figma-reminder overdue committee-alert-banner"><div><strong>{{ committee_open_alerts }} open faculty alert{{ committee_open_alerts|pluralize }}</strong><p>Faculty contacted the committee from their portal, for example about an observation that did not take place.</p></div><a href="{% url 'accounts:committee_alerts' %}">Review alerts</a></div>
 {% endif %}
 
 <section class="committee-kpi-section" aria-labelledby="committee-overview-kpis">
@@ -80,7 +80,7 @@
 
 <div class="management-tool-grid committee-tool-grid">
   <a class="management-tool-card" href="{% url 'accounts:committee_assignments' %}"><div class="tool-icon">{% include 'accounts/_nav_icon.html' with icon='assignments' %}</div><div><h2>Observer assignments</h2><p>Review observer requests, responses, and active coordination.</p></div><span>Open assignments →</span></a>
-  <a class="management-tool-card" href="{% url 'accounts:committee_alerts' %}"><div class="tool-icon">{% include 'accounts/_nav_icon.html' with icon='alert' %}</div><div><h2>Faculty alerts</h2><p>{% if open_alert_count %}{{ open_alert_count }} open message{{ open_alert_count|pluralize }} from faculty need a response.{% else %}No open messages from faculty.{% endif %}</p></div><span>Open alerts →</span></a>
+  <a class="management-tool-card" href="{% url 'accounts:committee_alerts' %}"><div class="tool-icon">{% include 'accounts/_nav_icon.html' with icon='alert' %}</div><div><h2>Faculty alerts</h2><p>{% if committee_open_alerts %}{{ committee_open_alerts }} open message{{ committee_open_alerts|pluralize }} from faculty need a response.{% else %}No open messages from faculty.{% endif %}</p></div><span>Open alerts →</span></a>
   <section class="management-tool-card survey-management-card">
     <div class="tool-icon">{% include 'accounts/_nav_icon.html' with icon='evaluations' %}</div>
     <div><h2>Post-completion survey</h2><p>Set survey wording and the survey deadline, and read every submitted response.</p></div>

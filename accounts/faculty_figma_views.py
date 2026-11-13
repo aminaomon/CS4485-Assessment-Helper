@@ -31,8 +31,15 @@ def _survey_state(request):
     return set(SurveyResponse.objects.filter(submitted_by=request.user).values_list("survey_key", flat=True))
 
 
-def _survey_copy(semester):
-    """Committee-approved section introductions for this semester's survey, if configured."""
+def _survey_copy(semester, cache=None):
+    """Committee-approved section introductions for this semester's survey, if configured.
+
+    Pass a dict as `cache` to look each semester up once while building a list of records.
+    """
+    if cache is not None and semester is not None:
+        if semester.pk not in cache:
+            cache[semester.pk] = _survey_copy(semester)
+        return cache[semester.pk]
     config = SurveyConfiguration.objects.filter(semester=semester).first() if semester else None
     return {"system_experience": config.system_experience if config else "",
             "overall_feedback": config.overall_feedback if config else ""}
@@ -290,6 +297,7 @@ def faculty_my_evaluations(request):
         .order_by("-semester__starts_on", "-pk")
     )
     records = []
+    copy_cache = {}
     valid_keys, closed_keys = set(), set()
     completed_surveys = _survey_state(request)
     for cycle in cycles:
@@ -308,7 +316,7 @@ def faculty_my_evaluations(request):
         records.append({
             "survey_closed": closed,
             "survey_deadline": deadline_state(cycle.semester.survey_deadline),
-            "survey_copy": _survey_copy(cycle.semester),
+            "survey_copy": _survey_copy(cycle.semester, copy_cache),
             "key": key,
             "semester": _semester_label(cycle.semester),
             "course": assessment.course if assessment else None,
@@ -343,6 +351,7 @@ def faculty_my_observations(request):
         .order_by("-sent_at", "-pk")
     )
     records = []
+    copy_cache = {}
     valid_keys, closed_keys = set(), set()
     completed_surveys = _survey_state(request)
     for invitation in invitations:
@@ -361,7 +370,7 @@ def faculty_my_observations(request):
             "survey_closed": closed,
             "survey_deadline": deadline_state(semester.survey_deadline),
             "form_deadline": deadline_state(semester.feedback_deadline),
-            "survey_copy": _survey_copy(semester),
+            "survey_copy": _survey_copy(semester, copy_cache),
             "key": key,
             "invitation": invitation,
             "assessment": assessment,
