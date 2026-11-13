@@ -57,14 +57,12 @@ def _handle_survey_post(request, valid_keys, redirect_name, closed_keys=()):
         messages.error(request, "That survey is not available for this record.")
         return redirect(redirect_name)
     role = "observer" if key.startswith("observer-") else "observee"
-    # Persist the exact approved questionnaire fields, not raw request metadata.
-    fields = ("signup_ease", "navigation_ease", "document_access", "notifications",
-              "forms_ease", "status_tracking", "technical_issues", "technical_details",
-              "satisfaction", "worked_well", "improvements")
-    answers = {field: request.POST.get(field, "").strip()[:4000] for field in fields}
-    if not all(answers[field] for field in ("signup_ease", "navigation_ease", "document_access",
-            "notifications", "forms_ease", "status_tracking", "technical_issues", "satisfaction")):
-        messages.error(request, "Complete the required survey questions before submitting.")
+    # Persist the exact approved questionnaire fields with allowed values only, not raw request metadata.
+    from evaluations.surveys import SurveyAnswerError, clean_survey_answers
+    try:
+        answers = clean_survey_answers(request.POST)
+    except SurveyAnswerError as exc:
+        messages.error(request, str(exc))
         return redirect(redirect_name)
     from .faculty_link import get_faculty_for_user
     record, created = SurveyResponse.objects.get_or_create(

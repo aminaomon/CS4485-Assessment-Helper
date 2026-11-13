@@ -22,6 +22,41 @@ SURVEY_QUESTIONS = (
 )
 
 
+SCALE = ("1", "2", "3", "4", "5")
+YES_NO_PARTIAL = ("Yes", "No", "Partially")
+# Allowed values per question; free-text questions are capped instead.
+SURVEY_CHOICES = {
+    "signup_ease": SCALE, "navigation_ease": SCALE, "satisfaction": SCALE,
+    "notifications": SCALE + ("N/A",), "forms_ease": SCALE + ("N/A",),
+    "document_access": YES_NO_PARTIAL, "status_tracking": YES_NO_PARTIAL,
+    "technical_issues": ("Yes", "No"),
+}
+SURVEY_TEXT_FIELDS = ("technical_details", "worked_well", "improvements")
+SURVEY_TEXT_LIMIT = 4000
+
+
+class SurveyAnswerError(ValueError):
+    pass
+
+
+def clean_survey_answers(data):
+    """Validate a submitted questionnaire: every choice question answered with an allowed value, text capped."""
+    answers = {}
+    for field, allowed in SURVEY_CHOICES.items():
+        value = (data.get(field) or "").strip()
+        if not value:
+            raise SurveyAnswerError("Complete the required survey questions before submitting.")
+        if value not in allowed:
+            raise SurveyAnswerError("One of the survey answers is not a valid choice. Reload the survey and try again.")
+        answers[field] = value
+    for field in SURVEY_TEXT_FIELDS:
+        value = (data.get(field) or "").replace("\x00", "").strip()
+        if len(value) > SURVEY_TEXT_LIMIT:
+            raise SurveyAnswerError(f"Keep each written answer under {SURVEY_TEXT_LIMIT:,} characters.")
+        answers[field] = value
+    return {field: answers[field] for field, _, _ in SURVEY_QUESTIONS}
+
+
 def semester_survey_keys(semester):
     if semester is None:
         return []

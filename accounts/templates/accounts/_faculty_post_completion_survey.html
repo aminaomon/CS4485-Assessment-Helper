@@ -14,12 +14,12 @@
       <fieldset><legend>5. How easy was it to complete the required forms and signatures?</legend><div class="survey-options">{% for value in '12345' %}<label><input required type="radio" name="forms_ease" value="{{ value }}"><span>{{ value }}</span></label>{% endfor %}<label><input required type="radio" name="forms_ease" value="N/A"><span>N/A</span></label></div></fieldset>
       <fieldset><legend>6. Were you able to easily track your observation status and deadlines?</legend><div class="survey-options">{% for value in survey_yes_no_partial %}<label><input required type="radio" name="status_tracking" value="{{ value }}"><span>{{ value }}</span></label>{% endfor %}</div></fieldset>
       <fieldset><legend>7. Did you experience any technical issues?</legend><div class="survey-options"><label><input required type="radio" name="technical_issues" value="Yes"><span>Yes</span></label><label><input required type="radio" name="technical_issues" value="No"><span>No</span></label></div></fieldset>
-      <label class="survey-text-question"><span>8. If yes, what technical issues did you experience? <small>Optional</small></span><textarea name="technical_details" rows="3"></textarea></label>
+      <label class="survey-text-question"><span>8. If yes, what technical issues did you experience? <small>Optional</small></span><textarea name="technical_details" rows="3" maxlength="4000"></textarea></label>
     </section>
     <section class="survey-section"><h3>Overall Feedback</h3>{% if record.survey_copy.overall_feedback %}<p class="survey-section-intro">{{ record.survey_copy.overall_feedback|linebreaksbr }}</p>{% endif %}
       <fieldset><legend>9. Overall, how satisfied were you with the observation process?</legend><div class="survey-options">{% for value in '12345' %}<label><input required type="radio" name="satisfaction" value="{{ value }}"><span>{{ value }}{% if value == '1' %} · Very Dissatisfied{% elif value == '5' %} · Very Satisfied{% endif %}</span></label>{% endfor %}</div></fieldset>
-      <label class="survey-text-question"><span>10. What worked well during the observation process? <small>Optional</small></span><textarea name="worked_well" rows="3"></textarea></label>
-      <label class="survey-text-question"><span>11. What improvements would you suggest? <small>Optional</small></span><textarea name="improvements" rows="3"></textarea></label>
+      <label class="survey-text-question"><span>10. What worked well during the observation process? <small>Optional</small></span><textarea name="worked_well" rows="3" maxlength="4000"></textarea></label>
+      <label class="survey-text-question"><span>11. What improvements would you suggest? <small>Optional</small></span><textarea name="improvements" rows="3" maxlength="4000"></textarea></label>
     </section>
     <div class="dialog-actions survey-actions"><button class="secondary-button" type="button" data-dialog-close>Cancel</button><button class="primary-button" type="submit">Submit Survey</button></div>
   </form>
