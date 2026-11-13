@@ -8,6 +8,52 @@ def _rate(numerator, denominator):
     return round(100 * numerator / denominator, 1) if denominator else 0.0
 
 
+def eligibility_accuracy(assessments):
+    """Share of confirmed observer assignments that still satisfy every rule.
+
+    Spec note: true "evaluation eligibility accuracy" compares the system
+    against an independently reviewed expected answer set, which this project
+    does not have. As a live proxy we re-check each confirmed assignment
+    against the same department/level/self and timetable rules the matcher
+    uses. A confirmed observer counts as correct only when they are currently
+    eligible and have at least one conflict-free slot. Returns None when there
+    are no confirmed assignments to measure yet.
+    """
+    from observations.eligibility import EligibilityPolicy, assess_observer_eligibility
+    from observations.matching import available_options
+    from faculty.models import Faculty
+
+    assigned = ObserverRequest.objects.filter(
+        assessment__in=assessments, status="accepted"
+    ).select_related("assessment__faculty", "assessment__course", "assessment__cycle__semester")
+
+    total = 0
+    correct = 0
+    for request in assigned:
+        assessment = request.assessment
+        if assessment.course_id is None:
+            continue
+        candidate = Faculty.objects.filter(pk=request.candidate_id).first()
+        if candidate is None:
+            continue
+        total += 1
+        try:
+            result = assess_observer_eligibility(
+                assessment.faculty, assessment.course, [candidate],
+                as_of=timezone.localdate(), policy=EligibilityPolicy(organization="department"),
+            )
+        except ValueError:
+            # A record we cannot verify is not a verified-correct assignment.
+            continue
+        is_eligible = candidate.pk in set(result.eligible_ids)
+        has_slot = bool(available_options(assessment, candidate))
+        if is_eligible and has_slot:
+            correct += 1
+    if total == 0:
+        return None
+    return round(100 * correct / total, 1)
+
+
 def semester_kpis(semester):
     cycles = EvaluationCycle.objects.filter(semester=semester) if semester else EvaluationCycle.objects.none()
     total_due = cycles.count()
@@ -54,6 +100,6 @@ def semester_kpis(semester):
         "survey_count": survey_responses,
         "recommendation_sufficiency_rate": sufficiency,
         "overdue": cycles.filter(status="due", due_date__lt=timezone.localdate()).count() if semester else 0,
-        # Eligibility accuracy needs independently reviewed true/false outcomes.
-        "eligibility_accuracy": None,
+        # Live self-consistency proxy; see eligibility_accuracy() for the spec caveat.
+        "eligibility_accuracy": eligibility_accuracy(assessments),
     }

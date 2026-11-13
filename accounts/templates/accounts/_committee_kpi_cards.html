@@ -32,6 +32,20 @@
     </div>
     <p class="committee-kpi-detail"><strong>{{ kpis.survey_count }}</strong> observee survey responses from <strong>{{ kpis.signed_up }}</strong> signups</p>
   </article>
+  <article class="committee-kpi-card">
+    <div class="committee-kpi-top"><span class="committee-kpi-label">Eligibility accuracy</span><span class="committee-kpi-unit">Rate</span></div>
+    {% if kpis.eligibility_accuracy is None %}
+    <strong class="committee-kpi-value">&mdash;</strong>
+    <div class="committee-kpi-bottom-label">No confirmed assignments yet</div>
+    <p class="committee-kpi-detail">Confirmed observers re-checked against the department, level, self and timetable rules</p>
+    {% else %}
+    <strong class="committee-kpi-value">{{ kpis.eligibility_accuracy }}<span>%</span></strong>
+    <div class="committee-kpi-progress" role="img" aria-label="{{ kpis.eligibility_accuracy }} percent eligibility accuracy">
+      <span style="width: {{ kpis.eligibility_accuracy }}%;"></span>
+    </div>
+    <p class="committee-kpi-detail">Confirmed observers who still satisfy the department, level, self and timetable rules</p>
+    {% endif %}
+  </article>
   <article class="committee-kpi-card {% if kpis.unmatched %}committee-kpi-attention{% endif %}">
     <div class="committee-kpi-top"><span class="committee-kpi-label">Unmatched faculty</span><span class="committee-kpi-unit">Count</span></div>
     <strong class="committee-kpi-value">{{ kpis.unmatched }}</strong>
