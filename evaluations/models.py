@@ -100,6 +100,12 @@ class Assessment(models.Model):
         if len(self.availability_options) > 3:
             raise ValidationError({"availability_options": "Choose no more than three observation options."})
 
+    @property
+    def reflection_late(self):
+        """Reflection signed after the semester's evaluation form deadline."""
+        deadline = self.cycle.semester.feedback_deadline
+        return bool(deadline and self.acknowledged_at and self.acknowledged_at > deadline)
+
     def __str__(self):
         return f"{self.faculty} assessment ({self.get_status_display()})"
 
@@ -182,6 +188,12 @@ class ObservationReport(models.Model):
 
     class Meta:
         db_table = "observation_report"
+
+    @property
+    def submitted_late(self):
+        """Submitted after the semester's evaluation form deadline (derived; no stored flag needed)."""
+        deadline = self.assessment.cycle.semester.feedback_deadline
+        return bool(deadline and self.submitted_at and self.submitted_at > deadline)
 
     def __str__(self):
         return f"Observation report for {self.assessment_id}"

@@ -129,7 +129,7 @@ def _cycle_rows(semester, query="", state=""):
     if query:
         cycles = cycles.filter(pk__in=EvaluationCycle.objects.filter(semester=semester).filter(cycle_search_filter(query)).values("pk"))
     reports = {report.assessment_id: report for report in ObservationReport.objects.filter(
-        assessment__cycle__semester=semester).select_related("observer")}
+        assessment__cycle__semester=semester).select_related("observer", "assessment__cycle__semester")}
     # One query for every class taught this semester, grouped by (faculty, course), instead of one per row.
     taught = {}
     for item in TeachingAssignment.objects.filter(section__semester=semester).select_related(
@@ -320,10 +320,15 @@ def committee_reports(request):
         response = HttpResponse(content_type="text/csv")
         response["Content-Disposition"] = 'attachment; filename="evaluation-report.csv"'
         writer = csv.writer(response)
-        writer.writerow(["Faculty", "Semester", "Course", "Preferred day", "Status", "Next action"])
+        writer.writerow(["Faculty", "Semester", "Course", "Preferred day", "Status", "Next action",
+                         "Evaluation form submitted", "Form late", "Reflection late"])
         for row in rows:
             assessment = row["assessment"]
-            values = [row["cycle"].faculty.display_name, semester_label(row["cycle"].semester), str(assessment.course) if assessment and assessment.course else "", str(assessment.preferred_date or "") if assessment else "", row["label"], row["next_action"]]
+            report = row["report"]
+            values = [row["cycle"].faculty.display_name, semester_label(row["cycle"].semester), str(assessment.course) if assessment and assessment.course else "", str(assessment.preferred_date or "") if assessment else "", row["label"], row["next_action"],
+                      timezone.localtime(report.submitted_at).strftime("%Y-%m-%d") if report else "",
+                      ("Yes" if report.submitted_late else "No") if report else "",
+                      ("Yes" if assessment.reflection_late else "No") if assessment and assessment.acknowledged_at else ""]
             writer.writerow(["'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r", "\n")) else value for value in values])
         return response
     return render(request, "accounts/committee_reports.html", {"selected_semester": semester, "filter_form": form, "cycle_rows": rows, "kpis": semester_kpis(semester)})

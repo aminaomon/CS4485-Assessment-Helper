@@ -114,7 +114,7 @@ def committee_assessment_detail(request, assessment_id):
     assessment = get_object_or_404(
         Assessment.objects.select_related("faculty__account_link__account", "course", "cycle__semester"), pk=assessment_id)
     semester = assessment.cycle.semester
-    report = ObservationReport.objects.select_related("observer").filter(assessment=assessment).first()
+    report = ObservationReport.objects.select_related("observer", "assessment__cycle__semester").filter(assessment=assessment).first()
     template = EvaluationTemplate.objects.filter(semester=semester).first()
     maximum = template.maximum_rating if template else 5
     observer = assessment.observer_requests.filter(status=ObserverRequest.Status.ACCEPTED).select_related("candidate").first()

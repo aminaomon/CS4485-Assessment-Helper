@@ -63,6 +63,11 @@ def semester_kpis(semester):
     surveys = survey_progress(semester)
     unmatched = assessments.exclude(observer_requests__status="accepted").count()
     missing = assessments.filter(observation_missed=True).count()
+    from django.db.models import F
+    from .models import ObservationReport
+    late_forms = ObservationReport.objects.filter(
+        assessment__in=assessments, submitted_at__gt=F("assessment__cycle__semester__feedback_deadline")).count()
+    late_reflections = assessments.filter(acknowledged_at__gt=F("cycle__semester__feedback_deadline")).count()
     # Count match sufficiency with actual recommendations (no invented matches).
     from observations.matching import semester_candidates, strict_recommendations
     pool = semester_candidates(semester) if semester else []
@@ -91,6 +96,8 @@ def semester_kpis(semester):
         "observer_count": observers_used,
         "unmatched": unmatched,
         "missing_observations": missing,
+        "late_forms": late_forms,
+        "late_reflections": late_reflections,
         # Received / expected surveys from completed evaluations (observee + each accepted observer).
         "survey_completion_rate": surveys["rate"] if surveys["rate"] is not None else 0.0,
         "survey_count": surveys["received"],

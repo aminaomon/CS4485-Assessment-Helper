@@ -11,7 +11,7 @@
   <div class="figma-summary"><span>OBSERVEE</span><strong>{{ assessment.faculty.display_name }}</strong><small>{{ assessment.faculty.rank }}{% if assessment.faculty.account_link.account.email %} · {{ assessment.faculty.account_link.account.email }}{% endif %}</small></div>
   <div class="figma-summary"><span>OBSERVER</span><strong>{{ observer.display_name|default:'Not confirmed yet' }}</strong><small>{% if selected_option %}{{ selected_option.date }} {{ selected_option.time }}{% if selected_option.location %} · {{ selected_option.location }}{% endif %}{% elif assessment.preferred_date %}Preferred {{ assessment.preferred_date|date:'M j, Y' }}{% else %}Time to be confirmed{% endif %}</small></div>
   <div class="figma-summary"><span>NEXT ACTION</span><strong>{{ next_action }}</strong><small>Updated {{ assessment.updated_at|date:'M j, Y' }}</small></div>
-  <div class="figma-summary {% if form_deadline.passed and not report %}is-late{% endif %}"><span>EVALUATION FORM DEADLINE</span><strong>{{ form_deadline.value|localtime|date:'M j, Y, g:i A'|default:'Not set' }}</strong><small>{% if report %}Submitted {{ report.submitted_at|date:'M j, Y' }}{% elif form_deadline.passed %}Past due · no form submitted{% elif form_deadline.due_soon %}Due soon{% else %}Awaiting submission{% endif %}</small></div>
+  <div class="figma-summary {% if form_deadline.passed and not report or report.submitted_late %}is-late{% endif %}"><span>EVALUATION FORM DEADLINE</span><strong>{{ form_deadline.value|localtime|date:'M j, Y, g:i A'|default:'Not set' }}</strong><small>{% if report %}Submitted {{ report.submitted_at|date:'M j, Y' }}{% if report.submitted_late %} · late{% endif %}{% elif form_deadline.passed %}Past due · no form submitted{% elif form_deadline.due_soon %}Due soon{% else %}Awaiting submission{% endif %}</small></div>
 </section>
 
 {% if can_release_observer %}
@@ -31,7 +31,7 @@
 
 <section class="home-card evaluation-form-record" aria-labelledby="form-heading">
   <div class="workflow-section-heading"><div><p class="eyebrow">EVALUATION FORM</p><h2 id="form-heading">Observer's classroom evaluation</h2></div>
-    {% if report %}<span class="status-pill tone-green">Submitted {{ report.submitted_at|date:'M j, Y' }}</span>{% else %}<span class="status-pill tone-neutral">Not submitted</span>{% endif %}</div>
+    {% if report and report.submitted_late %}<span class="status-pill tone-rust">Submitted late · {{ report.submitted_at|date:'M j, Y' }}</span>{% elif report %}<span class="status-pill tone-green">Submitted {{ report.submitted_at|date:'M j, Y' }}</span>{% else %}<span class="status-pill tone-neutral">Not submitted</span>{% endif %}</div>
   {% if report %}
   <div class="rating-list">{% for row in ratings %}
     <div class="rating-row"><span>{{ row.label }}</span><div class="committee-kpi-progress" role="img" aria-label="{{ row.value }} of {{ maximum_rating }}"><span style="width: {{ row.percent }}%;"></span></div><strong>{{ row.value }} / {{ maximum_rating }}</strong></div>
@@ -49,7 +49,7 @@
 
 <section class="home-card" aria-labelledby="reflection-heading">
   <div class="workflow-section-heading"><div><p class="eyebrow">OBSERVEE REFLECTION</p><h2 id="reflection-heading">{{ assessment.faculty.display_name }}'s reflection</h2></div>
-    {% if assessment.acknowledged_at %}<span class="status-pill tone-green">Acknowledged {{ assessment.acknowledged_at|date:'M j, Y' }}</span>{% elif has_reflection %}<span class="status-pill tone-amber">Draft or submitted</span>{% else %}<span class="status-pill tone-neutral">Not started</span>{% endif %}</div>
+    {% if assessment.reflection_late %}<span class="status-pill tone-rust">Acknowledged late · {{ assessment.acknowledged_at|date:'M j, Y' }}</span>{% elif assessment.acknowledged_at %}<span class="status-pill tone-green">Acknowledged {{ assessment.acknowledged_at|date:'M j, Y' }}</span>{% elif has_reflection %}<span class="status-pill tone-amber">Draft or submitted</span>{% else %}<span class="status-pill tone-neutral">Not started</span>{% endif %}</div>
   {% if has_reflection %}
   <div class="evaluation-review-copy">
     <div><h3>What went well</h3><p class="record-text">{{ assessment.reflection_strengths|default:'—'|linebreaksbr }}</p></div>
