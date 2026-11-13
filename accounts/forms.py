@@ -129,9 +129,23 @@ class CycleRecordForm(forms.ModelForm):
 DATETIME_WIDGET = {"attrs": {"type": "datetime-local"}, "format": "%Y-%m-%dT%H:%M"}
 
 
+class LocalDateTimeField(forms.DateTimeField):
+    """Datetime input with a plain-language message for clock-change (daylight saving) times."""
+
+    def to_python(self, value):
+        try:
+            return super().to_python(value)
+        except forms.ValidationError as error:
+            if getattr(error, "code", None) == "ambiguous_timezone":
+                raise forms.ValidationError(
+                    "That time is skipped or repeated when the clocks change for daylight saving. "
+                    "Choose a time at least an hour earlier or later.", code="ambiguous_timezone") from None
+            raise
+
+
 class SurveyConfigurationForm(forms.ModelForm):
     """Survey wording shown to faculty, plus the semester's survey deadline."""
-    survey_deadline = forms.DateTimeField(
+    survey_deadline = LocalDateTimeField(
         required=False, label="Survey deadline",
         help_text="Faculty cannot submit the post-completion survey after this date and time. Leave blank to keep it open.",
         widget=forms.DateTimeInput(**DATETIME_WIDGET),
@@ -161,11 +175,19 @@ class SurveyConfigurationForm(forms.ModelForm):
         self.order_fields(["survey_deadline", "system_experience", "overall_feedback"])
 
     def clean_survey_deadline(self):
+        """Apply the semester's own deadline rules (order, form deadline, distance from the semester)."""
+        import copy
+        from django.core.exceptions import ValidationError
         value = self.cleaned_data.get("survey_deadline")
-        if value and self.semester is not None and self.semester.signup_deadline and value <= self.semester.signup_deadline:
-            raise forms.ValidationError("Survey deadline must follow the sign-up deadline.")
-        if value and self.semester is not None and self.semester.observation_deadline and value <= self.semester.observation_deadline:
-            raise forms.ValidationError("Survey deadline must follow the observation deadline, when surveys open.")
+        if value and self.semester is not None:
+            probe = copy.copy(self.semester)
+            probe.survey_deadline = value
+            try:
+                probe.clean()
+            except ValidationError as error:
+                problems = getattr(error, "message_dict", {}).get("survey_deadline")
+                if problems:
+                    raise forms.ValidationError(problems) from None
         return value
 
 
@@ -214,6 +236,7 @@ class SemesterDeadlinesForm(forms.ModelForm):
             "observation_deadline": "Classroom observations should take place by this time. Surveys also open once it passes.",
         }
         widgets = {name: forms.DateTimeInput(**DATETIME_WIDGET) for name in fields}
+        field_classes = {name: LocalDateTimeField for name in fields}
 
 
 class CommitteeAlertForm(forms.ModelForm):
