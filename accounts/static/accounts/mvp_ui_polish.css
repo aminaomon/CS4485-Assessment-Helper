@@ -163,3 +163,21 @@
 .observation-survey-note.is-late, .is-late small { color: var(--due-text) !important; }
 .survey-section-intro { margin: 0 0 12px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 @media (max-width: 600px) { .faculty-deadline-grid { grid-template-columns: 1fr; } }
+
+/* Second-pass polish: keep status labels on one line in tables; balance the report definitions grid. */
+.data-table .status-pill { white-space: nowrap; }
+@media (min-width: 601px) {
+  .committee-report-definitions > div:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
+}
+.committee-faculty-table th, .committee-faculty-table td { padding-left: 16px; padding-right: 16px; }
+.committee-faculty-table .course-chip { display: inline-block; margin: 2px 4px 2px 0; }
+.survey-config-summary .status-pill { white-space: nowrap; flex-shrink: 0; }
+.committee-faculty-table td:nth-child(5) { white-space: nowrap; }
+.committee-faculty-table td:nth-child(6) .text-link { white-space: nowrap; }
+.committee-faculty-table th:nth-child(6) { width: 1%; }
+@media (max-width: 760px) {
+  /* Phones: let record tables scroll sideways instead of squeezing class times one word per line. */
+  .data-table-wrap { overflow-x: auto; }
+  .data-table td:nth-child(2) { min-width: 180px; }
+  .data-table td:first-child { min-width: 170px; }
+}

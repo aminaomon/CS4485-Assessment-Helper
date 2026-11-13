@@ -11,7 +11,7 @@
 <section class="table-card management-tracking-card">
   <div class="record-search-heading">{% include 'accounts/_record_search.html' with search_label='Search faculty members' %}</div>
   <p class="record-search-count">{% if query or due %}{{ result_count }} of {{ total_faculty }} faculty match.{% else %}{{ total_faculty }} faculty members.{% endif %}</p>
-  <div class="data-table-wrap"><table class="data-table">
+  <div class="data-table-wrap"><table class="data-table committee-faculty-table">
     <thead><tr><th>Faculty member</th><th>Position</th><th>Classes this semester</th><th>Evaluation status</th><th>Next due</th><th>Record</th></tr></thead>
     <tbody>{% for row in page_obj %}<tr>
       <td><strong>{{ row.faculty.display_name }}</strong>{% if row.email %}<small>{{ row.email }}</small>{% else %}<small>No linked account</small>{% endif %}</td>
