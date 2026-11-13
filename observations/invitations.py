@@ -13,6 +13,10 @@ class InvitationError(ValueError):
     pass
 
 
+# Offers that can be sent again: the observer declined, or was not selected / was released.
+REOPENABLE_OFFER_STATUSES = {ObserverOffer.Status.DECLINED, ObserverOffer.Status.WITHDRAWN}
+
+
 @transaction.atomic
 def invite_candidates(user, assessment, candidate_ids):
     current = _lock_assessment(assessment)
@@ -28,16 +32,24 @@ def invite_candidates(user, assessment, candidate_ids):
     if not chosen or len(chosen) > 5 or not set(chosen).issubset(eligible_ids):
         raise InvitationError("Choose up to five currently recommended, available observers.")
     offers = []
+    instant = timezone.now()
     for pk in chosen:
-        offer, created = ObserverOffer.objects.get_or_create(
-            assessment=current, candidate_id=pk, defaults={"created_by": user},
+        offer, created = ObserverOffer.objects.select_for_update().get_or_create(
+            assessment=current, candidate_id=pk, defaults={"created_by": user, "sent_at": instant},
         )
         if not created:
-            raise InvitationError("That candidate was already invited.")
+            if offer.status not in REOPENABLE_OFFER_STATUSES:
+                continue  # Still awaiting an answer or already available: skip it rather than failing the batch.
+            # A declined or not-selected observer can be asked again: reopen the same offer row.
+            offer.status, offer.selected_option, offer.answered_at = ObserverOffer.Status.PENDING, None, None
+            offer.created_by, offer.sent_at = user, instant
+            offer.save(update_fields=["status", "selected_option", "answered_at", "created_by", "sent_at"])
         offers.append(offer)
+    if not offers:
+        raise InvitationError("Everyone you selected already has an open invitation. Choose someone else.")
     from accounts.notifications import notify_observer
     for offer in offers:
-        notify_observer(offer.candidate, current, stage=f"offer-{offer.pk}-sent", message=f"You have been invited to observe {current.faculty.display_name}. Review the proposed observation times.")
+        notify_observer(offer.candidate, current, stage=f"offer-{offer.pk}-sent-{int(instant.timestamp() * 1_000_000)}", message=f"You have been invited to observe {current.faculty.display_name}. Review the proposed observation times.")
     return offers
 
 
@@ -142,7 +154,7 @@ def release_observer(user, assessment, *, reason=""):
     reason = (reason or "").strip()[:500]
     from accounts.notifications import notify_observee, notify_observer
     note = f" Reason: {reason}" if reason else ""
-    stamp = int(instant.timestamp())
+    stamp = int(instant.timestamp() * 1_000_000)
     notify_observer(request.candidate, current, stage=f"released-{request.pk}",
                     message=f"The Assessment Committee released you as the observer for {current.faculty.display_name}. No further action is needed.{note}")
     notify_observee(current, stage=f"observer-released-{request.pk}-{stamp}",

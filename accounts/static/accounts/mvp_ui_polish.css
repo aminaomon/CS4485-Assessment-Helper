@@ -271,3 +271,7 @@
 .meeting-choice.selected .meeting-choice-mark { color: var(--select); }
 .meeting-choice:disabled { opacity: .55; background: #f6f7f5; }
 .selected-day-panel > p.is-limit { padding: 8px 10px; border: 1px solid #e6d6bc; border-radius: 6px; background: #fbf6ee; color: #7a5a35; font-weight: 500; }
+
+/* Coordinate observer: invitation state under each name. */
+.invite-state { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.invite-state.invite-pending, .invite-state.invite-accepted, .invite-state.invite-selected { color: var(--select); font-weight: 500; }

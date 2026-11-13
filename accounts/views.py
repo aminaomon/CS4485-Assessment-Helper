@@ -364,7 +364,9 @@ def faculty_invite_observers(request):
             messages.success(request, f"Invitations sent to {len(offers)} selected observer(s).")
             return redirect("accounts:faculty_observation_requests")
     eligible, eligible_count = strict_recommendations(assessment)
-    already_invited = set(assessment.observer_offers.values_list("candidate_id", flat=True))
+    # Open invitations and people who declined are not offered again from the observee's page; observers who were
+    # not selected (or were released) can be invited again.
+    already_invited = set(assessment.observer_offers.exclude(status=ObserverOffer.Status.WITHDRAWN).values_list("candidate_id", flat=True))
     return render(request, "accounts/faculty_invite_observers.html", {
         "faculty": faculty,
         "faculty_initials": "".join(part[0] for part in faculty.display_name.split()[:2]).upper(),
