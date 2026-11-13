@@ -16,9 +16,9 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from courses.models import Course, Section, Semester, TeachingAssignment
-from evaluations.deadlines import semester_deadlines
+from evaluations.deadlines import deadline_state, semester_deadlines
 from evaluations.models import Assessment, EvaluationCycle, ObservationReport, SurveyConfiguration
-from evaluations.surveys import semester_survey_responses
+from evaluations.surveys import SURVEY_QUESTIONS, semester_survey_responses, survey_assessment
 from evaluations.metrics import semester_kpis
 from evaluations.cycles import sync_cycles, due_state
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, semester_label
@@ -302,20 +302,36 @@ def committee_reports(request):
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
 def survey_edit(request, semester_id):
+    """Survey wording, survey deadline, and every submitted/outstanding response for one semester."""
     semester = get_object_or_404(Semester, pk=semester_id)
     instance = SurveyConfiguration.objects.filter(semester=semester).first()
     form = SurveyConfigurationForm(request.POST or None, instance=instance, semester=semester)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
             locked = Semester.objects.select_for_update().get(pk=semester.pk)
-            data = {key: form.cleaned_data[key] for key in ("system_experience", "overall_feedback")}
-            SurveyConfiguration.objects.update_or_create(semester=semester, defaults={**data, "updated_by": request.user})
+            data = {key: (form.cleaned_data[key] or "").strip() for key in ("system_experience", "overall_feedback")}
+            if instance is not None or any(data.values()):
+                SurveyConfiguration.objects.update_or_create(semester=semester, defaults={**data, "updated_by": request.user})
             locked.survey_deadline = form.cleaned_data["survey_deadline"]
             locked.save(update_fields=["survey_deadline"])
-        messages.success(request, "Survey changes saved.")
-        return redirect(reverse("accounts:committee_dashboard") + f"?semester={semester.pk}")
-    return render(request, "accounts/management_form.html", {"heading": "Manage Survey", "description": semester_label(semester), "form": form, "back_route": "accounts:committee_dashboard"})
-
+        messages.success(request, "Survey wording and deadline saved.")
+        return redirect("accounts:committee_survey", semester_id=semester.pk)
+    responses = list(semester_survey_responses(semester).order_by("-submitted_at"))
+    submitted = {response.survey_key for response in responses}
+    outstanding = []
+    complete = Assessment.objects.filter(cycle__semester=semester, status=Assessment.Status.COMPLETE).select_related("faculty", "course")
+    for assessment in complete:
+        if f"observee-{assessment.cycle_id}" not in submitted:
+            outstanding.append({"person": assessment.faculty, "role": "Observee", "assessment": assessment})
+        for row in assessment.observer_requests.filter(status=ObserverRequest.Status.ACCEPTED).select_related("candidate"):
+            if f"observer-{row.pk}" not in submitted:
+                outstanding.append({"person": row.candidate, "role": "Observer", "assessment": assessment})
+    return render(request, "accounts/committee_survey.html", {
+        "semester": semester, "semester_label": semester_label(semester), "form": form, "survey": instance,
+        "responses": [{"response": response, "assessment": survey_assessment(response)} for response in responses],
+        "outstanding": outstanding, "survey_deadline": deadline_state(semester.survey_deadline),
+        "questions": SURVEY_QUESTIONS,
+    })
 
 def _faculty_query(request):
     rows = Faculty.objects.select_related("account_link__account").prefetch_related("teaching_assignments__section__course")

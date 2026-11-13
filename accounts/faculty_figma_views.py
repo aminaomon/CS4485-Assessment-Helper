@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from evaluations.authorization import WorkflowDenied
 from evaluations.deadlines import deadline_state, survey_closed
-from evaluations.models import Assessment, EvaluationCycle, SurveyResponse
+from evaluations.models import Assessment, EvaluationCycle, SurveyConfiguration, SurveyResponse
 from evaluations.presentation import STATUS_COPY, semester_label as _semester_label
 from evaluations.services import (
     EnrollmentError,
@@ -29,6 +29,13 @@ from .views import _faculty_context
 def _survey_state(request):
     """Submitted surveys survive sign-out, session expiry and server restarts."""
     return set(SurveyResponse.objects.filter(submitted_by=request.user).values_list("survey_key", flat=True))
+
+
+def _survey_copy(semester):
+    """Committee-approved section introductions for this semester's survey, if configured."""
+    config = SurveyConfiguration.objects.filter(semester=semester).first() if semester else None
+    return {"system_experience": config.system_experience if config else "",
+            "overall_feedback": config.overall_feedback if config else ""}
 
 
 def _handle_survey_post(request, valid_keys, redirect_name, closed_keys=()):
@@ -301,6 +308,7 @@ def faculty_my_evaluations(request):
         records.append({
             "survey_closed": closed,
             "survey_deadline": deadline_state(cycle.semester.survey_deadline),
+            "survey_copy": _survey_copy(cycle.semester),
             "key": key,
             "semester": _semester_label(cycle.semester),
             "course": assessment.course if assessment else None,
@@ -352,6 +360,7 @@ def faculty_my_observations(request):
         records.append({
             "survey_closed": closed,
             "survey_deadline": deadline_state(semester.survey_deadline),
+            "survey_copy": _survey_copy(semester),
             "key": key,
             "invitation": invitation,
             "assessment": assessment,

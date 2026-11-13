@@ -1,0 +1,56 @@
+{% extends 'accounts/management_base.html' %}
+{% load tz %}
+{% block title %}Manage survey{% endblock %}
+{% block faculty_content %}
+<div class="workflow-section-heading">
+  <div class="page-intro"><p class="breadcrumb">Assessment Committee / Manage survey</p><h1>Manage survey</h1><p>Post-completion survey for {{ semester_label }}: wording, deadline, and every response from observees and observers.</p></div>
+  <a class="secondary-button" href="{% url 'accounts:committee_dashboard' %}?semester={{ semester.pk }}">Back to overview</a>
+</div>
+
+<section class="management-metrics survey-metrics">
+  <div class="management-metric-card"><span>Responses received</span><strong>{{ responses|length }}</strong><small>Observee and observer surveys combined</small></div>
+  <div class="management-metric-card {% if outstanding %}attention{% endif %}"><span>Awaiting response</span><strong>{{ outstanding|length }}</strong><small>From completed evaluations</small></div>
+  <div class="management-metric-card {% if survey_deadline.passed %}attention{% endif %}"><span>Survey deadline</span><strong class="metric-date">{{ survey_deadline.value|localtime|date:'M j, Y'|default:'Not set' }}</strong><small>{% if survey_deadline.passed %}Closed: new responses are no longer accepted{% elif survey_deadline.value %}Open until {{ survey_deadline.value|localtime|date:'g:i A T' }}{% else %}Open with no deadline{% endif %}</small></div>
+</section>
+
+<div class="survey-manage-layout">
+  <form method="post" class="home-card portal-form survey-settings-form">{% csrf_token %}
+    <div><p class="eyebrow">SETTINGS</p><h2>Survey wording &amp; deadline</h2></div>
+    {{ form.non_field_errors }}
+    {% for field in form %}<div class="portal-field">{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<div class="field-help">{{ field.help_text }}</div>{% endif %}</div>{% endfor %}
+    <div class="dialog-actions"><button class="primary-button" type="submit">Save survey settings</button></div>
+    {% if survey %}<p class="field-help">Last updated {{ survey.updated_at|date:'M j, Y' }}{% if survey.updated_by %} by {{ survey.updated_by.get_full_name|default:survey.updated_by.username }}{% endif %}.</p>{% endif %}
+  </form>
+  <aside class="home-card survey-question-preview">
+    <div><p class="eyebrow">WHAT FACULTY SEE</p><h2>Survey questions</h2></div>
+    <ol>{% for key, question, scale in questions %}<li>{{ question }}{% if scale %}<small>{{ scale }}</small>{% endif %}</li>{% endfor %}</ol>
+  </aside>
+</div>
+
+<section class="table-card management-tracking-card">
+  <div class="section-heading workflow-section-heading"><div><h2>Submitted surveys</h2><p>Open any response to read every answer. New submissions appear here immediately.</p></div></div>
+  <div class="data-table-wrap"><table class="data-table">
+    <thead><tr><th>Respondent</th><th>Role</th><th>Evaluation</th><th>Overall satisfaction</th><th>Submitted</th><th>Response</th></tr></thead>
+    <tbody>{% for row in responses %}<tr>
+      <td><strong>{{ row.response.faculty.display_name }}</strong></td>
+      <td>{{ row.response.get_role_display }}</td>
+      <td>{% if row.assessment %}{{ row.assessment.faculty.display_name }}<small>{{ row.assessment.course }}</small>{% else %}—{% endif %}</td>
+      <td>{{ row.response.answers.satisfaction|default:'—' }} / 5</td>
+      <td>{{ row.response.submitted_at|localtime|date:'M j, Y' }}</td>
+      <td><a class="text-link" href="{% url 'accounts:committee_survey_response' row.response.pk %}">View survey →</a></td>
+    </tr>{% empty %}<tr><td colspan="6" class="table-empty">No surveys have been submitted for {{ semester_label }} yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section class="table-card management-tracking-card">
+  <div class="section-heading workflow-section-heading"><div><h2>Awaiting survey</h2><p>Faculty from completed evaluations who have not submitted their survey yet.</p></div></div>
+  <div class="data-table-wrap"><table class="data-table">
+    <thead><tr><th>Faculty member</th><th>Role</th><th>Evaluation</th><th>Record</th></tr></thead>
+    <tbody>{% for row in outstanding %}<tr>
+      <td><strong>{{ row.person.display_name }}</strong></td><td>{{ row.role }}</td>
+      <td>{{ row.assessment.faculty.display_name }}<small>{{ row.assessment.course }}</small></td>
+      <td><a class="text-link" href="{% url 'accounts:committee_assessment_detail' row.assessment.pk %}">View evaluation →</a></td>
+    </tr>{% empty %}<tr><td colspan="4" class="table-empty">Everyone with a completed evaluation has submitted their survey.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}

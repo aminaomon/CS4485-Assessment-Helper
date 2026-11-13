@@ -108,8 +108,8 @@ class SurveyConfigurationForm(forms.ModelForm):
         model = SurveyConfiguration
         fields = ["system_experience", "overall_feedback"]
         labels = {
-            "system_experience": "System Experience introduction",
-            "overall_feedback": "Overall Feedback introduction",
+            "system_experience": "System Experience introduction (optional)",
+            "overall_feedback": "Overall Feedback introduction (optional)",
         }
         help_texts = {
             "system_experience": "Shown above questions 1–8 (sign-up, navigation, documents, notifications and forms).",
@@ -122,6 +122,9 @@ class SurveyConfigurationForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if semester is not None and not self.is_bound:
             self.fields["survey_deadline"].initial = semester.survey_deadline
+        # Intro texts are optional so the committee can set just the deadline; blank keeps the standard wording.
+        for name in ("system_experience", "overall_feedback"):
+            self.fields[name].required = False
         self.order_fields(["survey_deadline", "system_experience", "overall_feedback"])
 
     def clean_survey_deadline(self):

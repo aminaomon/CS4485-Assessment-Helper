@@ -79,8 +79,8 @@
   <a class="management-tool-card" href="{% url 'accounts:committee_reports' %}"><div class="tool-icon">{% include 'accounts/_nav_icon.html' with icon='reports' %}</div><div><h2>Reports</h2><p>Review cycle status and export semester data.</p></div><span>Open reports →</span></a>
   <section class="management-tool-card survey-management-card">
     <div class="tool-icon">{% include 'accounts/_nav_icon.html' with icon='evaluations' %}</div>
-    <div><h2>Post-completion survey</h2><p>Maintain the approved questions shown after an evaluation is complete.</p></div>
-    {% if survey %}<div class="survey-config-summary"><span class="status-pill tone-green">Configured</span><small>Last updated {{ survey.updated_at|date:'M j, Y' }}</small></div>{% else %}<div class="survey-config-summary"><span class="status-pill tone-neutral">Not configured</span><small>No approved survey wording for this semester.</small></div>{% endif %}
+    <div><h2>Post-completion survey</h2><p>Set survey wording and the survey deadline, and read every submitted response.</p></div>
+    <div class="survey-config-summary">{% if survey %}<span class="status-pill tone-green">Configured</span><small>Last updated {{ survey.updated_at|date:'M j, Y' }}</small>{% else %}<span class="status-pill tone-neutral">Standard wording</span><small>Using the standard survey introduction.</small>{% endif %}<small>· {{ survey_count }} response{{ survey_count|pluralize }}</small></div>
     {% if selected_semester %}<a class="primary-button" href="{% url 'accounts:committee_survey' selected_semester.pk %}">Manage Survey</a>{% endif %}
   </section>
 

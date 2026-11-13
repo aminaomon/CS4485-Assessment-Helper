@@ -6,7 +6,7 @@
       <button class="dialog-close" type="button" data-dialog-close aria-label="Close survey">×</button>
     </div>
     <fieldset class="survey-role-card"><legend>What was your role in this observation?</legend><div class="survey-role-option selected"><strong>✓ {{ survey_role|title }}</strong><span>{% if survey_role == 'observer' %}I observed and evaluated another Faculty member.{% else %}I was the Faculty member being observed and evaluated.{% endif %}</span></div><p>This required role is selected from the observation record and cannot be changed for this survey.</p></fieldset>
-    <section class="survey-section"><h3>System Experience</h3>
+    <section class="survey-section"><h3>System Experience</h3>{% if record.survey_copy.system_experience %}<p class="survey-section-intro">{{ record.survey_copy.system_experience|linebreaksbr }}</p>{% endif %}
       <fieldset><legend>1. How easy was it to sign up for and confirm your observation?</legend><div class="survey-options">{% for value in '12345' %}<label><input required type="radio" name="signup_ease" value="{{ value }}"><span>{{ value }}{% if value == '1' %} · Very Difficult{% elif value == '5' %} · Very Easy{% endif %}</span></label>{% endfor %}</div></fieldset>
       <fieldset><legend>2. How easy was it to navigate the Assessment Helper system?</legend><div class="survey-options">{% for value in '12345' %}<label><input required type="radio" name="navigation_ease" value="{{ value }}"><span>{{ value }}{% if value == '1' %} · Very Difficult{% elif value == '5' %} · Very Easy{% endif %}</span></label>{% endfor %}</div></fieldset>
       <fieldset><legend>3. Were you able to easily access the required observation documents?</legend><div class="survey-options">{% for value in survey_yes_no_partial %}<label><input required type="radio" name="document_access" value="{{ value }}"><span>{{ value }}</span></label>{% endfor %}</div></fieldset>
@@ -16,7 +16,7 @@
       <fieldset><legend>7. Did you experience any technical issues?</legend><div class="survey-options"><label><input required type="radio" name="technical_issues" value="Yes"><span>Yes</span></label><label><input required type="radio" name="technical_issues" value="No"><span>No</span></label></div></fieldset>
       <label class="survey-text-question"><span>8. If yes, what technical issues did you experience? <small>Optional</small></span><textarea name="technical_details" rows="3"></textarea></label>
     </section>
-    <section class="survey-section"><h3>Overall Feedback</h3>
+    <section class="survey-section"><h3>Overall Feedback</h3>{% if record.survey_copy.overall_feedback %}<p class="survey-section-intro">{{ record.survey_copy.overall_feedback|linebreaksbr }}</p>{% endif %}
       <fieldset><legend>9. Overall, how satisfied were you with the observation process?</legend><div class="survey-options">{% for value in '12345' %}<label><input required type="radio" name="satisfaction" value="{{ value }}"><span>{{ value }}{% if value == '1' %} · Very Dissatisfied{% elif value == '5' %} · Very Satisfied{% endif %}</span></label>{% endfor %}</div></fieldset>
       <label class="survey-text-question"><span>10. What worked well during the observation process? <small>Optional</small></span><textarea name="worked_well" rows="3"></textarea></label>
       <label class="survey-text-question"><span>11. What improvements would you suggest? <small>Optional</small></span><textarea name="improvements" rows="3"></textarea></label>

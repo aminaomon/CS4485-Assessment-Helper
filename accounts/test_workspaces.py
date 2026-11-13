@@ -129,7 +129,8 @@ class WorkspaceTests(WorkflowFixtures, TestCase):
         survey = SurveyConfiguration.objects.get(semester=self.semester)
         self.assertEqual(survey.system_experience, "Revised approved question?")
         self.assertEqual(survey.updated_by, self.committee)
-        overview = self.client.get(response.url)
+        self.assertEqual(response.url, url)  # saving returns to Manage survey to show the result
+        overview = self.client.get(reverse("accounts:committee_dashboard"), {"semester": self.semester.pk})
         self.assertContains(overview, "Configured")
         self.assertContains(overview, "Manage Survey")
         edit_page = self.client.get(url)
