@@ -13,11 +13,11 @@ from .services import evaluation_eligibility, signup_deadline_state
 STATUS_COPY = {
     Assessment.Status.SIGNED_UP: (
         "Sign-up complete", "Your course and preferred day have been saved.",
-        "Await observer coordination", "green", 1,
+        "Await observer coordination", "blue", 1,
     ),
     Assessment.Status.CANDIDATES_READY: (
         "Candidates ready", "Observer candidates have been prepared for your evaluation.",
-        "Await an observer request", "green", 2,
+        "Await an observer request", "blue", 2,
     ),
     Assessment.Status.REQUESTED: (
         "Observer requested", "An observer has been invited for your evaluation.",
@@ -25,11 +25,11 @@ STATUS_COPY = {
     ),
     Assessment.Status.OBSERVER_ASSIGNED: (
         "Observer confirmed", "An observer has accepted. Your preferred day still needs scheduling confirmation.",
-        "Review observer details", "green", 4,
+        "Review observer details", "blue", 4,
     ),
     Assessment.Status.OBSERVATION_SCHEDULED: (
         "Observation scheduled", "Your classroom observation has been scheduled.",
-        "Attend your scheduled observation", "green", 5,
+        "Attend your scheduled observation", "blue", 5,
     ),
     Assessment.Status.FORM_PENDING: (
         "Form pending", "Your observation took place. The evaluation form is due next.",

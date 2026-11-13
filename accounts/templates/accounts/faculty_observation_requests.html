@@ -61,7 +61,7 @@
   <article class="home-card" id="invitation-{{ invitation.id }}">
     <div class="request-preview">
       <div>
-        <div class="observation-title"><strong>{{ invitation.faculty_name }}{% if invitation.course %} · {{ invitation.course }}{% endif %}</strong><span class="status-pill {% if invitation.accepted %}tone-green{% else %}tone-amber{% endif %}">{% if invitation.accepted %}Accepted{% elif invitation.expired %}Response deadline passed{% else %}Response needed{% endif %}</span></div>
+        <div class="observation-title"><strong>{{ invitation.faculty_name }}{% if invitation.course %} · {{ invitation.course }}{% endif %}</strong><span class="status-pill {% if invitation.accepted %}tone-blue{% else %}tone-amber{% endif %}">{% if invitation.accepted %}Accepted{% elif invitation.expired %}Response deadline passed{% else %}Response needed{% endif %}</span></div>
         {% if invitation.options %}<p>Proposed times: {% for option in invitation.options %}{{ option.date }} {{ option.time }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% else %}<p>Preferred day: {{ invitation.preferred_date|date:'l, F j, Y'|default:'To be confirmed' }}</p>{% endif %}
         {% if invitation.expires_at and not invitation.accepted %}<p class="request-deadline">Respond by {{ invitation.expires_at|date:'F j, Y, g:i A T' }}</p>{% endif %}
       </div>
@@ -95,7 +95,7 @@
 
   {% if accepted_offers or legacy_accepted_requests %}
   <div class="invite-group">
-    <div class="invite-group-heading"><h3>Accepted invitations</h3><span class="status-pill tone-green">Response saved</span></div>
+    <div class="invite-group-heading"><h3>Accepted invitations</h3><span class="status-pill tone-blue">Response saved</span></div>
     {% for offer in accepted_offers %}
     <article class="home-card invite-card invite-card-compact">
       <div class="invite-card-heading">
@@ -103,7 +103,7 @@
           <h4>{{ offer.assessment.faculty.display_name }} · {{ offer.assessment.course }}</h4>
           <p>You confirmed availability for {% if offer.selected_option %}{{ offer.selected_option.date }} at {{ offer.selected_option.time }}{% else %}an observation time{% endif %}. Await the observee's final selection.</p>
         </div>
-        <span class="status-pill tone-green">Available · Not yet selected</span>
+        <span class="status-pill tone-blue">Available · Not yet selected</span>
       </div>
     </article>
     {% endfor %}
@@ -146,7 +146,7 @@
           <p>{% if offer.selected_option %}{{ offer.selected_option.date }} · {{ offer.selected_option.time }}{% if offer.selected_option.location %} · {{ offer.selected_option.location }}{% endif %}{% else %}Awaiting a proposed time{% endif %}</p>
         </div>
         <div class="invite-response-actions">
-          <span class="status-pill {% if offer.status == 'selected' or offer.status == 'accepted' %}tone-green{% elif offer.status == 'pending' %}tone-amber{% else %}tone-neutral{% endif %}">{{ offer.get_status_display }}</span>
+          <span class="status-pill {% if offer.status == 'selected' %}tone-green{% elif offer.status == 'accepted' %}tone-blue{% elif offer.status == 'pending' %}tone-amber{% else %}tone-neutral{% endif %}">{{ offer.get_status_display }}</span>
           {% if offer.status == 'accepted' and offer.assessment.status == 'candidates_ready' %}
           <form method="post" action="{% url 'accounts:faculty_select_observer' offer.pk %}">
             {% csrf_token %}<button class="primary-button" type="submit">Select this observer</button>
@@ -177,7 +177,7 @@
   {% for item in own_request_history %}
   <div class="request-history-row">
     <div><strong>{{ item.candidate_name|default:'Observer response' }}</strong><p>Sent {{ item.sent_at|date:'M j, Y' }}{% if item.answered_at %} · Updated {{ item.answered_at|date:'M j, Y' }}{% endif %}</p></div>
-    <span class="status-pill {% if item.status == 'accepted' %}tone-green{% elif item.status == 'pending' %}tone-amber{% else %}tone-neutral{% endif %}">{{ item.status_label }}</span>
+    <span class="status-pill {% if item.status == 'accepted' %}tone-blue{% elif item.status == 'pending' %}tone-amber{% else %}tone-neutral{% endif %}">{{ item.status_label }}</span>
     {% if item.can_cancel %}<form method="post" action="{% url 'accounts:faculty_observation_request_action' item.id %}">{% csrf_token %}<button class="secondary-button" type="submit" name="status" value="cancelled">Cancel pending request</button></form>{% endif %}
   </div>
   {% endfor %}

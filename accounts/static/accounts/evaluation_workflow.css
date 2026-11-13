@@ -1,6 +1,7 @@
 .faculty-mobile-nav { display: none; }
 .tone-neutral { background: var(--muted-bg); color: var(--muted); }
 .tone-green { background: var(--green-soft); color: var(--primary); }
+.tone-blue { background: var(--select-soft, #eaf1f8); color: #22476a; }
 .tone-amber { background: var(--active-soft); color: var(--active-text); }
 .tone-rust { background: var(--due-soft); color: var(--due-text); }
 .workflow-section-heading, .dialog-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }

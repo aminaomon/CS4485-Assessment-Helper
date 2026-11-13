@@ -12,7 +12,7 @@
     <tbody>{% for offer in candidate_offers %}
     <tr><td><strong>{{ offer.assessment.faculty.display_name }}</strong><small>{{ offer.assessment.course|default:'Course not selected' }}</small></td>
     <td>{{ offer.candidate.display_name }}</td>
-    <td><span class="status-pill {% if offer.status == 'selected' or offer.status == 'accepted' %}tone-green{% elif offer.status == 'pending' %}tone-amber{% else %}tone-neutral{% endif %}">{{ offer.get_status_display }}</span></td>
+    <td><span class="status-pill {% if offer.status == 'selected' %}tone-green{% elif offer.status == 'accepted' %}tone-blue{% elif offer.status == 'pending' %}tone-amber{% else %}tone-neutral{% endif %}">{{ offer.get_status_display }}</span></td>
     <td>{% if offer.selected_option %}{{ offer.selected_option.date }} · {{ offer.selected_option.time }}{% else %}—{% endif %}</td></tr>
     {% empty %}<tr><td colspan="4">No candidate invitations have been sent.</td></tr>{% endfor %}</tbody>
   </table></div>
