@@ -24,7 +24,7 @@ STATUS_COPY = {
         "Await observer response", "amber", 3,
     ),
     Assessment.Status.OBSERVER_ASSIGNED: (
-        "Observer confirmed", "An observer has accepted. Your preferred day still needs scheduling confirmation.",
+        "Observer confirmed", "An observer has accepted. Your preferred day still needs scheduling confirmation. Waiting for the Assessment Committee to confirm the observation schedule.",
         "Review observer details", "blue", 4,
     ),
     Assessment.Status.OBSERVATION_SCHEDULED: (

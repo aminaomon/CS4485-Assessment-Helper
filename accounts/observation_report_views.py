@@ -4,6 +4,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts import roles
@@ -48,6 +49,10 @@ def observer_report(request, assessment_id):
                 messages.success(request, "Your signed observation report was submitted.")
                 return redirect("accounts:faculty_my_observations")
     rows = [{"index": index, "label": label} for index, label in enumerate(labels)]
+    held_on = confirmed_observation_date(assessment)
+    today = timezone.localdate()
+    date_locked = existing is None and assessment.status == Assessment.Status.OBSERVATION_SCHEDULED and observation_not_yet_held(assessment, today=today)
+    waiting = existing is None and assessment.status == Assessment.Status.OBSERVER_ASSIGNED
     return render(request, "accounts/observer_report.html", {
         "faculty": faculty,
         "faculty_page": "my_observations",
@@ -55,9 +60,13 @@ def observer_report(request, assessment_id):
         "criteria": rows,
         "ratings": range(1, maximum + 1),
         "existing_report": existing,
-        "can_submit": assessment.status == Assessment.Status.OBSERVATION_SCHEDULED and existing is None and not observation_not_yet_held(assessment),
-        "not_yet_held": existing is None and observation_not_yet_held(assessment),
-        "observation_date": confirmed_observation_date(assessment),
+        "can_submit": assessment.status == Assessment.Status.OBSERVATION_SCHEDULED and existing is None and not date_locked,
+        "not_yet_held": date_locked,
+        "waiting_for_committee": waiting,
+        "show_lock": existing is None and (date_locked or waiting or assessment.status != Assessment.Status.OBSERVATION_SCHEDULED),
+        "form_opens_on": held_on if date_locked else None,
+        "days_until_open": (held_on - today).days if date_locked and held_on else None,
+        "observation_date": held_on,
         "form_deadline": deadline_state(assessment.cycle.semester.feedback_deadline),
         "error": error,
     })

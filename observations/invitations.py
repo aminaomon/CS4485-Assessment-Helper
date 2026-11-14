@@ -119,11 +119,10 @@ def choose_confirmed_observer(user, offer):
     ObserverOffer.objects.filter(assessment=assessment).exclude(pk=offer.pk).filter(
         status__in=[ObserverOffer.Status.PENDING, ObserverOffer.Status.ACCEPTED],
     ).update(status=ObserverOffer.Status.WITHDRAWN, answered_at=instant)
-    from accounts.notifications import notify_observer, notify_observee
-    notify_observer(offer.candidate, assessment, stage=f"selected-{request.pk}", message=f"You have been selected as the observer for {assessment.faculty.display_name}.")
+    from accounts.notifications import notify_observer, notify_schedule_needs_confirmation
+    notify_schedule_needs_confirmation(assessment, offer.candidate)
     for alternative in ObserverOffer.objects.filter(assessment=assessment).exclude(pk=offer.pk).select_related("candidate"):
         notify_observer(alternative.candidate, assessment, stage=f"offer-{alternative.pk}-closed-{request.pk}", message="Another observer was selected. Thank you for responding.")
-    notify_observee(assessment, stage=f"observer-selected-{request.pk}", message=f"{offer.candidate.display_name} has been confirmed as your observer.")
     return request
 
 

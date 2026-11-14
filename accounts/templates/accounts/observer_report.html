@@ -20,6 +20,9 @@
     <div><h3>Observer notes</h3><p class="record-text">{{ existing_report.comments|linebreaksbr }}</p><p class="record-signature">Signed by {{ existing_report.observer_signature }} on {{ existing_report.observer_signed_at|date:'M j, Y, g:i A T' }}</p>
     {% if existing_report.evidence %}<a class="text-link" href="{% url 'accounts:download_observation_document' assessment.pk 'report' %}">Download signed observation PDF</a>{% endif %}</div>
   </div>
+  {% elif show_lock %}
+    {% include 'accounts/_form_lock_card.html' %}
+    <a class="secondary-button" href="{% url 'accounts:faculty_my_observations' %}">Back to observations</a>
   {% elif can_submit %}
   <form method="post" enctype="multipart/form-data" class="portal-form">
     {% csrf_token %}
@@ -39,12 +42,6 @@
     <label class="acknowledgment-card"><input type="checkbox" name="sign" required><span>I confirm I observed this class in person, and these ratings and notes reflect my observations.</span></label>
     <div class="dialog-actions"><a class="secondary-button" href="{% url 'accounts:faculty_my_observations' %}">Cancel</a><button class="primary-button" type="submit">Sign and submit evaluation</button></div>
   </form>
-  {% elif not_yet_held %}
-    <p class="workflow-note">The observation is scheduled for {{ observation_date|date:'l, F j, Y' }}. The form attests that you observed the class, so it opens on that date.</p>
-    <a class="secondary-button" href="{% url 'accounts:faculty_my_observations' %}">Back to observations</a>
-  {% else %}
-    <p class="workflow-note">This report can be submitted when the Assessment Committee confirms the observation is scheduled.</p>
-    <a class="secondary-button" href="{% url 'accounts:faculty_my_observations' %}">Back to observations</a>
   {% endif %}
 </section>
 {% endblock %}

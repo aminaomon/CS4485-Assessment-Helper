@@ -4,6 +4,9 @@ from datetime import timedelta
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateformat import format as date_format
+
+from accounts.models import WorkflowNotification
 
 from evaluations.models import Assessment, ObservationReport
 from evaluations.observation_workflow import ObservationError, submit_observation
@@ -49,19 +52,55 @@ class FormAfterObservationTests(CoordinateFixtures, TestCase):
         self.client.force_login(self.observer)
         url = reverse("accounts:observer_report", args=[self.assessment.pk])
         page = self.client.get(url)
+        opens = date_format(self.preferred_date, "l, M j, Y")
         self.assertNotContains(page, "Sign and submit evaluation")
-        self.assertContains(page, "so it opens on that date")
+        self.assertContains(page, "Evaluation form locked")
+        self.assertContains(page, f"Opens {opens}")
+        self.assertContains(page, "in 1 day")
         response = self.client.post(url, {"sign": "on", "signature": "Jordan Lee", "comments": "x",
                                           **{f"rating_{i}": "4" for i in range(5)}})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Submit the evaluation form on or after that date")
         self.assertFalse(ObservationReport.objects.exists())
         observations = self.client.get(reverse("accounts:faculty_my_observations"))
-        self.assertContains(observations, "Evaluation form opens")
+        self.assertContains(observations, "Evaluation form locked")
+        self.assertContains(observations, f"Opens {opens}")
         self.assertNotContains(observations, "Submit observer evaluation")
 
     def test_page_offers_the_form_once_the_date_arrives(self):
         self.set_observation_date(timezone.localdate() - timedelta(days=1))
         self.client.force_login(self.observer)
-        self.assertContains(self.client.get(reverse("accounts:observer_report", args=[self.assessment.pk])), "Sign and submit evaluation")
-        self.assertContains(self.client.get(reverse("accounts:faculty_my_observations")), "Submit observer evaluation")
+        report = self.client.get(reverse("accounts:observer_report", args=[self.assessment.pk]))
+        observations = self.client.get(reverse("accounts:faculty_my_observations"))
+        self.assertContains(report, "Sign and submit evaluation")
+        self.assertNotContains(report, "Evaluation form locked")
+        self.assertContains(observations, "Submit observer evaluation")
+        self.assertContains(observations, "form-open-icon")
+        self.assertNotContains(observations, "Evaluation form locked")
+
+    def test_observer_assigned_shows_the_waiting_lock(self):
+        Assessment.objects.filter(pk=self.assessment.pk).update(status="observer_assigned")
+        self.client.force_login(self.observer)
+        observations = self.client.get(reverse("accounts:faculty_my_observations"))
+        report = self.client.get(reverse("accounts:observer_report", args=[self.assessment.pk]))
+        for page in (observations, report):
+            self.assertContains(page, "Evaluation form locked")
+            self.assertContains(page, "Waiting for the Assessment Committee to confirm the observation schedule")
+            self.assertContains(page, "Confirmed observation date:")
+            self.assertNotContains(page, "Submit observer evaluation")
+            self.assertNotContains(page, "Sign and submit evaluation")
+        self.client.force_login(self.owner)
+        home = self.client.get(reverse("accounts:faculty_dashboard"))
+        self.assertContains(home, "Waiting for the Assessment Committee to confirm the observation schedule")
+
+    def test_selecting_an_observer_notifies_the_committee_to_confirm(self):
+        notice = WorkflowNotification.objects.get(recipient=self.committee, title="Needs your action: confirm schedule")
+        self.assertIn(self.taylor.display_name, notice.message)
+        self.assertIn(self.jordan.display_name, notice.message)
+        self.assertTrue(WorkflowNotification.objects.filter(recipient=self.observer, message__contains="Waiting for the Assessment Committee to confirm the schedule.").exists())
+        self.assertTrue(WorkflowNotification.objects.filter(recipient=self.owner, message__contains="Waiting for the Assessment Committee to confirm the schedule.").exists())
+        Assessment.objects.filter(pk=self.assessment.pk).update(status="observer_assigned")
+        self.client.force_login(self.committee)
+        cycles = self.client.get(reverse("accounts:committee_cycles"))
+        self.assertContains(cycles, "Needs your action: confirm schedule")
+        self.assertContains(cycles, "Confirm observation scheduled")

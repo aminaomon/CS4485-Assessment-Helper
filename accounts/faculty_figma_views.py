@@ -372,8 +372,15 @@ def faculty_my_observations(request):
                 held_on = date.fromisoformat(str(invitation.selected_option.get("date")))
             except ValueError:
                 held_on = None
+        today = timezone.localdate()
+        accepted = invitation.status == ObserverRequest.Status.ACCEPTED
+        date_locked = accepted and assessment.status == Assessment.Status.OBSERVATION_SCHEDULED and held_on is not None and held_on > today
         records.append({
-            "form_opens_on": held_on if held_on and held_on > timezone.localdate() else None,
+            "form_opens_on": held_on if date_locked else None,
+            "days_until_open": (held_on - today).days if date_locked else None,
+            "show_submit": accepted and assessment.status == Assessment.Status.OBSERVATION_SCHEDULED and not date_locked,
+            "waiting_for_committee": accepted and assessment.status == Assessment.Status.OBSERVER_ASSIGNED,
+            "observation_date": held_on,
             "survey_closed": closed,
             "survey_deadline": deadline_state(semester.survey_deadline),
             "form_deadline": deadline_state(semester.feedback_deadline),

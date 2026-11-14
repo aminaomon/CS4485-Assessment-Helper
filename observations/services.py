@@ -184,6 +184,9 @@ def _finish_request(row, assessment, new_status, instant, option=None):
     row.save(update_fields=fields)
     target = Assessment.Status.OBSERVER_ASSIGNED if new_status == ObserverRequest.Status.ACCEPTED else Assessment.Status.CANDIDATES_READY
     _transition_locked(assessment, target, observer_request=row)
+    if new_status == ObserverRequest.Status.ACCEPTED:
+        from accounts.notifications import notify_schedule_needs_confirmation
+        notify_schedule_needs_confirmation(assessment, row.candidate)
     return row
 
 

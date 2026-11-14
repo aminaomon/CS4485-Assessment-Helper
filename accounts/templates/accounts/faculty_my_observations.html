@@ -65,7 +65,22 @@
       </div>
 
       <div class="observation-record-action">
-        {% if record.invitation.status == "accepted" and record.assessment.status == "observation_scheduled" and record.form_opens_on %}<p class="observation-survey-note">Evaluation form opens {{ record.form_opens_on|date:'M j, Y' }}, the day of the observation.</p>{% elif record.invitation.status == "accepted" and record.assessment.status == "observation_scheduled" %}<a class="primary-button" href="{% url 'accounts:observer_report' record.assessment.pk %}">Submit observer evaluation</a>{% if record.form_deadline.value %}<p class="observation-survey-note {% if record.form_deadline.passed %}is-late{% endif %}">{% if record.form_deadline.passed %}Evaluation form past due ({{ record.form_deadline.value|date:'M j, Y' }}){% else %}Evaluation form due {{ record.form_deadline.value|date:'M j, Y' }}{% endif %}</p>{% endif %}{% elif record.invitation.status == "accepted" and record.assessment.status == "form_pending" or record.invitation.status == "accepted" and record.assessment.status == "signature_pending" or record.invitation.status == "accepted" and record.assessment.status == "complete" %}<a class="text-link" href="{% url 'accounts:observer_report' record.assessment.pk %}">View signed observation →</a>{% endif %}
+        {% if record.form_opens_on %}
+          {% include 'accounts/_form_lock_card.html' with form_opens_on=record.form_opens_on observation_date=record.observation_date days_until_open=record.days_until_open %}
+        {% elif record.show_submit %}
+          <div class="form-open-row">
+            <svg class="form-lock-icon form-open-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"></rect>
+              <path d="M8 11V8a4 4 0 0 1 7.5-2" fill="none" stroke="currentColor" stroke-width="2"></path>
+            </svg>
+            <a class="primary-button" href="{% url 'accounts:observer_report' record.assessment.pk %}">Submit observer evaluation</a>
+          </div>
+          {% if record.form_deadline.value %}<p class="observation-survey-note {% if record.form_deadline.passed %}is-late{% endif %}">{% if record.form_deadline.passed %}Evaluation form past due ({{ record.form_deadline.value|date:'M j, Y' }}){% else %}Evaluation form due {{ record.form_deadline.value|date:'M j, Y' }}{% endif %}</p>{% endif %}
+        {% elif record.waiting_for_committee %}
+          {% include 'accounts/_form_lock_card.html' with waiting_for_committee=record.waiting_for_committee observation_date=record.observation_date %}
+        {% elif record.invitation.status == "accepted" and record.assessment.status == "form_pending" or record.invitation.status == "accepted" and record.assessment.status == "signature_pending" or record.invitation.status == "accepted" and record.assessment.status == "complete" %}
+          <a class="text-link" href="{% url 'accounts:observer_report' record.assessment.pk %}">View signed observation →</a>
+        {% endif %}
         <p class="observation-survey-label">POST-COMPLETION SURVEY</p>
         {% if record.survey_completed %}
           <span class="status-pill tone-green">Survey Completed</span>

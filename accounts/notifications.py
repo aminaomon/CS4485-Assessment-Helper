@@ -86,6 +86,31 @@ def notify_observer(candidate, assessment, *, stage, message):
     )
 
 
+def notify_schedule_needs_confirmation(assessment, observer):
+    """The observee picked an observer. The form stays locked until the committee confirms the date."""
+    from evaluations.observation_workflow import confirmed_observation_date
+    from django.utils.dateformat import format as date_format
+
+    held = confirmed_observation_date(assessment)
+    when = f" Confirmed observation date: {date_format(held, 'l, M j, Y')}." if held else ""
+    waiting = "Waiting for the Assessment Committee to confirm the schedule."
+    notify_observer(
+        observer, assessment, stage="await-schedule",
+        message=f"You have been selected as the observer for {assessment.faculty.display_name}.{when} {waiting}",
+    )
+    notify_observee(
+        assessment, stage="await-schedule",
+        message=f"{observer.display_name} is your observer.{when} {waiting}",
+    )
+    notify_committee(
+        key=f"assessment:{assessment.pk}:committee:confirm-schedule",
+        title="Needs your action: confirm schedule",
+        message=(f"{assessment.faculty.display_name} selected {observer.display_name}.{when} "
+                 "Confirm the observation schedule so the evaluation form can open."),
+        action_url=f"{reverse('accounts:committee_cycles')}?semester={assessment.cycle.semester_id}",
+    )
+
+
 def _day(value):
     """Deadline date in the site time zone (a late-evening deadline must not read as the next UTC day)."""
     return f"{timezone.localtime(value):%B %d, %Y}"

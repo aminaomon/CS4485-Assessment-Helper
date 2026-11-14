@@ -43,6 +43,7 @@
             <button class="secondary-button" name="status" value="needs_ac">Flag for review</button>
           </form>
         {% elif item.assessment.status == 'observer_assigned' %}
+          <p class="schedule-action-flag">Needs your action: confirm schedule</p>
           <form method="post" action="{% url 'accounts:committee_transition' item.assessment.pk %}">
             {% csrf_token %}<input type="hidden" name="expected_status" value="observer_assigned">
             <button class="primary-button" name="status" value="observation_scheduled">Confirm observation scheduled</button>
