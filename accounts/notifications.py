@@ -135,7 +135,7 @@ def send_semester_reminders(semester, *, today=None, manual=False):
                 title=kind, message=message,
                 action_url=reverse("accounts:faculty_dashboard"),
             )
-            sent += int(notice is not None and notice.created_at.date() == today)
+            sent += int(notice is not None and timezone.localtime(notice.created_at).date() == today)
     sent += _send_observer_form_reminders(semester, today=today, manual=manual)
     sent += _send_survey_reminders(semester, today=today, manual=manual)
     return sent
@@ -161,7 +161,7 @@ def _send_observer_form_reminders(semester, *, today, manual):
             notice = notify_faculty(row.candidate, key=f"daily:{semester.pk}:observer-form:{row.pk}:{today.isoformat()}",
                                     title=kind, message=message,
                                     action_url=reverse("accounts:observer_report", args=[assessment.pk]))
-            sent += int(notice is not None and notice.created_at.date() == today)
+            sent += int(notice is not None and timezone.localtime(notice.created_at).date() == today)
     return sent
 
 
@@ -186,5 +186,5 @@ def _send_survey_reminders(semester, *, today, manual):
         for faculty, url, key in recipients:
             notice = notify_faculty(faculty, key=f"daily:{semester.pk}:{key}:{today.isoformat()}:survey",
                                     title="Survey deadline", message=message, action_url=url)
-            sent += int(notice is not None and notice.created_at.date() == today)
+            sent += int(notice is not None and timezone.localtime(notice.created_at).date() == today)
     return sent
