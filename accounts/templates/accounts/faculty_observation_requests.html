@@ -97,7 +97,7 @@
   <div class="invite-group">
     <div class="invite-group-heading"><h3>Accepted invitations</h3><span class="status-pill tone-blue">Response saved</span></div>
     {% for offer in accepted_offers %}
-    <article class="home-card invite-card invite-card-compact">
+    <article class="home-card invite-card invite-card-compact" id="candidate-invitation-{{ offer.pk }}">
       <div class="invite-card-heading">
         <div>
           <h4>{{ offer.assessment.faculty.display_name }} · {{ offer.assessment.course }}</h4>

@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="{% static 'accounts/faculty_observations_polish.css' %}">
   <link rel="stylesheet" href="{% static 'accounts/management_dashboards.css' %}">
   <link rel="stylesheet" href="{% static 'accounts/mvp_ui_polish.css' %}">
+  <link rel="stylesheet" href="{% static 'accounts/workspace_chrome.css' %}">
   {% block extra_head %}{% endblock %}
 </head>
 <body class="figma-body">
@@ -39,7 +40,7 @@
       <a href="{% url 'accounts:faculty_my_evaluations' %}" {% if faculty_page == 'my_evaluations' %}aria-current="page"{% endif %}>My evaluations</a>
       <a href="{% url 'accounts:faculty_my_observations' %}" {% if faculty_page == 'my_observations' %}aria-current="page"{% endif %}>My observations</a>
       <a href="{% url 'accounts:faculty_evaluation_signup' %}" {% if faculty_page == 'signup' %}aria-current="page"{% endif %}>Evaluation sign-up</a>
-      <a href="{% url 'accounts:faculty_observation_requests' %}" {% if faculty_page == 'requests' %}aria-current="page"{% endif %}>Requests</a>
+      <a href="{% url 'accounts:faculty_observation_requests' %}" {% if faculty_page == 'requests' %}aria-current="page"{% endif %}>Requests{% if pending_offer_count %} ({{ pending_offer_count }}){% endif %}</a>
       <a href="{% url 'accounts:faculty_profile' %}" {% if faculty_page == 'profile' %}aria-current="page"{% endif %}>Profile</a>
       <a href="{% url 'accounts:contact_committee' %}" {% if faculty_page == 'contact' %}aria-current="page"{% endif %}>Contact committee</a>
     </nav>
@@ -52,7 +53,7 @@
           <a href="{% url 'accounts:faculty_my_evaluations' %}" class="nav-item {% if faculty_page == 'my_evaluations' %}active{% endif %}">{% include 'accounts/_nav_icon.html' with icon='evaluations' %}<span>My evaluations</span></a>
           <a href="{% url 'accounts:faculty_my_observations' %}" class="nav-item {% if faculty_page == 'my_observations' %}active{% endif %}">{% include 'accounts/_nav_icon.html' with icon='observations' %}<span>My observations</span></a>
           <a href="{% url 'accounts:faculty_evaluation_signup' %}" class="nav-item {% if faculty_page == 'signup' %}active{% endif %}">{% include 'accounts/_nav_icon.html' with icon='signup' %}<span>Evaluation sign-up</span></a>
-          <a href="{% url 'accounts:faculty_observation_requests' %}" class="nav-item {% if faculty_page == 'requests' %}active{% endif %}">{% include 'accounts/_nav_icon.html' with icon='requests' %}<span>Observation requests</span></a>
+          <a href="{% url 'accounts:faculty_observation_requests' %}" class="nav-item {% if faculty_page == 'requests' %}active{% endif %}">{% include 'accounts/_nav_icon.html' with icon='requests' %}<span>Observation requests</span>{% if pending_offer_count %}<span class="nav-count" aria-label="{{ pending_offer_count }} awaiting response">{{ pending_offer_count }}</span>{% endif %}</a>
           <a href="{% url 'accounts:faculty_profile' %}" class="nav-item {% if faculty_page == 'profile' %}active{% endif %}">{% include 'accounts/_nav_icon.html' with icon='profile' %}<span>Profile &amp; teaching history</span></a>
           <a href="{% url 'accounts:contact_committee' %}" class="nav-item {% if faculty_page == 'contact' %}active{% endif %}">{% include 'accounts/_nav_icon.html' with icon='alert' %}<span>Contact committee</span></a>
         </nav></div>

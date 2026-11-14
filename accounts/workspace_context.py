@@ -21,6 +21,15 @@ def workspace_context(request):
             name = get_faculty_for_user(request.user).display_name
         except FacultyLinkError:
             pass
+    pending_offer_count = 0
+    if prefix == "faculty":
+        from observations.models import ObserverOffer
+        try:
+            pending_offer_count = ObserverOffer.objects.filter(
+                candidate=get_faculty_for_user(request.user), status=ObserverOffer.Status.PENDING,
+            ).count()
+        except FacultyLinkError:
+            pending_offer_count = 0
     open_alerts = 0
     own_faculty = None
     if prefix == "committee":
@@ -31,6 +40,7 @@ def workspace_context(request):
     return {
         "committee_open_alerts": open_alerts,
         "committee_own_faculty_id": own_faculty,
+        "pending_offer_count": pending_offer_count,
         "unread_notice_count": WorkflowNotification.objects.filter(recipient=request.user, read_at__isnull=True).count(),
         "workspace_name": name, "workspace_initials": "".join(part[0] for part in name.split()[:2]).upper(),
         "workspace_label": label, "workspace_role": prefix,

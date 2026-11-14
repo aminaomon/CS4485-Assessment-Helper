@@ -3,7 +3,7 @@
 from django.urls import reverse
 from django.utils import timezone
 
-from observations.models import ObserverRequest
+from observations.models import ObserverOffer, ObserverRequest
 
 from .deadlines import deadline_state, semester_deadlines
 from .models import Assessment, EvaluationCycle
@@ -119,6 +119,20 @@ def faculty_evaluation_summary(faculty):
                        next_action="Complete evaluation sign-up" if decision.allowed else "Review eligibility with the committee",
                        tone="rust" if summary["deadline_passed"] else "neutral")
     return summary
+
+
+def candidate_observation_offers(faculty):
+    """Pending and accepted invitations from the current offer flow, newest first.
+
+    Pending offers come first so Home leads with one that still needs an answer.
+    Declined, withdrawn, and selected offers stay off this list.
+    """
+    offers = list(ObserverOffer.objects.filter(
+        candidate=faculty,
+        status__in=[ObserverOffer.Status.PENDING, ObserverOffer.Status.ACCEPTED],
+    ).select_related("assessment__faculty", "assessment__course").order_by("-sent_at", "-pk"))
+    offers.sort(key=lambda offer: offer.status != ObserverOffer.Status.PENDING)
+    return offers
 
 
 def incoming_observer_requests(faculty):

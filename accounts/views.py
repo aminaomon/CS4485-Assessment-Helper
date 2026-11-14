@@ -11,7 +11,7 @@ from django.views.decorators.http import require_POST
 from courses.models import TeachingAssignment
 from evaluations.authorization import require_request_actor, WorkflowDenied
 from evaluations.models import Assessment, EvaluationCycle
-from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, incoming_observer_requests, semester_label as _semester_label
+from evaluations.presentation import STATUS_COPY, candidate_observation_offers, faculty_evaluation_summary, incoming_observer_requests, semester_label as _semester_label
 from evaluations.services import EnrollmentError, StatusTransitionError, course_signup_options, enroll, evaluation_eligibility, signup_deadline_state
 from observations.models import ObserverRequest, ObserverOffer
 from observations.invitations import AlreadyAnswered, respond_to_offer, choose_confirmed_observer, invite_candidates, InvitationError
@@ -133,7 +133,12 @@ def faculty_dashboard(request):
         )
     context["faculty_page"] = "home"
     context["evaluation_summary"] = faculty_evaluation_summary(context["faculty"])
-    context["incoming_requests"] = [row for row in incoming_observer_requests(context["faculty"]) if row["can_decline"]]
+    offers = candidate_observation_offers(context["faculty"])
+    legacy = [row for row in incoming_observer_requests(context["faculty"]) if row["can_decline"]]
+    context["home_offer"] = offers[0] if offers else None
+    shown = 1 if offers or legacy else 0
+    context["home_offer_more"] = len(offers) + len(legacy) - shown
+    context["incoming_requests"] = legacy
     return render(request, "accounts/faculty_dashboard.html", context)
 
 
@@ -231,9 +236,7 @@ def faculty_observation_requests(request):
          "can_cancel": row["status"] == ObserverRequest.Status.PENDING and summary["status"] == Assessment.Status.REQUESTED}
         for row in history
     ]
-    candidate_offers = list(ObserverOffer.objects.filter(
-        candidate=context["faculty"], status__in=["pending", "accepted"]
-    ).select_related("assessment__faculty", "assessment__course", "assessment__cycle__semester").order_by("-sent_at"))
+    candidate_offers = candidate_observation_offers(context["faculty"])
     for offer in candidate_offers:
         verified = available_options(offer.assessment, context["faculty"]) if offer.status == ObserverOffer.Status.PENDING else []
         offer.available_choices = [

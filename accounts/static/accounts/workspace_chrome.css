@@ -1,0 +1,5 @@
+/* Home observation card stacks on a phone so the review button is not squeezed beside the title. */
+@media (max-width: 480px) {
+  .observation-card .request-preview { align-items: stretch; }
+  .observation-card .request-preview .secondary-button { width: 100%; }
+}
