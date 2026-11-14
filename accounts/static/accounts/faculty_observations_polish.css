@@ -11,3 +11,14 @@
   .form-lock-card { padding: 12px; }
   .form-open-row .primary-button { width: 100%; }
 }
+
+/* The unlock stays a small icon, and the action sits at the top of its column. */
+.observation-record-card { align-items: start; gap: 12px 20px; }
+.observation-record-action { align-self: start; justify-content: flex-start; }
+.observation-record-action .form-lock-icon,
+.observation-record-action .form-open-icon {
+  width: 22px;
+  height: 22px;
+  max-width: 22px;
+  max-height: 22px;
+}

@@ -33,14 +33,14 @@ STATUS_COPY = {
     ),
     Assessment.Status.FORM_PENDING: (
         "Form pending", "Your observation took place. The evaluation form is due next.",
-        "Submit the evaluation form", "amber", 5,
+        "Submit the evaluation form", "amber", 6,
     ),
     Assessment.Status.SIGNATURE_PENDING: (
         "Signature pending", "The evaluation form is submitted and awaits your acknowledgment.",
-        "Sign the evaluation", "amber", 6,
+        "Sign the evaluation", "amber", 7,
     ),
     Assessment.Status.COMPLETE: (
-        "Complete", "This evaluation is complete.", "No action required", "green", 7,
+        "Complete", "This evaluation is complete.", "No action required", "green", 9,
     ),
     Assessment.Status.OVERDUE: (
         "Overdue", "A workflow step is past due. The Assessment Committee will follow up.",
@@ -107,7 +107,8 @@ def faculty_evaluation_summary(faculty):
             accepted = assessment.observer_requests.filter(status=ObserverRequest.Status.ACCEPTED).select_related("candidate").first()
             summary["observer"] = accepted.candidate if accepted else None
         labels = ("Sign-up saved", "Candidates prepared", "Observer requested", "Observer confirmed",
-                  "Observation scheduled", "Form submitted", "Evaluation signed")
+                  "Observation scheduled", "Observer form submitted", "Your reflection",
+                  "Review & sign", "Complete")
         summary["timeline"] = [
             {"label": text, "number": index + 1, "done": index < completed,
              "current": index == completed and assessment.status not in (Assessment.Status.NEEDS_AC, Assessment.Status.CANCELLED, Assessment.Status.OVERDUE)}

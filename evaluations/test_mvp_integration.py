@@ -129,6 +129,8 @@ class SponsorMVPTests(WorkflowFixtures, TestCase):
         self.assertEqual(WorkflowNotification.objects.filter(recipient=self.owner).count(), first)
         self.client.force_login(self.owner)
         self.assertContains(self.client.get(reverse("accounts:notifications")), "Sign-up reminder")
+        notice = WorkflowNotification.objects.get(recipient=self.owner, title="Sign-up reminder")
+        self.assertEqual(notice.action_url, reverse("accounts:faculty_evaluation_signup"))
 
     def test_reminders_use_chicago_date_not_utc_date(self):
         local_day = timezone.localdate()

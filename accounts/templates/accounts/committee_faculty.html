@@ -1,5 +1,6 @@
 {% extends 'accounts/management_base.html' %}
 {% block title %}Faculty members{% endblock %}
+{% block extra_head %}{% include 'accounts/_live_search_assets.html' %}{% endblock %}
 {% block faculty_content %}
 <div class="page-intro"><p class="breadcrumb">Assessment Committee / Faculty members</p><h1>Faculty members</h1><p>Find faculty who are due for evaluation and check where each evaluation stands.</p></div>
 
@@ -8,20 +9,8 @@
   <form class="management-semester-filter" method="get">{{ filter_form.semester }}{% if query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}{% if due %}<input type="hidden" name="due" value="{{ due }}">{% endif %}<button class="secondary-button" type="submit">Apply semester</button></form>
 </section>
 
-<section class="table-card management-tracking-card">
+<section class="table-card management-tracking-card" data-live-search data-live-mode="{{ live_mode }}">
   <div class="record-search-heading">{% include 'accounts/_record_search.html' with search_label='Search faculty members' %}</div>
-  <p class="record-search-count">{% if query or due %}{{ result_count }} of {{ total_faculty }} faculty match.{% else %}{{ total_faculty }} faculty members.{% endif %}</p>
-  <div class="data-table-wrap"><table class="data-table committee-faculty-table">
-    <thead><tr><th>Faculty member</th><th>Position</th><th>Classes this semester</th><th>Evaluation status</th><th>Next due</th><th>Record</th></tr></thead>
-    <tbody>{% for row in page_obj %}<tr>
-      <td><strong>{{ row.faculty.display_name }}</strong>{% if row.email %}<small>{{ row.email }}</small>{% else %}<small>No linked account</small>{% endif %}</td>
-      <td>{{ row.faculty.rank }}<small>{{ row.faculty.department }}</small></td>
-      <td>{% for course, class_number in row.courses %}<small class="course-chip"{% if class_number %} title="Class number {{ class_number }}"{% endif %}>{{ course }}{% if class_number %} · {{ class_number }}{% endif %}</small>{% empty %}<small>No classes this semester</small>{% endfor %}</td>
-      <td><span class="status-pill tone-{{ row.tone }}">{{ row.label }}</span>{% if row.assessment.course %}<small>{{ row.assessment.course }}</small>{% endif %}</td>
-      <td>{% if row.due_passed and row.next_due %}<span class="tone-rust-text">Past due · {{ row.next_due|date:'M j, Y' }}</span>{% else %}{{ row.next_due|date:'M j, Y'|default:'Due now' }}{% endif %}<small>Last evaluated {{ row.faculty.last_completed_evaluation|date:'M j, Y'|default:'never' }}</small></td>
-      <td>{% if row.cycle %}<a class="text-link" href="{% url 'accounts:committee_cycle_edit' row.cycle.pk %}{% if row.state == 'not_due' and not row.cycle.early_approved_at %}?approve_early=1{% endif %}">{% if row.state == 'not_due' %}Approve early evaluation →{% else %}Cycle details →{% endif %}</a>{% if row.cycle.early_approved_at %}<small>Early evaluation approved</small>{% endif %}{% elif selected_semester %}<a class="text-link" href="{% url 'accounts:committee_cycle_create' %}?faculty={{ row.faculty.pk }}&amp;semester={{ selected_semester.pk }}">{% if row.state == 'not_due' %}Approve early evaluation →{% else %}Create cycle →{% endif %}</a>{% else %}<small>No cycle this semester</small>{% endif %}</td>
-    </tr>{% empty %}<tr><td colspan="6" class="table-empty">{% if query or due %}{% if query %}No faculty match “{{ query }}”{% if due %} with this status filter{% endif %}.{% else %}No faculty match this status filter.{% endif %} Try a name, email, position, class (CS 3300) or class number.{% else %}No faculty records yet.{% endif %}</td></tr>{% endfor %}</tbody>
-  </table></div>
-  {% include 'accounts/_pagination.html' %}
+  <div data-live-results>{% include 'accounts/_faculty_live_results.html' %}</div>
 </section>
 {% endblock %}

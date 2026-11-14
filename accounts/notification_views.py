@@ -6,16 +6,53 @@ from django.urls import Resolver404, resolve
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.dateformat import format as date_format
 from django.views.decorators.http import require_POST
 
 from .models import WorkflowNotification
+from .notifications import resolved_action_url
 from .workspace_context import workspace_context
+
+
+def notification_day_groups(notifications, now=None):
+    """Group notices into Today, Yesterday, one heading per day for the rest of the week, then Older."""
+    today = timezone.localtime(now or timezone.now()).date()
+    groups = []
+    by_key = {}
+    for notice in notifications:
+        sent = timezone.localtime(notice.created_at).date()
+        age = (today - sent).days
+        if age <= 1:
+            key = "today" if age <= 0 else "yesterday"
+            label = "Today" if age <= 0 else "Yesterday"
+        elif age < 7:
+            key = sent.isoformat()
+            label = date_format(sent, "l, M j")
+        else:
+            key, label = "older", "Older"
+        if key not in by_key:
+            by_key[key] = {"label": label, "notices": []}
+            groups.append(by_key[key])
+        by_key[key]["notices"].append(notice)
+    return groups
 
 
 @login_required
 def inbox(request):
+    """Show the inbox and treat this visit as reading every notice.
+
+    Rows that were unread stay flagged for this response so they can be
+    highlighted. A refresh loads them as already read.
+    """
+    notifications = list(
+        WorkflowNotification.objects.filter(recipient=request.user).order_by("-created_at")[:100]
+    )
+    now = timezone.now()
+    for notice in notifications:
+        notice.is_new = notice.read_at is None
+    WorkflowNotification.objects.filter(recipient=request.user, read_at__isnull=True).update(read_at=now)
     context = workspace_context(request)
-    context["notifications"] = WorkflowNotification.objects.filter(recipient=request.user).order_by("-created_at")[:100]
+    context["notice_groups"] = notification_day_groups(notifications, now)
     return render(request, "accounts/notifications.html", context)
 
 
@@ -54,14 +91,63 @@ def _target_exists(path):
     return True
 
 
+def _document_step_open(user, document):
+    """The reflection form and the sign page only work in their own status."""
+    from evaluations.models import Assessment
+    from evaluations.presentation import faculty_evaluation_summary
+    from .faculty_link import FacultyLinkError, get_faculty_for_user
+    try:
+        faculty = get_faculty_for_user(user)
+    except FacultyLinkError:
+        return False
+    assessment = faculty_evaluation_summary(faculty).get("assessment")
+    if assessment is None:
+        return False
+    expected = Assessment.Status.FORM_PENDING if document == "form" else Assessment.Status.SIGNATURE_PENDING
+    return assessment.status == expected
+
+
+def _invite_still_listed(offer_id):
+    """The invitation card is on Observation requests only while it can still be answered or chosen."""
+    from observations.models import ObserverOffer
+    offer = ObserverOffer.objects.filter(pk=offer_id).only("status").first()
+    if offer is None:
+        return False
+    return offer.status in (ObserverOffer.Status.PENDING, ObserverOffer.Status.ACCEPTED)
+
+
+def _step_still_open(user, target):
+    """False when the link is a finished form step or an invitation card that is no longer on the page.
+
+    Those form pages answer a late POST with 409. Opening the notice should explain that
+    instead of sending the faculty member there.
+    """
+    path, _, fragment = target.partition("#")
+    try:
+        match = resolve(path.split("?", 1)[0])
+    except Resolver404:
+        return True
+    if match.url_name == "evaluation_form":
+        return _document_step_open(user, "form")
+    if match.url_name == "evaluation_review":
+        return _document_step_open(user, "review")
+    prefix = "candidate-invitation-"
+    if fragment.startswith(prefix) and fragment[len(prefix):].isdigit():
+        return _invite_still_listed(int(fragment[len(prefix):]))
+    return True
+
+
 @login_required
 def open_notification(request, notice_id):
-    """Follow a notification link, explaining (instead of a bare 404) when its record no longer exists."""
+    """Follow a notification link, explaining (instead of a bare 404 or 409) when its step is gone."""
     notice = get_object_or_404(WorkflowNotification, pk=notice_id, recipient=request.user)
-    target = notice.action_url
+    if notice.read_at is None:
+        notice.read_at = timezone.now()
+        notice.save(update_fields=["read_at"])
+    target = resolved_action_url(notice)
     if not target or not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}):
         return redirect("accounts:notifications")
-    if not _target_exists(target):
+    if not _target_exists(target) or not _step_still_open(request.user, target):
         messages.info(request, GONE_MESSAGE)
         return redirect("accounts:notifications")
     return redirect(target)

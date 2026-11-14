@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
+from django.urls import reverse
 
 from courses.models import Semester
 from faculty.models import Faculty
@@ -50,6 +51,29 @@ class EvaluationCycleTests(TestCase):
         for record in (self.taylor, self.fall):
             with self.subTest(model=type(record).__name__), self.assertRaises(ProtectedError):
                 record.delete()
+
+    def test_admin_cannot_complete_a_cycle_while_the_evaluation_is_still_open(self):
+        from django.contrib.auth import get_user_model
+
+        from evaluations.models import Assessment
+
+        cycle = EvaluationCycle.objects.create(faculty=self.taylor, semester=self.fall)
+        Assessment.objects.create(faculty=self.taylor, cycle=cycle, status=Assessment.Status.OBSERVATION_SCHEDULED)
+        cycle.status = EvaluationCycle.Status.COMPLETE
+        with self.assertRaises(ValidationError) as raised:
+            cycle.full_clean()
+        self.assertIn("still Observation scheduled", raised.exception.message_dict["status"][0])
+        user = get_user_model().objects.create_superuser("cycle-admin", "cycle-admin@example.edu", "long-test-pass-42")
+        self.client.force_login(user)
+        response = self.client.post(reverse("admin:evaluations_evaluationcycle_change", args=[cycle.pk]), {
+            "faculty": self.taylor.pk, "semester": self.fall.pk, "due_date": "", "status": "complete", "early_approved_at": "",
+        })
+        self.assertContains(response, "still Observation scheduled")
+        cycle.refresh_from_db()
+        self.assertEqual(cycle.status, EvaluationCycle.Status.DUE)
+        Assessment.objects.filter(cycle=cycle).update(status=Assessment.Status.COMPLETE)
+        cycle.status = EvaluationCycle.Status.COMPLETE
+        cycle.full_clean()
 
     def test_missing_parent_is_rejected_by_validation(self):
         cycle = EvaluationCycle(faculty=self.taylor, semester_id=999999)

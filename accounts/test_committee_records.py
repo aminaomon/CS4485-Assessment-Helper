@@ -59,6 +59,18 @@ class CommitteeRecordTests(WorkflowFixtures, TestCase):
         self.assessment.save()
         acknowledge_observation(self.owner, self.assessment, signature="Taylor Morgan")
         self.assertTrue(WorkflowNotification.objects.filter(recipient=self.committee, dedupe_key__endswith="committee:acknowledged").exists())
+        observee = WorkflowNotification.objects.get(recipient=self.owner, message__contains="post-observation survey")
+        observer = WorkflowNotification.objects.get(recipient=self.observer, message__contains="post-observation survey")
+        self.assertEqual(observee.action_url, reverse("accounts:faculty_my_evaluations"))
+        self.assertEqual(observer.action_url, reverse("accounts:faculty_my_observations"))
+        # Notices saved before this split still pointed at Observation requests.
+        observee.action_url = reverse("accounts:faculty_observation_requests")
+        observee.save(update_fields=["action_url"])
+        self.client.force_login(self.owner)
+        opened = self.client.get(reverse("accounts:notification_open", args=[observee.pk]))
+        self.assertRedirects(opened, reverse("accounts:faculty_my_evaluations"))
+        reflection = WorkflowNotification.objects.get(recipient=self.owner, message__contains="complete your reflection")
+        self.assertEqual(reflection.action_url, reverse("accounts:evaluation_form"))
 
     def test_survey_response_page_and_notification(self):
         self.cycle.status = EvaluationCycle.Status.COMPLETE

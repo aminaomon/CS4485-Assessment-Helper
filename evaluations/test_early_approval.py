@@ -33,6 +33,15 @@ class EarlyApprovalTests(WorkflowFixtures, TestCase):
         enroll(self.owner, self.course.pk, self.preferred_date, at=self.now)
         self.assertTrue(Assessment.objects.filter(cycle=self.cycle).exists())
 
+    def test_unticking_after_signup_says_they_already_signed_up(self):
+        self.post_cycle(self.edit_url, approve_early="on")
+        enroll(self.owner, self.course.pk, self.preferred_date, at=self.now)
+        response = self.post_cycle(self.edit_url)
+        self.assertContains(response, "already signed up under an early approval; keep it ticked or cancel the evaluation first")
+        self.assertNotContains(response, "could not sign up")
+        self.assertIsNotNone(EvaluationCycle.objects.get(pk=self.cycle.pk).early_approved_at)
+        self.assertTrue(Assessment.objects.filter(cycle=self.cycle).exists())
+
     def test_unticking_removes_the_override(self):
         self.post_cycle(self.edit_url, approve_early="on")
         self.taylor.last_completed_evaluation = None  # make the faculty due so the form saves without approval

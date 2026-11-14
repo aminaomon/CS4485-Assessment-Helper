@@ -30,7 +30,7 @@
 
   <div class="observation-record-list">
     {% for record in records %}
-    <article class="observation-record-card">
+    <article class="observation-record-card" id="assessment-{{ record.assessment.pk }}">
       <div class="observation-record-main">
         <div class="observation-record-title-row">
           <div>
@@ -69,7 +69,7 @@
           {% include 'accounts/_form_lock_card.html' with form_opens_on=record.form_opens_on observation_date=record.observation_date days_until_open=record.days_until_open %}
         {% elif record.show_submit %}
           <div class="form-open-row">
-            <svg class="form-lock-icon form-open-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <svg class="form-lock-icon form-open-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
               <rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"></rect>
               <path d="M8 11V8a4 4 0 0 1 7.5-2" fill="none" stroke="currentColor" stroke-width="2"></path>
             </svg>

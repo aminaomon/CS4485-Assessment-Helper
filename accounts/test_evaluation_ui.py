@@ -69,6 +69,25 @@ class EvaluationUITests(WorkflowFixtures, TestCase):
         self.assertEqual(page.context["evaluation_summary"]["label"], "Complete")
         self.assertNotContains(page, "Start sign-up")
 
+    def test_requests_page_keeps_own_evaluation_apart_from_invitations(self):
+        assessment = self.enrollment()
+        change_assessment_status(self.committee, assessment, "candidates_ready")
+        self.client.force_login(self.owner)
+        page = self.client.get(self.inbox).content.decode()
+        self.assertLess(page.index("Your evaluation"), page.index("Requests to observe"))
+        self.assertLess(page.index("Choose observers"), page.index("Requests to observe"))
+        self.assertNotIn("Your recommended observers", page)
+        self.assertNotIn("My confirmed observations", page)
+
+    def test_confirmed_visit_is_one_short_row(self):
+        row = self.invitation()
+        update_observer_request(self.observer, row, "accepted", at=self.now)
+        self.client.force_login(self.observer)
+        page = self.client.get(self.inbox).content.decode()
+        self.assertIn("Accepted invitations", page)
+        self.assertNotIn("My confirmed observations", page)
+        self.assertEqual(page.count('">My observations</a>'), 1)
+
     def test_home_and_inbox_use_real_empty_states(self):
         self.client.force_login(self.owner)
         for url in (self.home, self.inbox):

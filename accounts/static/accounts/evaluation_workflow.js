@@ -34,12 +34,14 @@
   });
 })();
 
-// Keep unsaved long answers (textareas) in this tab's sessionStorage, so text typed before an expired session or a
-// failed submit is restored when the page is opened again (for example after signing back in). Drafts are cleared
-// after a successful save, on sign-out, and after 24 hours. sessionStorage is per tab and never sent to the server.
+// Keep unsaved answers in this tab's sessionStorage, so text typed before an expired session or a failed submit
+// is restored when the page is opened again (for example after signing back in). A form that has a text area also
+// keeps its text inputs and dropdowns (subject and category on Contact the committee). Drafts are cleared after a
+// successful save, on sign-out, and after 24 hours. sessionStorage is per tab and never sent to the server.
 (() => {
   const PREFIX = 'ah-draft:';
   const MAX_AGE = 24 * 60 * 60 * 1000;
+  const TEXT_TYPES = ['text', 'search', 'email', 'tel', 'url', ''];
   let storage;
   try { storage = window.sessionStorage; storage.setItem(PREFIX + 'probe', '1'); storage.removeItem(PREFIX + 'probe'); } catch (error) { return; }
   const keyFor = field => {
@@ -54,28 +56,44 @@
   const saved = document.querySelector('.workflow-message.success, .confirmation-overlay');
   if (saved) drafts().forEach(key => { const draft = read(key); if (draft && draft.submitted) storage.removeItem(key); });
 
-  const fields = [...document.querySelectorAll('form[method="post" i] textarea[name]')];
-  fields.forEach(field => {
-    const key = keyFor(field);
-    const draft = read(key);
-    if (draft && draft.text && !field.value.trim() && !field.disabled && !field.readOnly) {
-      field.value = draft.text;
+  const draftable = form => [...form.querySelectorAll('textarea[name], select[name], input[name]')].filter(field => {
+    if (field.disabled || field.readOnly) return false;
+    if (field.tagName === 'INPUT' && !TEXT_TYPES.includes((field.type || '').toLowerCase())) return false;
+    return true;
+  });
+  [...document.querySelectorAll('form[method="post" i]')].filter(form => form.querySelector('textarea[name]')).forEach(form => {
+    let restored = false;
+    draftable(form).forEach(field => {
+      const key = keyFor(field);
+      const draft = read(key);
+      const empty = field.tagName === 'SELECT' ? !field.value : !field.value.trim();
+      if (draft && draft.text && empty) {
+        field.value = draft.text;
+        restored = true;
+      }
+      const remember = () => {
+        const value = field.tagName === 'SELECT' ? field.value : field.value.trim();
+        if (value) storage.setItem(key, JSON.stringify({ text: field.value, savedAt: Date.now(), submitted: false }));
+        else storage.removeItem(key);
+      };
+      field.addEventListener('input', remember);
+      field.addEventListener('change', remember);
+    });
+    if (restored) {
       const note = document.createElement('p');
       note.className = 'draft-restored-note';
       note.setAttribute('role', 'status');
       note.textContent = 'We restored text you typed earlier that was not saved. Review it, then submit again.';
-      field.insertAdjacentElement('afterend', note);
+      const anchor = form.querySelector('textarea[name]');
+      anchor.insertAdjacentElement('afterend', note);
     }
-    field.addEventListener('input', () => {
-      if (field.value.trim()) storage.setItem(key, JSON.stringify({ text: field.value, savedAt: Date.now(), submitted: false }));
-      else storage.removeItem(key);
-    });
   });
   document.addEventListener('submit', event => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;
     if (/logout/.test(form.getAttribute('action') || '')) { drafts().forEach(key => storage.removeItem(key)); return; }
-    form.querySelectorAll('textarea[name]').forEach(field => {
+    if (!form.querySelector('textarea[name]')) return;
+    draftable(form).forEach(field => {
       const key = keyFor(field);
       const draft = read(key);
       if (draft) storage.setItem(key, JSON.stringify({ ...draft, submitted: true }));

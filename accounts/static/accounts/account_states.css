@@ -58,12 +58,12 @@
   background: #fff;
   padding: 0 14px;
   color: var(--text);
-  outline: none;
   font-size: 14px;
   font-weight: 400;
 }
 
 .field-group input:focus { border-color: var(--primary); }
+.field-group input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 .auth-submit {
   display: flex;

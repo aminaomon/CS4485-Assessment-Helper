@@ -1,16 +1,17 @@
 {% extends 'accounts/management_base.html' %}
 {% block title %}Evaluation cycles{% endblock %}
+{% block extra_head %}{% include 'accounts/_live_search_assets.html' %}{% endblock %}
 {% block faculty_content %}
 <div class="workflow-section-heading">
   <div class="page-intro"><p class="breadcrumb">Assessment Committee / Evaluation cycles</p><h1>Evaluation cycles</h1><p>Review faculty enrollment and coordinate the initial observer stage.</p></div>
   <div class="dialog-actions">{% if selected_semester %}<form method="post" action="{% url 'accounts:committee_sync_cycles' %}">{% csrf_token %}<input type="hidden" name="semester_id" value="{{ selected_semester.pk }}"><button class="secondary-button" type="submit">Generate due faculty</button></form>{% endif %}<a class="primary-button" href="{% url 'accounts:committee_cycle_create' %}">Create cycle +</a></div>
 </div>
 <section class="management-cycle-bar">
-  <div><p class="eyebrow">SEMESTER</p><strong>{{ selected_semester|default:'No semester' }}</strong><span>{% if query or state %}{{ cycle_rows|length }} of {{ total_rows }}{% else %}{{ cycle_rows|length }}{% endif %} faculty evaluation record{{ total_rows|pluralize }}</span></div>
+  <div><p class="eyebrow">SEMESTER</p><strong>{{ selected_semester|default:'No semester' }}</strong><span>{{ total_rows }} faculty evaluation record{{ total_rows|pluralize }}</span></div>
   <form class="management-semester-filter" method="get">{{ filter_form.semester }}{% if query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}{% if state %}<input type="hidden" name="state" value="{{ state }}">{% endif %}<button class="secondary-button" type="submit">Apply semester</button></form>
 </section>
-<section class="table-card management-tracking-card">
+<section class="table-card management-tracking-card" data-live-search data-live-mode="{{ live_mode }}">
   <div class="record-search-heading">{% include 'accounts/_record_search.html' with search_label='Search evaluation cycles' %}</div>
-  {% include 'accounts/_cycle_records.html' %}
+  <div data-live-results>{% include 'accounts/_cycle_live_results.html' %}</div>
 </section>
 {% endblock %}

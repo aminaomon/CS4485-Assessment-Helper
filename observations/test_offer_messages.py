@@ -15,6 +15,16 @@ class OfferMessageTests(CoordinateFixtures, TestCase):
         super().setUp()
         self.offers = invite_candidates(self.committee, self.assessment, [self.jordan.pk, self.peers[0].pk])
 
+    def test_accept_and_decline_use_an_or_a(self):
+        from accounts.models import WorkflowNotification
+        respond_to_offer(self.observer, self.offers[0], "accepted", "0")
+        respond_to_offer(self.peers[0].account_link.account, self.offers[1], "declined")
+        accepted = WorkflowNotification.objects.get(recipient=self.owner, message__contains="accepted response")
+        declined = WorkflowNotification.objects.get(recipient=self.owner, message__contains="declined response")
+        self.assertIn("received an accepted response", accepted.message)
+        self.assertNotIn("a accepted", accepted.message)
+        self.assertIn("received a declined response", declined.message)
+
     def test_double_submitted_answer_says_it_was_already_saved(self):
         self.client.force_login(self.observer)
         url = reverse("accounts:faculty_offer_response", args=[self.offers[0].pk])

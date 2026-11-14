@@ -3,7 +3,8 @@
 Submitted observer forms, observee reflections and surveys are read directly
 from saved records, so the committee sees them as soon as they are submitted.
 """
-from django.db.models import Prefetch, Q
+from django.db.models import Prefetch, Q, TextField
+from django.db.models.functions import Cast
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 
@@ -20,7 +21,10 @@ from observations.models import ObserverRequest
 
 from . import roles
 from .decorators import role_required
-from .workspace_views import _page, _semester, search_terms, search_tokens
+from .workspace_views import (
+    _page, _semester, course_search_text, live_search_mode, option_search_text, search_terms, search_text,
+    search_tokens, taught_search_text,
+)
 
 DUE_FILTERS = (
     ("", "All faculty"),
@@ -33,18 +37,23 @@ DUE_FILTERS = (
 
 
 def faculty_search_filter(query, semester):
+    """Same words as the cycle search. The queryset is annotated with options_text."""
     condition = Q()
     for term in search_tokens(query):
         course = Q(teaching_assignments__section__course__course_number__icontains=term) | Q(
             teaching_assignments__section__course__subject_prefix__iexact=term) | Q(
             teaching_assignments__section__course__title__icontains=term) | Q(
-            teaching_assignments__section__class_number__iexact=term)
+            teaching_assignments__section__class_number__iexact=term) | Q(
+            teaching_assignments__section__number__iexact=term)
         if semester is not None:
             course &= Q(teaching_assignments__section__semester=semester)
+        times = Q(options_text__icontains=term)
+        if semester is not None:
+            times &= Q(evaluation_cycles__semester=semester)
         condition &= (
             Q(display_name__icontains=term) | Q(rank__icontains=term) | Q(department__icontains=term)
             | Q(school__icontains=term) | Q(account_link__account__email__icontains=term)
-            | Q(account_link__account__username__icontains=term) | course
+            | Q(account_link__account__username__icontains=term) | course | times
         )
     return condition
 
@@ -71,9 +80,17 @@ def _faculty_row(person, semester):
         state, label, tone = "not_due", "Not due", "neutral"
     courses = sorted({(str(a.section.course), a.section.class_number or "") for a in person.semester_teaching})
     link = getattr(person, "account_link", None)
+    account = link.account if link else None
+    email = account.email if account else ""
     next_due = next_due_date(person) or (cycle.due_date if cycle else None)
+    search = search_text(
+        person.display_name, email, account.username if account else "", person.rank, person.department, person.school, label,
+        course_search_text(assessment.course) if assessment and assessment.course_id else "",
+        option_search_text(assessment.availability_options) if assessment else "",
+        *(taught_search_text(item) for item in person.semester_teaching),
+    )
     return {"faculty": person, "cycle": cycle, "assessment": assessment, "state": state, "label": label, "tone": tone,
-            "courses": courses, "email": link.account.email if link else "",
+            "courses": courses, "email": email, "search": search,
             "next_due": next_due,
             "due_passed": bool(next_due and state != "complete" and next_due < timezone.localdate())}
 
@@ -87,11 +104,14 @@ def committee_faculty(request):
     people = Faculty.objects.select_related("account_link__account").prefetch_related(
         Prefetch("evaluation_cycles", queryset=EvaluationCycle.objects.filter(semester=semester).select_related("assessment__course"),
                  to_attr="semester_cycles"),
-        Prefetch("teaching_assignments", queryset=TeachingAssignment.objects.filter(section__semester=semester).select_related("section__course"),
-                 to_attr="semester_teaching"),
+        Prefetch("teaching_assignments", queryset=TeachingAssignment.objects.filter(section__semester=semester).select_related(
+            "section__course").prefetch_related("section__meetings"), to_attr="semester_teaching"),
     ).order_by("display_name")
     if query:
-        people = people.filter(pk__in=Faculty.objects.filter(faculty_search_filter(query, semester)).values("pk"))
+        matched = Faculty.objects.annotate(
+            options_text=Cast("evaluation_cycles__assessment__availability_options", output_field=TextField()),
+        ).filter(faculty_search_filter(query, semester))
+        people = people.filter(pk__in=matched.values("pk"))
     rows = [_faculty_row(person, semester) for person in people]
     counts = {key: sum(row["state"] == key for row in rows) for key, _ in DUE_FILTERS if key}
     counts["due"] += counts["overdue"]
@@ -99,12 +119,16 @@ def committee_faculty(request):
         rows = [row for row in rows if row["state"] in ("due", "overdue")]
     elif due:
         rows = [row for row in rows if row["state"] == due]
-    return render(request, "accounts/committee_faculty.html", {
+    page = _page(request, rows)
+    context = {
         "selected_semester": semester, "semester_label": semester_label(semester) if semester else "No semester",
         "filter_form": filter_form, "query": query, "due": due, "due_filters": DUE_FILTERS,
-        "page_obj": _page(request, rows), "result_count": len(rows), "counts": counts,
+        "page_obj": page, "result_count": len(rows), "counts": counts,
         "total_faculty": Faculty.objects.count(),
-    })
+        "live_mode": live_search_mode(bool(query or due), page),
+    }
+    template = "accounts/_faculty_live_results.html" if request.headers.get("X-Live-Search") == "1" else "accounts/committee_faculty.html"
+    return render(request, template, context)
 
 
 def _detail_extras(assessment):

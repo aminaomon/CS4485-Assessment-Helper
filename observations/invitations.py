@@ -1,5 +1,6 @@
 """Parallel candidate invitations with a single explicit final appointment."""
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
 
 from evaluations.authorization import WorkflowDenied, require_faculty, require_owner, require_workflow_actor
@@ -53,7 +54,11 @@ def invite_candidates(user, assessment, candidate_ids):
         raise InvitationError("Everyone you selected already has an open invitation. Choose someone else.")
     from accounts.notifications import notify_observer
     for offer in offers:
-        notify_observer(offer.candidate, current, stage=f"offer-{offer.pk}-sent-{int(instant.timestamp() * 1_000_000)}", message=f"You have been invited to observe {current.faculty.display_name}. Review the proposed observation times.")
+        notify_observer(
+            offer.candidate, current, stage=f"offer-{offer.pk}-sent-{int(instant.timestamp() * 1_000_000)}",
+            message=f"You have been invited to observe {current.faculty.display_name}. Review the proposed observation times.",
+            action_url=f"{reverse('accounts:faculty_observation_requests')}#candidate-invitation-{offer.pk}",
+        )
     return offers
 
 
@@ -87,7 +92,8 @@ def respond_to_offer(user, offer, response, option_index=None):
     row.answered_at = timezone.now()
     row.save(update_fields=["status", "answered_at", "selected_option"])
     from accounts.notifications import notify_observee
-    notify_observee(row.assessment, stage=f"offer-{row.pk}-{response}", message=f"An observer invitation for your evaluation received a {response} response. Review the available observers.")
+    article = "an" if response == "accepted" else "a"
+    notify_observee(row.assessment, stage=f"offer-{row.pk}-{response}", message=f"An observer invitation for your evaluation received {article} {response} response. Review the available observers.")
     return row
 
 
@@ -159,15 +165,23 @@ def release_observer(user, assessment, *, reason=""):
     request.save(update_fields=["status", "answered_at"])
     ObserverOffer.objects.filter(assessment=current, status=ObserverOffer.Status.SELECTED).update(
         status=ObserverOffer.Status.WITHDRAWN, answered_at=instant)
+    # The missed flag belongs to the attempt that just ended. Keeping it would count the new observer as missed too.
+    missed_note = ""
+    if current.observation_missed:
+        missed_note = f" Earlier missed-observation report: {current.observation_missed_reason}." if current.observation_missed_reason else " An earlier missed-observation report was cleared for this new attempt."
+        current.observation_missed = False
+        current.observation_missed_reason = ""
     # Direct write: this is the one sanctioned way back to matching, guarded above (committee, no report).
     current.status = Assessment.Status.CANDIDATES_READY
-    current.save(update_fields=["status", "updated_at"])
+    current.save(update_fields=["status", "observation_missed", "observation_missed_reason", "updated_at"])
     reason = (reason or "").strip()[:500]
     from accounts.notifications import notify_observee, notify_observer
     note = f" Reason: {reason}" if reason else ""
+    note = f"{note}{missed_note}"
     stamp = int(instant.timestamp() * 1_000_000)
     notify_observer(request.candidate, current, stage=f"released-{request.pk}",
-                    message=f"The Assessment Committee released you as the observer for {current.faculty.display_name}. No further action is needed.{note}")
+                    message=f"The Assessment Committee released you as the observer for {current.faculty.display_name}. No further action is needed.{note}",
+                    action_url=reverse("accounts:faculty_my_observations"))
     notify_observee(current, stage=f"observer-released-{request.pk}-{stamp}",
                     message=f"The Assessment Committee released {request.candidate.display_name} as your observer and will help arrange a replacement.{note}")
     return request

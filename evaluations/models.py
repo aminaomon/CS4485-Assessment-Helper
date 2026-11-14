@@ -1,6 +1,6 @@
 """A faculty member's evaluation cycle for one semester."""
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
@@ -30,6 +30,24 @@ class EvaluationCycle(models.Model):
             models.UniqueConstraint(fields=["faculty", "semester"], name="cycle_unique_faculty_semester"),
             models.CheckConstraint(condition=Q(status__in=["due", "active", "complete"]), name="cycle_valid_status"),
         ]
+
+    def clean(self):
+        super().clean()
+        # The evaluation's own status lives on the assessment. Completing the cycle in the Django admin
+        # while that work is still going makes faculty eligibility say the evaluation is already done.
+        if self.status != self.Status.COMPLETE or not self.pk:
+            return
+        try:
+            assessment = self.assessment
+        except ObjectDoesNotExist:
+            return
+        if assessment.status not in (Assessment.Status.COMPLETE, Assessment.Status.CANCELLED):
+            raise ValidationError({
+                "status": (
+                    f"This cycle can't be marked Complete while the evaluation is still "
+                    f"{assessment.get_status_display()}. Finish or cancel the evaluation first."
+                ),
+            })
 
     def __str__(self):
         return f"{self.faculty}: {self.semester} ({self.get_status_display()})"

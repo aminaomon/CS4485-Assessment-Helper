@@ -249,7 +249,11 @@ def faculty_observation_requests(request):
     context["accepted_offers"] = [offer for offer in candidate_offers if offer.status == ObserverOffer.Status.ACCEPTED]
     context["legacy_pending_requests"] = [item for item in context["incoming_requests"] if not item["accepted"]]
     context["legacy_accepted_requests"] = [item for item in context["incoming_requests"] if item["accepted"]]
-    context["own_offers"] = ObserverOffer.objects.filter(assessment__faculty=context["faculty"]).select_related("candidate").order_by("-sent_at")
+    own_offers = ObserverOffer.objects.filter(assessment__faculty=context["faculty"]).select_related("candidate", "assessment").order_by("-sent_at")
+    selected_offer = own_offers.filter(status=ObserverOffer.Status.SELECTED).first()
+    context["own_offers"] = own_offers
+    context["selected_offer"] = selected_offer
+    context["other_offers"] = own_offers if selected_offer is None else own_offers.exclude(pk=selected_offer.pk)
     return render(request, "accounts/faculty_observation_requests.html", context)
 
 

@@ -8,7 +8,7 @@ def _rate(numerator, denominator):
     return round(100 * numerator / denominator, 1) if denominator else 0.0
 
 
-def eligibility_accuracy(assessments):
+def eligibility_accuracy(assessments, cache=None, assigned=None):
     """Share of confirmed observer assignments that still satisfy every rule.
 
     Spec note: true "evaluation eligibility accuracy" compares the system
@@ -22,9 +22,10 @@ def eligibility_accuracy(assessments):
     from observations.eligibility import EligibilityPolicy, assess_observer_eligibility
     from observations.matching import available_options
 
-    assigned = ObserverRequest.objects.filter(
-        assessment__in=assessments, status="accepted"
-    ).select_related("assessment__faculty", "assessment__course", "assessment__cycle__semester", "candidate")
+    if assigned is None:
+        assigned = ObserverRequest.objects.filter(
+            assessment__in=assessments, status="accepted"
+        ).select_related("assessment__faculty", "assessment__course", "assessment__cycle__semester", "candidate")
 
     total = 0
     correct = 0
@@ -38,12 +39,16 @@ def eligibility_accuracy(assessments):
             result = assess_observer_eligibility(
                 assessment.faculty, assessment.course, [candidate],
                 as_of=timezone.localdate(), policy=EligibilityPolicy(organization="department"),
+                records=cache.records() if cache is not None else None,
             )
         except ValueError:
             # A record we cannot verify is not a verified-correct assignment.
             continue
         is_eligible = candidate.pk in set(result.eligible_ids)
-        has_slot = bool(available_options(assessment, candidate))
+        if cache is None:
+            has_slot = bool(available_options(assessment, candidate))
+        else:
+            has_slot = bool(available_options(assessment, candidate, meetings=cache.meetings_for(candidate.pk), meetings_loaded=True))
         if is_eligible and has_slot:
             correct += 1
     if total == 0:
@@ -69,10 +74,20 @@ def semester_kpis(semester):
         assessment__in=assessments, submitted_at__gt=F("assessment__cycle__semester__feedback_deadline")).count()
     late_reflections = assessments.filter(acknowledged_at__gt=F("cycle__semester__feedback_deadline")).count()
     # Count match sufficiency with actual recommendations (no invented matches).
-    from observations.matching import semester_candidates, strict_recommendations
+    from observations.matching import MatchCache, semester_candidates, strict_recommendations
     pool = semester_candidates(semester) if semester else []
-    recommendation_counts = {a.pk: strict_recommendations(a, pool)[1]
-                             for a in assessments.select_related("course", "faculty", "cycle__semester") if a.course_id}
+    assessment_list = list(assessments.select_related("course", "faculty", "cycle__semester"))
+    assigned_observers = list(assigned.select_related(
+        "assessment__faculty", "assessment__course", "assessment__cycle__semester", "candidate"))
+    needs_match = any(
+        row.course_id and row.course.department and row.faculty.department and row.course.course_level
+        for row in assessment_list
+    )
+    cache = MatchCache.build(
+        semester, assessment_list, pool, [row.candidate_id for row in assigned_observers],
+    ) if semester and (needs_match or assigned_observers) else None
+    recommendation_counts = {a.pk: strict_recommendations(a, pool, cache=cache)[1]
+                             for a in assessment_list if a.course_id}
     counts = list(recommendation_counts.values())
     sufficiency = round(sum(min(5, c) for c in counts) / (5 * len(counts)) * 100, 1) if counts else 0.0
     rank_groups = {}
@@ -107,5 +122,5 @@ def semester_kpis(semester):
         "recommendation_counts": recommendation_counts,
         "overdue": cycles.filter(status="due", due_date__lt=timezone.localdate()).count() if semester else 0,
         # Live self-consistency proxy; see eligibility_accuracy() for the spec caveat.
-        "eligibility_accuracy": eligibility_accuracy(assessments),
+        "eligibility_accuracy": eligibility_accuracy(assessments, cache=cache, assigned=assigned_observers),
     }

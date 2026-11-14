@@ -1,0 +1,40 @@
+/* Live search hides the submit button. The form stays for browsers without JavaScript. */
+.js .record-search .search-submit { display: none; }
+.js .record-search > a.text-link { display: none; }
+
+.record-search-field input[type="search"] { padding-right: 36px; }
+.record-search-field input[type="search"]::-webkit-search-cancel-button,
+.record-search-field input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
+
+.record-search-field .search-clear {
+  position: absolute;
+  right: 4px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #5e6b63;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.record-search-field .search-clear:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; }
+.record-search-field .search-clear:hover { color: #23352d; }
+.record-search-field .search-clear:focus { outline: 2px solid #9fb8ab; outline-offset: 1px; }
+
+[data-live-search] tr[hidden] { display: none; }
+
+button.search-reset {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--primary, #356a51);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .js .record-search .search-submit { display: none; }
+}

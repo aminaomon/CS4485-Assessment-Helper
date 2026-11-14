@@ -1,6 +1,7 @@
 """Signed observer reports with an auditable end-to-end completion path."""
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
 
 from .authorization import WorkflowDenied, require_faculty, require_owner
@@ -83,7 +84,9 @@ def submit_observation(user, assessment, *, ratings, comments, signature, eviden
     )
     _transition_locked(current, Assessment.Status.FORM_PENDING)
     from accounts.notifications import notify_committee_of_evaluation, notify_observee
-    notify_observee(current, stage="observer-report-submitted", message="Your observer submitted the signed classroom evaluation. Please review and complete your reflection.")
+    notify_observee(current, stage="observer-report-submitted",
+                    message="Your observer submitted the signed classroom evaluation. Please review and complete your reflection.",
+                    action_url=reverse("accounts:evaluation_form"))
     notify_committee_of_evaluation(current, stage="observer-report-submitted",
                                    message=f"{faculty.display_name} submitted the signed evaluation form for {current.faculty.display_name}. It is ready to view.")
     return report
@@ -119,6 +122,10 @@ def acknowledge_observation(user, assessment, *, signature):
     due = survey_due_suffix(cycle.semester)
     notify_committee_of_evaluation(current, stage="acknowledged",
                                    message=f"{faculty.display_name} reviewed and signed their evaluation. The completed evaluation form is ready to view.")
-    notify_observee(current, stage="complete-survey", message=f"Your evaluation is complete. Please submit the post-observation survey.{due}")
-    notify_observer(report.observer, current, stage="complete-survey", message=f"The evaluation you observed is complete. Please submit your post-observation survey.{due}")
+    notify_observee(current, stage="complete-survey",
+                    message=f"Your evaluation is complete. Please submit the post-observation survey.{due}",
+                    action_url=reverse("accounts:faculty_my_evaluations"))
+    notify_observer(report.observer, current, stage="complete-survey",
+                    message=f"The evaluation you observed is complete. Please submit your post-observation survey.{due}",
+                    action_url=reverse("accounts:faculty_my_observations"))
     return report

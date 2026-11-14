@@ -136,6 +136,8 @@ class SurveyDeadlineTests(WorkflowFixtures, TestCase):
         self.assertEqual(send_semester_reminders(self.semester, today=today), 2)
         notices = WorkflowNotification.objects.filter(title="Survey deadline")
         self.assertEqual({n.recipient for n in notices}, {self.owner, self.observer})
+        self.assertEqual(notices.get(recipient=self.owner).action_url, reverse("accounts:faculty_my_evaluations"))
+        self.assertEqual(notices.get(recipient=self.observer).action_url, reverse("accounts:faculty_my_observations"))
         # 11:30 PM Central is the next day in UTC; the message must use the local date.
         local_day = f"{timezone.localtime(self.semester.survey_deadline):%B %d, %Y}"
         self.assertIn(local_day, notices.first().message)

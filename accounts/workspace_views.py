@@ -8,7 +8,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, Max, Q
+from django.db.models import Count, F, Max, Q, TextField
+from django.db.models.functions import Cast
+from django.utils.dateformat import time_format
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -39,6 +41,15 @@ from .models import FacultyAccountLink, SecurityEvent
 
 def _page(request, queryset):
     page = Paginator(queryset, 20).get_page(request.GET.get("page"))
+    params = request.GET.copy()
+    params.pop("page", None)
+    page.querystring = params.urlencode()
+    return page
+
+
+def _table_page(request, rows):
+    """50 rows per page for the committee tracking tables. `rows` is already a list, so this adds no queries."""
+    page = Paginator(rows, 50).get_page(request.GET.get("page"))
     params = request.GET.copy()
     params.pop("page", None)
     page.querystring = params.urlencode()
@@ -82,8 +93,60 @@ def search_tokens(query):
     return tokens
 
 
+def search_text(*parts):
+    """One lowercase line for data-search. Extra spaces are collapsed."""
+    words = []
+    for part in parts:
+        if part is None or part == "":
+            continue
+        words.extend(str(part).replace("\x00", " ").split())
+    return " ".join(words).lower()
+
+
+def course_search_text(course):
+    """Both "cs 3300" and "cs3300", plus the title, so either typing style matches."""
+    if course is None:
+        return ""
+    prefix = (course.subject_prefix or "").strip()
+    number = (course.course_number or "").strip()
+    return search_text(f"{prefix} {number}", f"{prefix}{number}", course.title)
+
+
+def taught_search_text(assignment):
+    section = assignment.section
+    parts = [course_search_text(section.course), section.number, section.class_number]
+    for meeting in section.meetings.all():
+        parts.append(meeting.get_weekday_display())
+        if meeting.start_time:
+            parts.append(time_format(meeting.start_time, "g:i A"))
+        if meeting.end_time:
+            parts.append(time_format(meeting.end_time, "g:i A"))
+    return search_text(*parts)
+
+
+def option_search_text(options):
+    parts = []
+    for option in options or []:
+        if isinstance(option, dict):
+            parts.extend([option.get("date"), option.get("time"), option.get("location")])
+        else:
+            parts.append(option)
+    return search_text(*parts)
+
+
+def live_search_mode(server_filtered, page):
+    """Filter in the browser when every row is on the page. Otherwise fetch the table."""
+    if server_filtered or page.paginator.num_pages > 1:
+        return "fetch"
+    return "client"
+
+
 def cycle_search_filter(query):
-    """Every word must match the faculty name, email, rank, department, or a class (code or class number) this semester."""
+    """Every word must match the faculty name, email, rank, department, or a class this semester.
+
+    The queryset has to be annotated with options_text (the proposed dates and times).
+    Class numbers stay exact, so 9000 does not match 90003. Section numbers are exact too.
+    """
     condition = Q()
     for term in search_tokens(query):
         condition &= (
@@ -98,8 +161,13 @@ def cycle_search_filter(query):
                 faculty__teaching_assignments__section__semester=F("semester"))
             | Q(faculty__teaching_assignments__section__course__subject_prefix__iexact=term,
                 faculty__teaching_assignments__section__semester=F("semester"))
+            | Q(faculty__teaching_assignments__section__course__title__icontains=term,
+                faculty__teaching_assignments__section__semester=F("semester"))
             | Q(faculty__teaching_assignments__section__class_number__iexact=term,
                 faculty__teaching_assignments__section__semester=F("semester"))
+            | Q(faculty__teaching_assignments__section__number__iexact=term,
+                faculty__teaching_assignments__section__semester=F("semester"))
+            | Q(options_text__icontains=term)
         )
     return condition
 
@@ -127,14 +195,19 @@ def _cycle_rows(semester, query="", state=""):
     cycles = EvaluationCycle.objects.filter(semester=semester).select_related(
         "faculty__account_link__account", "semester", "assessment__course")
     if query:
-        cycles = cycles.filter(pk__in=EvaluationCycle.objects.filter(semester=semester).filter(cycle_search_filter(query)).values("pk"))
+        matched = EvaluationCycle.objects.filter(semester=semester).annotate(
+            options_text=Cast("assessment__availability_options", output_field=TextField()),
+        ).filter(cycle_search_filter(query))
+        cycles = cycles.filter(pk__in=matched.values("pk"))
     reports = {report.assessment_id: report for report in ObservationReport.objects.filter(
         assessment__cycle__semester=semester).select_related("observer", "assessment__cycle__semester")}
     # One query for every class taught this semester, grouped by (faculty, course), instead of one per row.
     taught = {}
+    by_faculty = {}
     for item in TeachingAssignment.objects.filter(section__semester=semester).select_related(
-            "section").prefetch_related("section__meetings"):
+            "section__course").prefetch_related("section__meetings"):
         taught.setdefault((item.faculty_id, item.section.course_id), []).append(item)
+        by_faculty.setdefault(item.faculty_id, []).append(item)
     rows = []
     for cycle in cycles:
         assessment = getattr(cycle, "assessment", None)
@@ -153,13 +226,21 @@ def _cycle_rows(semester, query="", state=""):
             sections = [{"number": a.section.number, "meetings": list(a.section.meetings.all())}
                         for a in taught.get((cycle.faculty_id, assessment.course_id), [])]
         link = getattr(cycle.faculty, "account_link", None)
+        account = link.account if link else None
         report = reports.get(assessment.pk) if assessment else None
         row = {"cycle": cycle, "assessment": assessment, "label": label, "tone": tone,
                "next_action": next_action, "overdue": overdue, "report": report,
                "form_late": bool(assessment and report is None and assessment.status in ("observation_scheduled", "form_pending", "signature_pending")
                                  and form_deadline_passed(cycle.semester)),
-               "sections": sections, "email": link.account.email if link else ""}
+               "sections": sections, "email": account.email if account else ""}
         row["state"] = _row_state(row)
+        row["search"] = search_text(
+            cycle.faculty.display_name, row["email"], account.username if account else "",
+            cycle.faculty.rank, cycle.faculty.department, label,
+            course_search_text(assessment.course) if assessment and assessment.course_id else "",
+            option_search_text(assessment.availability_options) if assessment else "",
+            *(taught_search_text(item) for item in by_faculty.get(cycle.faculty_id, [])),
+        )
         if state and row["state"] != state:
             continue
         rows.append(row)
@@ -172,6 +253,7 @@ def committee_overview(request):
     rows = _cycle_rows(semester)
     search = _search_context(request)
     visible_rows = _cycle_rows(semester, search["query"], search["state"]) if search["query"] or search["state"] else rows
+    page = _table_page(request, visible_rows)
     survey = SurveyConfiguration.objects.filter(semester=semester).first() if semester else None
     kpis = semester_kpis(semester)
     shortfalls = []
@@ -181,9 +263,10 @@ def committee_overview(request):
             available_count = kpis["recommendation_counts"][assessment.pk]
             if available_count < 5:
                 shortfalls.append({"assessment": assessment, "available": available_count})
-    return render(request, "accounts/committee_dashboard.html", {
+    context = {
         "selected_semester": semester, "semester_label": semester_label(semester) if semester else "No semester",
-        "filter_form": filter_form, "cycle_rows": visible_rows, "total_rows": len(rows), **search,
+        "filter_form": filter_form, "cycle_rows": page, "page_obj": page, "match_count": len(visible_rows),
+        "total_rows": len(rows), "live_mode": live_search_mode(bool(search["query"] or search["state"]), page), **search,
         "awaiting_count": sum(row["assessment"] is None and row["cycle"].status != "complete" for row in rows),
         "active_count": sum(row["assessment"] is not None and row["cycle"].status != "complete" and row["assessment"].status != "cancelled" for row in rows),
         "overdue_count": sum(row["overdue"] for row in rows),
@@ -193,18 +276,25 @@ def committee_overview(request):
                                   key=lambda row: row["report"].submitted_at, reverse=True),
         "survey_count": semester_survey_responses(semester).count() if semester else 0,
         "kpis": kpis, "matching_shortfalls": shortfalls,
-    })
+    }
+    template = "accounts/_cycle_live_results.html" if request.headers.get("X-Live-Search") == "1" else "accounts/committee_dashboard.html"
+    return render(request, template, context)
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
 def committee_cycles(request):
     semester, filter_form = _semester(request)
     search = _search_context(request)
-    return render(request, "accounts/committee_cycles.html", {
+    rows = _cycle_rows(semester, search["query"], search["state"])
+    page = _table_page(request, rows)
+    context = {
         "selected_semester": semester, "filter_form": filter_form, **search,
-        "cycle_rows": _cycle_rows(semester, search["query"], search["state"]),
+        "cycle_rows": page, "page_obj": page, "match_count": len(rows),
         "total_rows": EvaluationCycle.objects.filter(semester=semester).count() if semester else 0,
-    })
+        "live_mode": live_search_mode(bool(search["query"] or search["state"]), page),
+    }
+    template = "accounts/_cycle_live_results.html" if request.headers.get("X-Live-Search") == "1" else "accounts/committee_cycles.html"
+    return render(request, template, context)
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
@@ -239,7 +329,11 @@ def committee_transition(request, assessment_id):
         messages.success(request, "Evaluation status updated.")
         if request.POST.get("status") in (Assessment.Status.CANDIDATES_READY, Assessment.Status.OBSERVATION_SCHEDULED):
             from .notifications import notify_observee
-            notify_observee(assessment, stage=request.POST["status"], message="Your evaluation is ready for the next observation step. Please review your dashboard.")
+            notify_observee(
+                assessment, stage=request.POST["status"],
+                message="Your evaluation is ready for the next observation step. Please review your dashboard.",
+                action_url=reverse("accounts:faculty_dashboard"),
+            )
     return redirect("accounts:committee_cycles")
 
 
@@ -342,7 +436,11 @@ def committee_reports(request):
                       ("Yes" if assessment.reflection_late else "No") if assessment and assessment.acknowledged_at else ""]
             writer.writerow(["'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r", "\n")) else value for value in values])
         return response
-    return render(request, "accounts/committee_reports.html", {"selected_semester": semester, "filter_form": form, "cycle_rows": rows, "kpis": semester_kpis(semester)})
+    page = _table_page(request, rows)
+    return render(request, "accounts/committee_reports.html", {
+        "selected_semester": semester, "filter_form": form, "cycle_rows": page, "page_obj": page,
+        "total_rows": len(rows), "kpis": semester_kpis(semester),
+    })
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)

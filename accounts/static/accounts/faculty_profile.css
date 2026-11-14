@@ -5,7 +5,7 @@
   --border: #e2e7e1;
   --green-soft: #edf4ee;
   --muted-bg: #f2f4f1;
-  --muted: #66736b;
+  --muted: #5e6b63;
   --active-soft: #f7f0e6;
   --active-text: #8b6740;
   --due-soft: #fbf3ee;
@@ -210,4 +210,12 @@ button, input, select { font: inherit; }
   .brand-name { font-size: 16px; }
   .page-intro h1 { font-size: 28px; }
   .cycle-summary-grid, .teaching-row, .evaluation-row { grid-template-columns: 1fr; }
+}
+
+@media print {
+  .app-header, .sidebar, .faculty-mobile-nav, .breadcrumb, .management-hero-actions,
+  .dialog-actions, .primary-button, .secondary-button, button, .pagination { display: none !important; }
+  .workspace, .profile-main, .app-shell { display: block; width: auto; }
+  .profile-main { padding: 0; }
+  tr, .home-card, .table-card { break-inside: avoid; }
 }

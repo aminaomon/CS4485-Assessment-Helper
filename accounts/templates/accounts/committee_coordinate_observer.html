@@ -1,21 +1,61 @@
 {% extends 'accounts/management_base.html' %}
 {% block title %}{% if read_only %}Recommended observers{% else %}Coordinate observer{% endif %}{% endblock %}
 {% block faculty_content %}
-{% if read_only %}<div class="page-intro"><p class="breadcrumb">Administration / Faculty / Recommended observers</p><h1>Recommended observers</h1><p>Observer recommendations for {{ assessment.faculty.display_name }}{% if assessment.course %} ({{ assessment.course }}){% endif %}. View only: recommendations are prepared by the committee, and the observee can invite eligible candidates.</p></div>{% else %}<div class="page-intro"><p class="breadcrumb">Assessment Committee / Evaluation cycles / Coordinate observer</p><h1>Coordinate observer</h1><p>Review eligible observers for {{ assessment.faculty.display_name }}{% if assessment.course %} ({{ assessment.course }}){% endif %}. You may send invitations on their behalf, or let the observee choose from the prepared list.</p></div>{% endif %}
-<section class="table-card">
-  <p class="eyebrow">PROPOSED OBSERVATION TIMES</p>
-  {% if options %}<ul>{% for option in options %}<li>{{ option.date }} · {{ option.time }}{% if option.location %} · {{ option.location }}{% endif %}</li>{% endfor %}</ul>{% else %}<p>{{ assessment.preferred_date|date:'l, F j, Y'|default:'No times proposed yet.' }}</p>{% endif %}
+{% if read_only %}
+<div class="page-intro">
+  <p class="breadcrumb">Administration / Faculty / Recommended observers</p>
+  <h1>Recommended observers</h1>
+  <p>Observer recommendations for {{ assessment.faculty.display_name }}{% if assessment.course %} ({{ assessment.course }}){% endif %}. View only: recommendations are prepared by the committee, and the observee can invite eligible candidates.</p>
+</div>
+{% else %}
+<div class="page-intro">
+  <p class="breadcrumb">Assessment Committee / Evaluation cycles / Coordinate observer</p>
+  <h1>Coordinate observer</h1>
+  <p>Review eligible observers for {{ assessment.faculty.display_name }}{% if assessment.course %} ({{ assessment.course }}){% endif %}. You may send invitations on their behalf, or let the observee choose from the prepared list.</p>
+</div>
+{% endif %}
+
+<section class="table-card coordinate-card">
+  <div class="coordinate-intro">
+    <p class="eyebrow">PROPOSED OBSERVATION TIMES</p>
+    {% if options %}
+    <ul class="coordinate-times">
+      {% for option in options %}
+      <li>{{ option.date }} · {{ option.time }}{% if option.location %} · {{ option.location }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>{{ assessment.preferred_date|date:'l, F j, Y'|default:'No times proposed yet.' }}</p>
+    {% endif %}
+  </div>
 </section>
-<section class="table-card">
-  <p class="eyebrow">RECOMMENDED OBSERVERS ({{ eligible|length }} of {{ eligible_count }} eligible)</p>
-  <p>Same department, same course level, qualified recent teaching and a verified free time. Only faculty signed up for this cycle are in the observer pool. Unknown timetable information requires review.</p>
-  {% if eligible_count and eligible_count < 5 %}<p class="workflow-note">Only {{ eligible_count }} eligible observer{{ eligible_count|pluralize }} found (5 recommended). You may still invite verified matches; AC should review the shortage.</p>{% endif %}
-  {% if not can_send and not read_only %}<p class="workflow-note">Invitations can be sent only while the evaluation is in "Candidates ready" (current status: {{ assessment.get_status_display }}).</p>{% endif %}
+
+<section class="table-card coordinate-card">
+  <div class="coordinate-intro">
+    <p class="eyebrow">RECOMMENDED OBSERVERS ({{ eligible|length }} of {{ eligible_count }} eligible)</p>
+    <p class="coordinate-note">Same department, same course level, qualified recent teaching and a verified free time. Only faculty signed up for this cycle are in the observer pool. Unknown timetable information requires review.</p>
+    {% if eligible_count and eligible_count < 5 %}<p class="workflow-note">Only {{ eligible_count }} eligible observer{{ eligible_count|pluralize }} found (5 recommended). You may still invite verified matches; AC should review the shortage.</p>{% endif %}
+    {% if not can_send and not read_only %}<p class="workflow-note">Invitations can be sent only while the evaluation is in "Candidates ready" (current status: {{ assessment.get_status_display }}).</p>{% endif %}
+  </div>
   <form method="post">{% if not read_only %}{% csrf_token %}{% endif %}
-    <div class="data-table-wrap"><table class="data-table"><thead><tr><th></th><th>Faculty</th><th>Rank</th><th>Department</th><th>Verified availability</th></tr></thead><tbody>
-    {% for person in eligible %}<tr><td>{% if not read_only %}<input type="checkbox" name="candidate_ids" value="{{ person.pk }}" id="candidate-{{ person.pk }}" {% if person.invite_open %}disabled aria-describedby="invite-state-{{ person.pk }}"{% endif %}>{% endif %}</td><td>{% if read_only %}<strong>{{ person.display_name }}</strong>{% else %}<label for="candidate-{{ person.pk }}"><strong>{{ person.display_name }}</strong></label>{% endif %}{% if person.offer %}<small id="invite-state-{{ person.pk }}" class="invite-state invite-{{ person.offer.status }}">{% if person.invite_open %}Invited · {{ person.offer.get_status_display }}{% elif person.offer.status == 'declined' %}Declined earlier · can be invited again{% else %}Not selected earlier · can be invited again{% endif %}</small>{% endif %}</td><td>{{ person.rank }}</td><td>{{ person.department }}</td><td>{% for option in person.available_options %}<small>{{ option.date }} · {{ option.time }}{% if option.location %} · {{ option.location }}{% endif %}</small>{% endfor %}</td></tr>
-    {% empty %}<tr><td colspan="5">No eligible observers were found for this course.</td></tr>{% endfor %}
-    </tbody></table></div>
+    <div class="data-table-wrap">
+      <table class="data-table">
+        <thead><tr><th></th><th>Faculty</th><th>Rank</th><th>Department</th><th>Verified availability</th></tr></thead>
+        <tbody>
+        {% for person in eligible %}
+        <tr>
+          <td>{% if not read_only %}<input type="checkbox" name="candidate_ids" value="{{ person.pk }}" id="candidate-{{ person.pk }}" {% if person.invite_open %}disabled aria-describedby="invite-state-{{ person.pk }}"{% endif %}>{% endif %}</td>
+          <td>{% if read_only %}<strong>{{ person.display_name }}</strong>{% else %}<label for="candidate-{{ person.pk }}"><strong>{{ person.display_name }}</strong></label>{% endif %}{% if person.offer %}<small id="invite-state-{{ person.pk }}" class="invite-state invite-{{ person.offer.status }}">{% if person.offer.status == 'selected' %}Selected observer{% elif person.invite_open %}Invited · {{ person.offer.get_status_display }}{% elif can_send and person.offer.status == 'declined' %}Declined earlier · can be invited again{% elif can_send %}Not selected earlier · can be invited again{% else %}Invitation closed · Not needed{% endif %}</small>{% endif %}</td>
+          <td>{{ person.rank }}</td>
+          <td>{{ person.department }}</td>
+          <td class="slot-list">{% for option in person.available_options %}<small>{{ option.date }} · {{ option.time }}{% if option.location %} · {{ option.location }}{% endif %}</small>{% endfor %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5">No eligible observers were found for this course.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
     <div class="dialog-actions">{% if read_only %}<a class="secondary-button" href="{% url 'accounts:admin_faculty_detail' assessment.faculty_id %}">Back to faculty</a>{% else %}<a class="secondary-button" href="{% url 'accounts:committee_cycles' %}">Back to cycles</a>{% endif %}{% if can_send and eligible %}<button class="primary-button" type="submit">Send selected invitations</button>{% endif %}</div>
   </form>
 </section>

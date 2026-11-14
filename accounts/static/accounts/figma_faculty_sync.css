@@ -1,5 +1,5 @@
 /* Figma Make faculty workspace parity layer. Loaded after the existing faculty CSS. */
-:root{--figma-bg:#f3f5f4;--figma-surface:#fff;--figma-text:#23352d;--figma-primary:#356a51;--figma-border:#e2e7e1;--figma-muted:#66736b;--figma-soft:#f7f8f6;--figma-green:#edf4ee;--figma-amber:#f7f0e6;--figma-amber-text:#8b6740;--figma-rust:#fbf3ee;--figma-rust-text:#8b4f32}
+:root{--figma-bg:#f3f5f4;--figma-surface:#fff;--figma-text:#23352d;--figma-primary:#356a51;--figma-border:#e2e7e1;--figma-muted:#5e6b63;--figma-soft:#f7f8f6;--figma-green:#edf4ee;--figma-amber:#f7f0e6;--figma-amber-text:#8b6740;--figma-rust:#fbf3ee;--figma-rust-text:#8b4f32}
 .sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
 body.figma-body,.app-shell,.profile-main{background:var(--figma-bg)}
 .app-header{height:80px;padding:0 28px;background:#fff;border-bottom:1px solid var(--figma-border)}

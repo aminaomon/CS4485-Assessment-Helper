@@ -108,10 +108,19 @@ class CycleRecordForm(forms.ModelForm):
         faculty, semester = cleaned.get("faculty"), cleaned.get("semester")
         if faculty is not None and semester is not None and not cleaned.get("approve_early"):
             from evaluations.cycles import due_state
+            from evaluations.models import Assessment
             state, anniversary = due_state(faculty, semester)
             if state == "not_due":
-                self.add_error("approve_early", f"{faculty.display_name} is not due until {anniversary:%B %-d, %Y}, so they "
-                               "could not sign up. Tick \u201cApprove early evaluation\u201d to allow it this semester.")
+                signed_up = bool(self.instance.pk and Assessment.objects.filter(cycle_id=self.instance.pk).exists())
+                if signed_up:
+                    self.add_error(
+                        "approve_early",
+                        f"{faculty.display_name} already signed up under an early approval; "
+                        "keep it ticked or cancel the evaluation first.",
+                    )
+                else:
+                    self.add_error("approve_early", f"{faculty.display_name} is not due until {anniversary:%B %-d, %Y}, so they "
+                                   "could not sign up. Tick \u201cApprove early evaluation\u201d to allow it this semester.")
         return cleaned
 
     def save(self, commit=True):
@@ -200,7 +209,10 @@ class SurveyConfigurationForm(forms.ModelForm):
 
 class SemesterFilterForm(forms.Form):
     # No blank "---------" choice: every page always shows one semester (the current one by default).
-    semester = forms.ModelChoiceField(queryset=Semester.objects.order_by("-starts_on"), required=False, empty_label=None)
+    semester = forms.ModelChoiceField(
+        queryset=Semester.objects.order_by("-starts_on"), required=False, empty_label=None, label="Semester",
+        widget=forms.Select(attrs={"aria-label": "Semester"}),
+    )
 
 
 class LockoutAuthenticationForm(AuthenticationForm):

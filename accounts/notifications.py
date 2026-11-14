@@ -69,21 +69,50 @@ def notify_committee_of_evaluation(assessment, *, stage, message):
     )
 
 
-def notify_observee(assessment, *, stage, message):
+def notify_observee(assessment, *, stage, message, action_url=None):
     return notify_faculty(
         assessment.faculty,
         key=f"assessment:{assessment.pk}:{stage}",
         title="Evaluation update", message=message,
-        action_url=reverse("accounts:faculty_observation_requests"),
+        action_url=action_url or reverse("accounts:faculty_observation_requests"),
     )
 
 
-def notify_observer(candidate, assessment, *, stage, message):
+def notify_observer(candidate, assessment, *, stage, message, action_url=None):
     return notify_faculty(
         candidate, key=f"assessment:{assessment.pk}:observer:{candidate.pk}:{stage}",
         title="Observation request update", message=message,
-        action_url=reverse("accounts:faculty_observation_requests"),
+        action_url=action_url or reverse("accounts:faculty_observation_requests"),
     )
+
+
+def _assessment_anchor(notice):
+    """#assessment-<id> when the dedupe key names an evaluation, else ''."""
+    parts = (notice.dedupe_key or "").split(":")
+    if len(parts) >= 2 and parts[0] == "assessment" and parts[1].isdigit():
+        return f"#assessment-{parts[1]}"
+    return ""
+
+
+def resolved_action_url(notice):
+    """Open the page that actually has the task, including notices saved before the links were split.
+
+    The observee's post-survey is on My evaluations. The observer's is on My observations.
+    A "review your dashboard" notice that still points at Observation requests opens Home.
+    """
+    text = notice.message or ""
+    if "post-observation survey" in text:
+        if "you observed" in text:
+            return reverse("accounts:faculty_my_observations")
+        return reverse("accounts:faculty_my_evaluations")
+    requests = reverse("accounts:faculty_observation_requests")
+    if notice.action_url == requests and "complete your reflection" in text:
+        return reverse("accounts:evaluation_form")
+    if text.startswith("You have been selected as the observer"):
+        return reverse("accounts:faculty_my_observations") + _assessment_anchor(notice)
+    if notice.action_url == requests and "review your dashboard" in text:
+        return reverse("accounts:faculty_dashboard")
+    return notice.action_url
 
 
 def notify_schedule_needs_confirmation(assessment, observer):
@@ -97,6 +126,7 @@ def notify_schedule_needs_confirmation(assessment, observer):
     notify_observer(
         observer, assessment, stage="await-schedule",
         message=f"You have been selected as the observer for {assessment.faculty.display_name}.{when} {waiting}",
+        action_url=f"{reverse('accounts:faculty_my_observations')}#assessment-{assessment.pk}",
     )
     notify_observee(
         assessment, stage="await-schedule",
@@ -139,26 +169,34 @@ def send_semester_reminders(semester, *, today=None, manual=False):
         if assessment is None:
             deadline = semester.signup_deadline
             if deadline and timezone.localtime(deadline).date() >= today:
-                event = ("Sign-up reminder", f"Your evaluation sign-up closes on {_day(deadline)}.")
+                event = ("Sign-up reminder", f"Your evaluation sign-up closes on {_day(deadline)}.",
+                         reverse("accounts:faculty_evaluation_signup"))
             elif deadline:
-                event = ("Sign-up overdue", f"Your evaluation sign-up deadline was {_day(deadline)}. Contact the Assessment Committee.")
+                event = ("Sign-up overdue", f"Your evaluation sign-up deadline was {_day(deadline)}. Contact the Assessment Committee.",
+                         reverse("accounts:contact_committee"))
         elif assessment.status not in ("complete", "cancelled"):
             if assessment.status in ("signed_up", "candidates_ready", "requested", "observer_assigned", "observation_scheduled"):
                 deadline = semester.observation_deadline
                 if deadline:
-                    event = ("Observation deadline", f"Complete your classroom observation by {_day(deadline)}.")
-            elif assessment.status in ("form_pending", "signature_pending"):
+                    event = ("Observation deadline", f"Complete your classroom observation by {_day(deadline)}.",
+                             reverse("accounts:faculty_observation_requests"))
+            elif assessment.status == "form_pending":
                 deadline = semester.feedback_deadline
                 if deadline:
-                    event = ("Evaluation form deadline", f"Submit the evaluation form and signature by {_day(deadline)}.")
+                    event = ("Evaluation form deadline", f"Submit your evaluation reflection by {_day(deadline)}.",
+                             reverse("accounts:evaluation_form"))
+            elif assessment.status == "signature_pending":
+                deadline = semester.feedback_deadline
+                if deadline:
+                    event = ("Evaluation form deadline", f"Review and sign your evaluation by {_day(deadline)}.",
+                             reverse("accounts:evaluation_review"))
         if event:
             if not manual and deadline is not None and (timezone.localtime(deadline).date() - today).days not in (7, 3, 1, 0, -1, -7):
                 continue
-            kind, message = event
+            kind, message, url = event
             notice = notify_faculty(
                 cycle.faculty, key=f"daily:{semester.pk}:{cycle.pk}:{today.isoformat()}:{kind}",
-                title=kind, message=message,
-                action_url=reverse("accounts:faculty_dashboard"),
+                title=kind, message=message, action_url=url,
             )
             sent += int(notice is not None and timezone.localtime(notice.created_at).date() == today)
     sent += _send_observer_form_reminders(semester, today=today, manual=manual)

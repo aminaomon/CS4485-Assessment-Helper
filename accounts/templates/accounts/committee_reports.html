@@ -16,7 +16,7 @@
   <div>
     <p class="eyebrow">REPORTING PERIOD</p>
     <strong>{{ selected_semester|default:'No semester selected' }}</strong>
-    <span>{{ cycle_rows|length }} faculty evaluation record{{ cycle_rows|length|pluralize }} in this period</span>
+    <span>{{ total_rows }} faculty evaluation record{{ total_rows|pluralize }} in this period</span>
   </div>
   <form class="management-semester-filter" method="get">
     <label class="field-help" for="{{ filter_form.semester.id_for_label }}">Select semester</label>

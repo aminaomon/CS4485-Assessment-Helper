@@ -47,6 +47,18 @@ class ReleaseObserverTests(CoordinateFixtures, TestCase):
         self.assertEqual(request.candidate, self.peers[1])
         self.assertEqual(ObserverRequest.objects.filter(assessment=self.assessment, status="accepted").count(), 1)
 
+    def test_release_clears_the_missed_observation_flag_and_keeps_the_reason_in_the_notice(self):
+        self.assign()
+        change_assessment_status(self.committee, self.assessment, "observation_scheduled")
+        Assessment.objects.filter(pk=self.assessment.pk).update(
+            status="overdue", observation_missed=True, observation_missed_reason="Class was moved online that day.")
+        release_observer(self.committee, Assessment.objects.get(pk=self.assessment.pk), reason="Observer is ill")
+        current = Assessment.objects.get(pk=self.assessment.pk)
+        self.assertEqual((current.status, current.observation_missed, current.observation_missed_reason), ("candidates_ready", False, ""))
+        notice = WorkflowNotification.objects.filter(message__contains="Class was moved online that day")
+        self.assertGreaterEqual(notice.count(), 1)
+        self.assertTrue(notice.filter(message__contains="Observer is ill").exists())
+
     def test_release_also_works_once_scheduled_or_overdue(self):
         self.assign()
         change_assessment_status(self.committee, self.assessment, "observation_scheduled")

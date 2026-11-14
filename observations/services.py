@@ -10,7 +10,7 @@ from evaluations.models import Assessment
 from evaluations.services import EnrollmentError, _lock_assessment, _transition_locked, positive_id, reference_time
 from faculty.models import Faculty
 
-from .models import ObserverRequest
+from .models import ObserverOffer, ObserverRequest
 
 
 class ObserverRequestError(Exception):
@@ -185,8 +185,25 @@ def _finish_request(row, assessment, new_status, instant, option=None):
     target = Assessment.Status.OBSERVER_ASSIGNED if new_status == ObserverRequest.Status.ACCEPTED else Assessment.Status.CANDIDATES_READY
     _transition_locked(assessment, target, observer_request=row)
     if new_status == ObserverRequest.Status.ACCEPTED:
-        from accounts.notifications import notify_schedule_needs_confirmation
+        from accounts.notifications import notify_observer, notify_schedule_needs_confirmation
         notify_schedule_needs_confirmation(assessment, row.candidate)
+        # Offer selection closes invites itself and does not come through here.
+        # Same stage key as that path, so a candidate is told only once.
+        open_offers = list(ObserverOffer.objects.filter(
+            assessment=assessment,
+            status__in=[ObserverOffer.Status.PENDING, ObserverOffer.Status.ACCEPTED],
+        ).select_related("candidate"))
+        if open_offers:
+            ObserverOffer.objects.filter(pk__in=[offer.pk for offer in open_offers]).update(
+                status=ObserverOffer.Status.WITHDRAWN, answered_at=instant,
+            )
+            for offer in open_offers:
+                if offer.candidate_id == row.candidate_id:
+                    continue
+                notify_observer(
+                    offer.candidate, assessment, stage=f"offer-{offer.pk}-closed-{row.pk}",
+                    message="Another observer was selected. Thank you for responding.",
+                )
     return row
 
 
