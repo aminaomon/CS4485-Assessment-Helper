@@ -172,5 +172,5 @@ class StableCommitteeLinkTests(SimpleTestCase):
     def test_alert_cards_keep_their_anchor(self):
         from pathlib import Path
         from django.conf import settings
-        template = (Path(settings.BASE_DIR) / "accounts/templates/accounts/committee_alerts.html").read_text()
+        template = (Path(settings.BASE_DIR) / "accounts/templates/accounts/_alert_live_results.html").read_text()
         self.assertIn('id="alert-{{ alert.pk }}"', template)

@@ -1,5 +1,6 @@
 {% extends 'accounts/management_base.html' %}
 {% block title %}Evaluation reports{% endblock %}
+{% block extra_head %}{% include 'accounts/_live_search_assets.html' %}{% endblock %}
 {% block faculty_content %}
 <div class="workflow-section-heading committee-report-heading">
   <div class="page-intro">
@@ -21,6 +22,9 @@
   <form class="management-semester-filter" method="get">
     <label class="field-help" for="{{ filter_form.semester.id_for_label }}">Select semester</label>
     {{ filter_form.semester }}
+    {% if query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}
+    {% if state %}<input type="hidden" name="state" value="{{ state }}">{% endif %}
+    {% if course %}<input type="hidden" name="course" value="{{ course }}">{% endif %}
     <button class="secondary-button" type="submit">Update report</button>
   </form>
 </section>
@@ -82,12 +86,13 @@
   </article>
 </section>
 
-<section class="table-card management-tracking-card">
+<section class="table-card management-tracking-card" data-live-search data-live-mode="{{ live_mode }}">
   <div class="committee-report-panel-heading">
     <h2>Faculty evaluation records</h2>
     <p>Review individual records below or export the selected semester.</p>
   </div>
-  {% include 'accounts/_cycle_records.html' %}
+  <div class="record-search-heading">{% include 'accounts/_record_search.html' with search_label='Search faculty evaluation records' %}</div>
+  <div data-live-results>{% include 'accounts/_cycle_live_results.html' %}</div>
 </section>
 <p class="management-footnote">CSV export contains faculty, semester, course, preferred observation date, status, and next action.</p>
 {% endblock %}

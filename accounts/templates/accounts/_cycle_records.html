@@ -5,16 +5,23 @@
 
 
 <div class="data-table-wrap">
-  <table class="data-table">
-    <thead><tr><th>Faculty / course</th><th>Class & proposed times</th><th>Status</th><th>Next action</th><th>Manage</th></tr></thead>
+  <table class="data-table cycle-record-table">
+    <thead><tr><th>Faculty</th><th>Course</th><th>Class & proposed times</th><th>Status</th><th>Next action</th><th>Manage</th></tr></thead>
     <tbody>
     {% for item in cycle_rows %}
-    <tr data-search="{{ item.search }}" data-status="{{ item.state }}">
+    <tr data-search="{{ item.search }}" data-status="{{ item.state }}" data-course="{{ item.course_key }}">
       <td>
         <strong>{{ item.cycle.faculty.display_name }}</strong>
         {% if item.email %}<small>{{ item.email }}</small>{% endif %}
-        <small>{{ item.assessment.course|default:'Course not selected' }}</small>
-        <small>{{ item.cycle.faculty.rank }}</small>
+        {% if item.cycle.faculty.rank %}<small>{{ item.cycle.faculty.rank }}</small>{% endif %}
+      </td>
+      <td>
+        {% if item.assessment and item.assessment.course %}
+          <strong>{{ item.assessment.course }}</strong>
+          <small>{{ item.assessment.course.title }}</small>
+        {% else %}
+          <small>Course not selected</small>
+        {% endif %}
       </td>
       <td>
         {% for section in item.sections %}
@@ -75,9 +82,9 @@
       </td>
     </tr>
     {% empty %}
-    <tr><td colspan="5" class="table-empty">{% if total_rows and query or total_rows and state %}{% if query %}No records match "{{ query }}"{% if state %} with this status filter{% endif %}.{% else %}No records match this status filter.{% endif %} <a class="text-link" href="?{% if selected_semester %}semester={{ selected_semester.pk }}{% endif %}">Clear</a>{% else %}No evaluation cycles for this semester.{% endif %}</td></tr>
+    <tr><td colspan="6" class="table-empty">{% if total_rows and query or total_rows and state or total_rows and course %}{% if query %}No records match "{{ query }}"{% if state or course %} with these filters{% endif %}.{% else %}No records match these filters.{% endif %} <a class="text-link" href="?{% if selected_semester %}semester={{ selected_semester.pk }}{% endif %}">Clear</a>{% else %}No evaluation cycles for this semester.{% endif %}</td></tr>
     {% endfor %}
-    <tr class="search-empty" hidden><td colspan="5" class="table-empty"><span class="search-empty-message"></span> <button type="button" class="text-link search-reset">Clear</button></td></tr>
+    <tr class="search-empty" hidden><td colspan="6" class="table-empty"><span class="search-empty-message"></span> <button type="button" class="text-link search-reset">Clear</button></td></tr>
     </tbody>
   </table>
 </div>

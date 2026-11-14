@@ -4,6 +4,7 @@ import re
 from django.test import TestCase
 from django.urls import reverse
 
+from courses.models import Course
 from evaluations.models import Assessment, EvaluationCycle
 from evaluations.testing import WorkflowFixtures
 
@@ -29,7 +30,7 @@ class CommitteeSearchTests(WorkflowFixtures, TestCase):
         return sorted(row["cycle"].faculty.display_name if key else row["faculty"].display_name for row in rows), response
 
     def test_cycles_search_matches_name_email_rank_and_class_number(self):
-        for query in ("taylor", "TAYLOR.MORGAN@example", "Assistant", "3300", "CS 3300"):
+        for query in ("taylor", "TAYLOR.MORGAN@example", "Assistant", "3300", "CS 3300", "cs 3300", "cs3300"):
             with self.subTest(query=query):
                 names, _ = self.names("accounts:committee_cycles", q=query)
                 self.assertEqual(names, ["Taylor Morgan"])
@@ -42,6 +43,61 @@ class CommitteeSearchTests(WorkflowFixtures, TestCase):
         self.assertContains(response, 'No records match "taylor lecturer"')
         self.assertContains(response, 'value="taylor lecturer"')
         self.assertContains(response, ">Clear</a>")
+
+    def test_course_column_and_course_filter(self):
+        other_course = Course.objects.create(
+            subject_prefix="CS", course_number="4400", title="Other Course", course_level=4, school="ECS")
+        Assessment.objects.create(faculty=self.taylor, cycle=self.cycle, course=self.course)
+        other_cycle = EvaluationCycle.objects.get(faculty=self.other, semester=self.semester)
+        Assessment.objects.create(faculty=self.other, cycle=other_cycle, course=other_course)
+        page = self.client.get(reverse("accounts:committee_cycles"), {"semester": self.semester.pk})
+        self.assertContains(page, "<th>Faculty</th>", html=True)
+        self.assertContains(page, "<th>Course</th>", html=True)
+        self.assertNotContains(page, "Faculty / course")
+        self.assertContains(page, "Fictional Course")
+        self.assertContains(page, "Other Course")
+        self.assertContains(page, 'placeholder="Search name, email, position, class (CS 3300) or class number"')
+        self.assertContains(page, 'aria-label="Filter by course"')
+        self.assertContains(page, "CS 4400 · Other Course")
+        names, filtered = self.names("accounts:committee_cycles", course=str(other_course.pk))
+        self.assertEqual(names, ["Other Faculty"])
+        self.assertContains(filtered, 'data-live-mode="fetch"')
+        names, _ = self.names("accounts:committee_cycles", q="Other Course")
+        self.assertEqual(names, ["Other Faculty"])
+        names, _ = self.names("accounts:committee_cycles", q="CS 4400")
+        self.assertEqual(names, ["Other Faculty"])
+        names, _ = self.names("accounts:committee_cycles", q="cs 4400")
+        self.assertEqual(names, ["Other Faculty"])
+        overview = self.client.get(reverse("accounts:committee_dashboard"), {"semester": self.semester.pk})
+        self.assertContains(overview, "<th>Course</th>", html=True)
+        self.assertContains(overview, 'aria-label="Filter by course"')
+        names, report = self.names("accounts:committee_reports", q="Other Course")
+        self.assertEqual(names, ["Other Faculty"])
+        self.assertContains(report, "Faculty evaluation records")
+        self.assertContains(report, 'aria-label="Search faculty evaluation records"')
+        self.assertContains(report, 'placeholder="Search name, email, position, class (CS 3300) or class number"')
+        self.assertContains(report, "live_search.js")
+        partial = self.client.get(
+            reverse("accounts:committee_reports"),
+            {"semester": self.semester.pk, "q": "nobody-here"},
+            HTTP_X_LIVE_SEARCH="1",
+        )
+        self.assertContains(partial, 'No records match "nobody-here"')
+        self.assertNotContains(partial, "<!doctype")
+
+    def test_assignments_survey_and_alerts_have_the_same_search_bar(self):
+        assignments = self.client.get(reverse("accounts:committee_assignments"))
+        self.assertContains(assignments, 'aria-label="Search observer assignments"')
+        self.assertContains(assignments, "Candidate invitations")
+        self.assertContains(assignments, 'data-live-mode="client"')
+        alerts = self.client.get(reverse("accounts:committee_alerts"))
+        self.assertContains(alerts, 'aria-label="Search faculty alerts"')
+        self.assertContains(alerts, "live_search.js")
+        survey = self.client.get(reverse("accounts:committee_survey", args=[self.semester.pk]))
+        self.assertContains(survey, 'aria-label="Search survey responses"')
+        self.assertContains(survey, "Submitted surveys")
+        self.client.force_login(self.owner)
+        self.assertNotEqual(self.client.get(reverse("accounts:committee_assignments")).status_code, 200)
 
     def test_cycles_status_filter(self):
         names, _ = self.names("accounts:committee_cycles", state="not_signed_up")
@@ -59,6 +115,10 @@ class CommitteeSearchTests(WorkflowFixtures, TestCase):
         names, response = self.names("accounts:committee_faculty")
         self.assertEqual(names, ["Jordan Lee", "Other Faculty", "Taylor Morgan"])
         names, _ = self.names("accounts:committee_faculty", q="3300")
+        self.assertEqual(names, ["Jordan Lee", "Taylor Morgan"])
+        names, _ = self.names("accounts:committee_faculty", q="cs 3300")
+        self.assertEqual(names, ["Jordan Lee", "Taylor Morgan"])
+        names, _ = self.names("accounts:committee_faculty", q="cs3300")
         self.assertEqual(names, ["Jordan Lee", "Taylor Morgan"])
         names, _ = self.names("accounts:committee_faculty", q="taylor.morgan@")
         self.assertEqual(names, ["Taylor Morgan"])

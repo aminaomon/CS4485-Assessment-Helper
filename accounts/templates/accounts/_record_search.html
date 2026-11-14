@@ -1,4 +1,4 @@
-{# Search bar shared by committee record lists. Expects query, and optionally state/state_filters or due/due_filters. #}
+{# Search bar shared by committee record lists. Expects query, and optionally course_filters, state_filters, or due_filters. #}
 <form method="get" class="filter-bar record-search" role="search" aria-label="{{ search_label|default:'Search faculty records' }}">
   {% if selected_semester %}<input type="hidden" name="semester" value="{{ selected_semester.pk }}">{% endif %}
   <label class="record-search-field"><span class="sr-only">{{ search_label|default:'Search faculty records' }}</span>
@@ -6,8 +6,9 @@
     <input type="search" name="q" value="{{ query }}" maxlength="100" placeholder="{{ search_placeholder|default:'Search name, email, position, class (CS 3300) or class number' }}">
     <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
   </label>
+  {% if course_filters %}<select name="course" aria-label="Filter by course">{% for value, text in course_filters %}<option value="{{ value }}" {% if value == course %}selected{% endif %}>{{ text }}</option>{% endfor %}</select>{% endif %}
   {% if state_filters %}<select name="state" aria-label="Filter by status">{% for value, text in state_filters %}<option value="{{ value }}" {% if value == state %}selected{% endif %}>{{ text }}</option>{% endfor %}</select>{% endif %}
   {% if due_filters %}<select name="due" aria-label="Filter by evaluation due status">{% for value, text in due_filters %}<option value="{{ value }}" {% if value == due %}selected{% endif %}>{{ text }}</option>{% endfor %}</select>{% endif %}
   <button class="primary-button search-submit" type="submit">Search</button>
-  {% if query or state or due %}<a class="text-link" href="?{% if selected_semester %}semester={{ selected_semester.pk }}{% endif %}">Clear</a>{% endif %}
+  {% if query or state or due or course %}<a class="text-link" href="?{% if selected_semester %}semester={{ selected_semester.pk }}{% endif %}">Clear</a>{% endif %}
 </form>

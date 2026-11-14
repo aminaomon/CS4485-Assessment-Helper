@@ -1,0 +1,28 @@
+<p class="record-search-count" aria-live="polite" data-total="{{ alert_total }}"{% if not query and not course %} hidden{% endif %}>Showing {{ alerts|length }} of {{ alert_total }} records.</p>
+<section class="alert-list">
+  {% for alert in alerts %}
+  <article class="home-card alert-card" id="alert-{{ alert.pk }}" data-course="{% if alert.assessment.course_id %}{{ alert.assessment.course_id }}{% else %}none{% endif %}" data-search="{{ alert.faculty.display_name|lower }} {{ alert.submitted_by.email|lower }} {{ alert.subject|lower }} {{ alert.message|lower }} {{ alert.get_category_display|lower }}">
+    <div class="workflow-section-heading">
+      <div><p class="eyebrow">{{ alert.get_category_display|upper }}</p><h2>{{ alert.subject }}</h2><p>{{ alert.faculty.display_name }}{% if alert.submitted_by.email %} · {{ alert.submitted_by.email }}{% endif %} · {{ alert.created_at|date:'M j, Y, g:i A T' }}</p></div>
+      <span class="status-pill {% if alert.status == 'open' %}tone-rust{% else %}tone-green{% endif %}">{{ alert.get_status_display }}</span>
+    </div>
+    <p class="record-text">{{ alert.message|linebreaksbr }}</p>
+    {% if alert.assessment %}<a class="text-link" href="{% url 'accounts:committee_assessment_detail' alert.assessment.pk %}">Related evaluation: {{ alert.assessment.faculty.display_name }} · {{ alert.assessment.course|default:'course not selected' }} →</a>{% endif %}
+    {% if committee_own_faculty_id and alert.faculty_id == committee_own_faculty_id or committee_own_faculty_id and alert.assessment.faculty_id == committee_own_faculty_id %}
+      <p class="workflow-note own-record-note">This alert is about you or your own evaluation, so another committee member will respond.</p>
+    {% elif alert.status == 'resolved' %}
+      <div class="figma-summary"><span>RESOLVED {{ alert.resolved_at|date:'M j, Y' }}{% if alert.resolved_by %} BY {{ alert.resolved_by.get_full_name|default:alert.resolved_by.username|upper }}{% endif %}</span><strong>{{ alert.committee_note|default:'No reply was added.' }}</strong></div>
+      <form method="post" action="{% url 'accounts:committee_alert_resolve' alert.pk %}" class="dialog-actions">{% csrf_token %}<input type="hidden" name="return_status" value="{{ selected }}"><button class="secondary-button" name="action" value="reopen">Reopen</button></form>
+    {% else %}
+      <form method="post" action="{% url 'accounts:committee_alert_resolve' alert.pk %}" class="portal-form alert-resolve-form">{% csrf_token %}<input type="hidden" name="return_status" value="{{ selected }}">
+        <div class="portal-field"><label for="note-{{ alert.pk }}">Reply to faculty (optional)</label><textarea id="note-{{ alert.pk }}" name="committee_note" rows="2" maxlength="2000"></textarea></div>
+        {% if alert.category == 'observation_not_held' and alert.assessment and alert.assessment.status in missable_statuses %}<label class="portal-checkbox"><input type="checkbox" name="mark_missed"> Mark the observation as missed (moves {{ alert.assessment.faculty.display_name }}'s evaluation to Overdue so you can resume scheduling or release the observer)</label>{% elif alert.category == 'observation_not_held' and alert.assessment.observation_missed %}<p class="workflow-note">This observation is already recorded as missed.</p>{% endif %}
+        <div class="dialog-actions"><button class="primary-button" name="action" value="resolve">Mark resolved &amp; notify</button></div>
+      </form>
+    {% endif %}
+  </article>
+  {% empty %}
+  <div class="home-card request-empty centered-empty"><strong>{% if query %}No records match "{{ query }}".{% elif course %}No records match these filters.{% elif selected == 'open' %}No open alerts{% else %}No alerts to show{% endif %}</strong><p>When faculty contact the committee from their portal, their messages appear here and in your notifications.</p></div>
+  {% endfor %}
+  <p class="search-empty table-empty" hidden><span class="search-empty-message"></span> <button type="button" class="text-link search-reset">Clear</button></p>
+</section>

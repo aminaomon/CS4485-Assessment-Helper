@@ -93,6 +93,12 @@ def search_tokens(query):
     return tokens
 
 
+def text_matches(query, *parts):
+    """True when every search word appears in the joined text."""
+    blob = search_text(*parts)
+    return all(term.lower() in blob for term in search_tokens(query))
+
+
 def search_text(*parts):
     """One lowercase line for data-search. Extra spaces are collapsed."""
     words = []
@@ -185,13 +191,52 @@ def _row_state(row):
     return "in_progress"
 
 
-def _search_context(request):
+def course_choices(courses, include_none=False):
+    """Blank means every course. "none" is the row for a record that has no course yet."""
+    choices = [("", "All courses")]
+    choices.extend((str(course.pk), f"{course.subject_prefix} {course.course_number} · {course.title}") for course in courses)
+    if include_none:
+        choices.append(("none", "Course not selected"))
+    return choices
+
+
+def picked_course(request, choices):
+    course = request.GET.get("course", "")
+    return course if course in {value for value, _label in choices} else ""
+
+
+def semester_course_choices(semester):
+    """Courses signed up for this semester, plus a choice for rows that have none yet."""
+    if semester is None:
+        return course_choices([])
+    courses = Course.objects.filter(evaluation_signups__cycle__semester=semester).distinct().order_by(
+        "subject_prefix", "course_number", "title")
+    missing = EvaluationCycle.objects.filter(semester=semester).filter(
+        Q(assessment__isnull=True) | Q(assessment__course__isnull=True)).exists()
+    return course_choices(courses, include_none=missing)
+
+
+def faculty_course_choices(semester):
+    """Courses taught or signed up for this semester, for the faculty list."""
+    if semester is None:
+        return course_choices([])
+    courses = Course.objects.filter(
+        Q(sections__semester=semester) | Q(evaluation_signups__cycle__semester=semester),
+    ).distinct().order_by("subject_prefix", "course_number", "title")
+    taught = TeachingAssignment.objects.filter(section__semester=semester).values("faculty_id")
+    signed = Assessment.objects.filter(cycle__semester=semester, course__isnull=False).values("faculty_id")
+    missing = Faculty.objects.exclude(pk__in=taught).exclude(pk__in=signed).exists()
+    return course_choices(courses, include_none=missing)
+
+
+def _search_context(request, semester):
     state = request.GET.get("state", "")
+    choices = semester_course_choices(semester)
     return {"query": search_terms(request), "state": state if state in dict(CYCLE_STATE_FILTERS) else "",
-            "state_filters": CYCLE_STATE_FILTERS}
+            "state_filters": CYCLE_STATE_FILTERS, "course": picked_course(request, choices), "course_filters": choices}
 
 
-def _cycle_rows(semester, query="", state=""):
+def _cycle_rows(semester, query="", state="", course=""):
     cycles = EvaluationCycle.objects.filter(semester=semester).select_related(
         "faculty__account_link__account", "semester", "assessment__course")
     if query:
@@ -234,6 +279,7 @@ def _cycle_rows(semester, query="", state=""):
                                  and form_deadline_passed(cycle.semester)),
                "sections": sections, "email": account.email if account else ""}
         row["state"] = _row_state(row)
+        row["course_key"] = str(assessment.course_id) if assessment and assessment.course_id else "none"
         row["search"] = search_text(
             cycle.faculty.display_name, row["email"], account.username if account else "",
             cycle.faculty.rank, cycle.faculty.department, label,
@@ -243,6 +289,8 @@ def _cycle_rows(semester, query="", state=""):
         )
         if state and row["state"] != state:
             continue
+        if course and row["course_key"] != course:
+            continue
         rows.append(row)
     return rows
 
@@ -251,8 +299,9 @@ def _cycle_rows(semester, query="", state=""):
 def committee_overview(request):
     semester, filter_form = _semester(request)
     rows = _cycle_rows(semester)
-    search = _search_context(request)
-    visible_rows = _cycle_rows(semester, search["query"], search["state"]) if search["query"] or search["state"] else rows
+    search = _search_context(request, semester)
+    filtered = bool(search["query"] or search["state"] or search["course"])
+    visible_rows = _cycle_rows(semester, search["query"], search["state"], search["course"]) if filtered else rows
     page = _table_page(request, visible_rows)
     survey = SurveyConfiguration.objects.filter(semester=semester).first() if semester else None
     kpis = semester_kpis(semester)
@@ -266,7 +315,7 @@ def committee_overview(request):
     context = {
         "selected_semester": semester, "semester_label": semester_label(semester) if semester else "No semester",
         "filter_form": filter_form, "cycle_rows": page, "page_obj": page, "match_count": len(visible_rows),
-        "total_rows": len(rows), "live_mode": live_search_mode(bool(search["query"] or search["state"]), page), **search,
+        "total_rows": len(rows), "live_mode": live_search_mode(filtered, page), **search,
         "awaiting_count": sum(row["assessment"] is None and row["cycle"].status != "complete" for row in rows),
         "active_count": sum(row["assessment"] is not None and row["cycle"].status != "complete" and row["assessment"].status != "cancelled" for row in rows),
         "overdue_count": sum(row["overdue"] for row in rows),
@@ -284,14 +333,14 @@ def committee_overview(request):
 @role_required(roles.ASSESSMENT_COMMITTEE)
 def committee_cycles(request):
     semester, filter_form = _semester(request)
-    search = _search_context(request)
-    rows = _cycle_rows(semester, search["query"], search["state"])
+    search = _search_context(request, semester)
+    rows = _cycle_rows(semester, search["query"], search["state"], search["course"])
     page = _table_page(request, rows)
     context = {
         "selected_semester": semester, "filter_form": filter_form, **search,
         "cycle_rows": page, "page_obj": page, "match_count": len(rows),
         "total_rows": EvaluationCycle.objects.filter(semester=semester).count() if semester else 0,
-        "live_mode": live_search_mode(bool(search["query"] or search["state"]), page),
+        "live_mode": live_search_mode(bool(search["query"] or search["state"] or search["course"]), page),
     }
     template = "accounts/_cycle_live_results.html" if request.headers.get("X-Live-Search") == "1" else "accounts/committee_cycles.html"
     return render(request, template, context)
@@ -380,14 +429,52 @@ def admin_observer_recommendations(request, assessment_id):
     return _render_recommendations(request, assessment, read_only=True)
 
 
+def _assignment_filter(query):
+    filt = Q()
+    for term in search_tokens(query):
+        filt &= (
+            Q(assessment__faculty__display_name__icontains=term) |
+            Q(candidate__display_name__icontains=term) |
+            Q(assessment__course__subject_prefix__icontains=term) |
+            Q(assessment__course__course_number__icontains=term) |
+            Q(assessment__course__title__icontains=term)
+        )
+    return filt
+
+
+def _assignment_course_choices():
+    courses = Course.objects.filter(
+        Q(evaluation_signups__observer_requests__isnull=False) | Q(evaluation_signups__observer_offers__isnull=False),
+    ).distinct().order_by("subject_prefix", "course_number", "title")
+    missing = ObserverRequest.objects.filter(assessment__course__isnull=True).exists() or ObserverOffer.objects.filter(
+        assessment__course__isnull=True).exists()
+    return course_choices(courses, include_none=missing)
+
+
 @role_required(roles.ASSESSMENT_COMMITTEE)
 def committee_assignments(request):
+    query = search_terms(request)
+    choices = _assignment_course_choices()
+    course = picked_course(request, choices)
     rows = ObserverRequest.objects.select_related("assessment__faculty", "assessment__course", "candidate").order_by("-sent_at")
     offers = ObserverOffer.objects.select_related("assessment__faculty", "assessment__course", "candidate").order_by("-sent_at")
-    return render(request, "accounts/committee_assignments.html", {
-        "page_obj": _page(request, rows), "candidate_offers": offers,
+    offer_total, request_total = offers.count(), rows.count()
+    if course == "none":
+        rows, offers = rows.filter(assessment__course__isnull=True), offers.filter(assessment__course__isnull=True)
+    elif course:
+        rows, offers = rows.filter(assessment__course_id=course), offers.filter(assessment__course_id=course)
+    if query:
+        narrowed = _assignment_filter(query)
+        rows, offers = rows.filter(narrowed), offers.filter(narrowed)
+    page = _page(request, rows)
+    context = {
+        "page_obj": page, "candidate_offers": offers, "query": query, "course": course, "course_filters": choices,
+        "offer_total": offer_total, "request_total": request_total,
         "releasable_statuses": sorted(RELEASABLE_STATUSES),
-    })
+        "live_mode": live_search_mode(bool(query or course), page),
+    }
+    template = "accounts/_assignment_live_results.html" if request.headers.get("X-Live-Search") == "1" else "accounts/committee_assignments.html"
+    return render(request, template, context)
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
@@ -421,6 +508,9 @@ def committee_release_observer(request, assessment_id):
 def committee_reports(request):
     semester, form = _semester(request)
     rows = _cycle_rows(semester)
+    search = _search_context(request, semester)
+    filtered = bool(search["query"] or search["state"] or search["course"])
+    visible = _cycle_rows(semester, search["query"], search["state"], search["course"]) if filtered else rows
     if request.GET.get("format") == "csv":
         response = HttpResponse(content_type="text/csv")
         response["Content-Disposition"] = 'attachment; filename="evaluation-report.csv"'
@@ -436,11 +526,14 @@ def committee_reports(request):
                       ("Yes" if assessment.reflection_late else "No") if assessment and assessment.acknowledged_at else ""]
             writer.writerow(["'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r", "\n")) else value for value in values])
         return response
-    page = _table_page(request, rows)
-    return render(request, "accounts/committee_reports.html", {
+    page = _table_page(request, visible)
+    context = {
         "selected_semester": semester, "filter_form": form, "cycle_rows": page, "page_obj": page,
-        "total_rows": len(rows), "kpis": semester_kpis(semester),
-    })
+        "match_count": len(visible), "total_rows": len(rows), "kpis": semester_kpis(semester),
+        "live_mode": live_search_mode(filtered, page), **search,
+    }
+    template = "accounts/_cycle_live_results.html" if request.headers.get("X-Live-Search") == "1" else "accounts/committee_reports.html"
+    return render(request, template, context)
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
@@ -462,12 +555,38 @@ def survey_edit(request, semester_id):
     responses = list(semester_survey_responses(semester).order_by("-submitted_at"))
     linked = survey_assessments(responses)
     progress = survey_progress(semester)
-    return render(request, "accounts/committee_survey.html", {
+    query = search_terms(request)
+    course_filters = semester_course_choices(semester)
+    course = picked_course(request, course_filters)
+    response_rows = [{"response": response, "assessment": linked[response.pk]} for response in responses]
+    outstanding = progress["outstanding"]
+
+    def survey_text(person, role, assessment):
+        signed = assessment.course if assessment is not None and assessment.course_id else None
+        observee = assessment.faculty.display_name if assessment is not None else ""
+        return text_matches(query, person, role, observee, signed, signed.title if signed else "")
+
+    def course_ok(assessment):
+        if not course:
+            return True
+        key = str(assessment.course_id) if assessment is not None and assessment.course_id else "none"
+        return key == course
+
+    if query or course:
+        response_rows = [row for row in response_rows if course_ok(row["assessment"]) and (
+            not query or survey_text(row["response"].faculty.display_name, row["response"].get_role_display(), row["assessment"]))]
+        outstanding = [row for row in outstanding if course_ok(row["assessment"]) and (
+            not query or survey_text(row["person"].display_name, row["role"], row["assessment"]))]
+    context = {
         "semester": semester, "semester_label": semester_label(semester), "form": form, "survey": instance,
-        "responses": [{"response": response, "assessment": linked[response.pk]} for response in responses],
-        "outstanding": progress["outstanding"], "progress": progress, "survey_deadline": deadline_state(semester.survey_deadline),
-        "questions": SURVEY_QUESTIONS,
-    })
+        "responses": response_rows, "response_total": len(responses), "outstanding": outstanding,
+        "outstanding_total": len(progress["outstanding"]), "shown_count": len(response_rows) + len(outstanding),
+        "query": query, "course": course, "course_filters": course_filters, "progress": progress,
+        "survey_deadline": deadline_state(semester.survey_deadline), "questions": SURVEY_QUESTIONS,
+        "live_mode": "fetch" if query or course else "client",
+    }
+    template = "accounts/_survey_live_results.html" if request.headers.get("X-Live-Search") == "1" else "accounts/committee_survey.html"
+    return render(request, template, context)
 
 def _faculty_query(request):
     rows = Faculty.objects.select_related("account_link__account").prefetch_related("teaching_assignments__section__course")

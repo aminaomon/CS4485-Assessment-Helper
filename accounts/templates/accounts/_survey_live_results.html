@@ -1,0 +1,31 @@
+{% load tz %}
+<p class="record-search-count" aria-live="polite" data-total="{{ response_total|add:outstanding_total }}"{% if not query and not course %} hidden{% endif %}>Showing {{ shown_count }} of {{ response_total|add:outstanding_total }} records.</p>
+<section class="table-card management-tracking-card">
+  <div class="section-heading workflow-section-heading"><div><h2>Submitted surveys ({{ responses|length }})</h2><p>Observee and observer responses. Open any response to read every answer. New submissions appear here immediately.</p></div></div>
+  <div class="data-table-wrap"><table class="data-table">
+    <thead><tr><th>Respondent</th><th>Role</th><th>Evaluation</th><th>Overall satisfaction</th><th>Submitted</th><th>Response</th></tr></thead>
+    <tbody>{% for row in responses %}<tr data-course="{% if row.assessment.course_id %}{{ row.assessment.course_id }}{% else %}none{% endif %}" data-search="{{ row.response.faculty.display_name|lower }} {{ row.response.get_role_display|lower }} {% if row.assessment %}{{ row.assessment.faculty.display_name|lower }} {{ row.assessment.course|lower }} {{ row.assessment.course.title|lower }}{% endif %}">
+      <td><strong>{{ row.response.faculty.display_name }}</strong></td>
+      <td>{{ row.response.get_role_display }}</td>
+      <td>{% if row.assessment %}{{ row.assessment.faculty.display_name }}<small>{{ row.assessment.course }}</small>{% else %}—{% endif %}</td>
+      <td>{{ row.response.answers.satisfaction|default:'—' }} / 5</td>
+      <td>{{ row.response.submitted_at|localtime|date:'M j, Y' }}</td>
+      <td><a class="text-link" href="{% url 'accounts:committee_survey_response' row.response.pk %}">View survey →</a></td>
+    </tr>{% empty %}<tr><td colspan="6" class="table-empty">{% if query %}No records match "{{ query }}".{% elif course %}No records match these filters.{% else %}No surveys have been submitted for {{ semester_label }} yet.{% endif %}</td></tr>{% endfor %}
+    <tr class="search-empty" hidden><td colspan="6" class="table-empty"><span class="search-empty-message"></span> <button type="button" class="text-link search-reset">Clear</button></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="table-card management-tracking-card">
+  <div class="section-heading workflow-section-heading"><div><h2>Awaiting survey</h2><p>Faculty from completed evaluations who have not submitted their survey yet.</p></div></div>
+  <div class="data-table-wrap"><table class="data-table">
+    <thead><tr><th>Faculty member</th><th>Role</th><th>Evaluation</th><th>Record</th></tr></thead>
+    <tbody>{% for row in outstanding %}<tr data-course="{% if row.assessment.course_id %}{{ row.assessment.course_id }}{% else %}none{% endif %}" data-search="{{ row.person.display_name|lower }} {{ row.role|lower }} {{ row.assessment.faculty.display_name|lower }} {{ row.assessment.course|lower }} {{ row.assessment.course.title|lower }}">
+      <td><strong>{{ row.person.display_name }}</strong></td><td>{{ row.role }}</td>
+      <td>{{ row.assessment.faculty.display_name }}<small>{{ row.assessment.course }}</small></td>
+      <td><a class="text-link" href="{% url 'accounts:committee_assessment_detail' row.assessment.pk %}">View evaluation →</a></td>
+    </tr>{% empty %}<tr><td colspan="4" class="table-empty">{% if query %}No records match "{{ query }}".{% elif course %}No records match these filters.{% else %}Everyone with a completed evaluation has submitted their survey.{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>

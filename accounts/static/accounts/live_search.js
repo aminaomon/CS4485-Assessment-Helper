@@ -18,55 +18,62 @@
   }
 
   // A class or section number has to match the whole number, so 9000 does not match 90003.
-  function tokenIn(blob, token) {
-    if (/^\d+$/.test(token)) return new RegExp("(^|\\s)" + token + "(\\s|$)").test(blob);
+  // A course number after a prefix also matches the joined form, so "cs 3300" matches "cs3300".
+  function tokenIn(blob, token, prev) {
+    if (/^\d+$/.test(token)) {
+      if (new RegExp("(^|\\s)" + token + "(\\s|$)").test(blob)) return true;
+      return !!prev && /^[a-z]{2,4}$/.test(prev) && new RegExp("(^|\\s)" + prev + token + "(\\s|$)").test(blob);
+    }
     return blob.indexOf(token) !== -1;
   }
 
-  function statusMatches(row, select) {
+  function selectMatches(row, select) {
     if (!select || !select.value) return true;
+    if (select.name === "course") return (row.getAttribute("data-course") || "").split(/\s+/).indexOf(select.value) !== -1;
     var status = row.getAttribute("data-status") || "";
     if (select.name === "due" && select.value === "due") return status === "due" || status === "overdue";
     return status === select.value;
   }
 
-  function emptyMessage(query, statusOn) {
-    var text = query.trim().replace(/\s+/g, " ");
-    if (text && statusOn) return 'No records match "' + text + '" with this status filter.';
-    if (text) return 'No records match "' + text + '".';
-    return "No records match this status filter.";
+  function filtersOn(selects) {
+    return selects.some(function (select) { return !!select.value; });
   }
 
-  function writeUrl(form, input, select) {
+  function emptyMessage(query, filtering) {
+    var text = query.trim().replace(/\s+/g, " ");
+    if (text && filtering) return 'No records match "' + text + '" with these filters.';
+    if (text) return 'No records match "' + text + '".';
+    return "No records match these filters.";
+  }
+
+  function rememberField(form, name, value) {
+    var field = form.querySelector('input[name="' + name + '"]');
+    if (!field && value) {
+      field = document.createElement("input");
+      field.type = "hidden";
+      field.name = name;
+      form.appendChild(field);
+    }
+    if (field) field.value = value;
+  }
+
+  function writeUrl(form, input, selects) {
     var params = new URLSearchParams(window.location.search);
     var query = input.value.trim().replace(/\s+/g, " ");
     if (query) params.set("q", query);
     else params.delete("q");
-    if (select) {
+    selects.forEach(function (select) {
       if (select.value) params.set(select.name, select.value);
       else params.delete(select.name);
-    }
+    });
     params.delete("page");
     var next = params.toString();
     window.history.replaceState(null, "", next ? "?" + next : window.location.pathname);
     document.querySelectorAll("form.management-semester-filter").forEach(function (semesterForm) {
-      var field = semesterForm.querySelector('input[name="q"]');
-      if (!field && query) {
-        field = document.createElement("input");
-        field.type = "hidden";
-        field.name = "q";
-        semesterForm.appendChild(field);
-      }
-      if (field) field.value = query;
-      if (!select) return;
-      var status = semesterForm.querySelector('input[name="' + select.name + '"]');
-      if (!status && select.value) {
-        status = document.createElement("input");
-        status.type = "hidden";
-        status.name = select.name;
-        semesterForm.appendChild(status);
-      }
-      if (status) status.value = select.value;
+      rememberField(semesterForm, "q", query);
+      selects.forEach(function (select) {
+        rememberField(semesterForm, select.name, select.value);
+      });
     });
   }
 
@@ -86,14 +93,16 @@
     count.textContent = "Showing " + shown + " of " + total + " records.";
   }
 
-  function filterRows(root, input, select) {
+  function filterRows(root, input, selects) {
     var words = tokens(input.value);
-    var filtering = words.length > 0 || !!(select && select.value);
-    var rows = root.querySelectorAll("tbody tr[data-search]");
+    var filtering = words.length > 0 || filtersOn(selects);
+    var rows = root.querySelectorAll("[data-search]");
     var shown = 0;
     rows.forEach(function (row) {
       var blob = (row.getAttribute("data-search") || "");
-      var match = words.every(function (word) { return tokenIn(blob, word); }) && statusMatches(row, select);
+      var match = words.every(function (word, index) { return tokenIn(blob, word, words[index - 1]); }) && selects.every(function (select) {
+        return selectMatches(row, select);
+      });
       row.hidden = !match;
       if (match) shown += 1;
     });
@@ -101,7 +110,7 @@
     if (empty) {
       empty.hidden = rows.length === 0 || shown !== 0 || !filtering;
       var message = empty.querySelector(".search-empty-message");
-      if (message) message.textContent = emptyMessage(input.value, !!(select && select.value));
+      if (message) message.textContent = emptyMessage(input.value, filtersOn(selects));
     }
     updateCount(root.querySelector(".record-search-count"), shown, filtering);
   }
@@ -133,7 +142,7 @@
     var form = root.querySelector("form.record-search");
     var input = form && form.querySelector('input[name="q"]');
     if (!form || !input) return;
-    var select = form.querySelector("select");
+    var selects = Array.prototype.slice.call(form.querySelectorAll("select"));
     var clearButton = form.querySelector(".search-clear");
     var mode = root.getAttribute("data-live-mode") === "fetch" || root.querySelector(".pagination") ? "fetch" : "client";
     var wait = mode === "fetch" ? 250 : 100;
@@ -144,9 +153,9 @@
     }
 
     function apply() {
-      writeUrl(form, input, select);
+      writeUrl(form, input, selects);
       if (mode === "fetch") fetchRows(root);
-      else filterRows(root, input, select);
+      else filterRows(root, input, selects);
     }
 
     function schedule() {
@@ -163,7 +172,7 @@
 
     function clearAll() {
       input.value = "";
-      if (select) select.value = "";
+      selects.forEach(function (select) { select.value = ""; });
       syncClear();
       apply();
       input.focus();
@@ -183,9 +192,11 @@
         clearText();
       }
     });
-    if (select) select.addEventListener("change", function () {
-      window.clearTimeout(timer);
-      apply();
+    selects.forEach(function (select) {
+      select.addEventListener("change", function () {
+        window.clearTimeout(timer);
+        apply();
+      });
     });
     form.addEventListener("submit", function (event) {
       event.preventDefault();

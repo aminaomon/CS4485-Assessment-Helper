@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -95,15 +96,39 @@ def contact_committee(request):
 def committee_alerts(request):
     selected = request.GET.get("status", "open")
     selected = selected if selected in dict(ALERT_FILTERS) else "open"
+    from courses.models import Course
+    from .workspace_views import course_choices, picked_course, search_terms, search_tokens
     rows = CommitteeAlert.objects.select_related("faculty", "submitted_by", "assessment__course", "assessment__faculty", "resolved_by")
     if selected != "all":
         rows = rows.filter(status=selected)
-    return render(request, "accounts/committee_alerts.html", {
-        "alerts": rows[:200], "filters": ALERT_FILTERS, "selected": selected,
+    query = search_terms(request)
+    courses = Course.objects.filter(evaluation_signups__committee_alerts__isnull=False).distinct().order_by(
+        "subject_prefix", "course_number", "title")
+    missing = CommitteeAlert.objects.filter(Q(assessment__isnull=True) | Q(assessment__course__isnull=True)).exists()
+    course_filters = course_choices(courses, include_none=missing)
+    course = picked_course(request, course_filters)
+    total = rows.count()
+    if course == "none":
+        rows = rows.filter(Q(assessment__isnull=True) | Q(assessment__course__isnull=True))
+    elif course:
+        rows = rows.filter(assessment__course_id=course)
+    if query:
+        narrowed = Q()
+        for term in search_tokens(query):
+            narrowed &= (
+                Q(faculty__display_name__icontains=term) | Q(submitted_by__email__icontains=term) |
+                Q(subject__icontains=term) | Q(message__icontains=term) | Q(category__icontains=term)
+            )
+        rows = rows.filter(narrowed)
+    context = {
+        "alerts": rows[:200], "alert_total": total, "query": query, "course": course, "course_filters": course_filters,
+        "filters": ALERT_FILTERS, "selected": selected,
         "open_count": CommitteeAlert.objects.filter(status=CommitteeAlert.Status.OPEN).count(),
-        "resolve_form": CommitteeAlertResolveForm(),
-        "missable_statuses": sorted(MISSABLE_STATUSES),
-    })
+        "resolve_form": CommitteeAlertResolveForm(), "missable_statuses": sorted(MISSABLE_STATUSES),
+        "live_mode": "fetch" if query or course else "client",
+    }
+    template = "accounts/_alert_live_results.html" if request.headers.get("X-Live-Search") == "1" else "accounts/committee_alerts.html"
+    return render(request, template, context)
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)

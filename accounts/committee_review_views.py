@@ -22,8 +22,8 @@ from observations.models import ObserverRequest
 from . import roles
 from .decorators import role_required
 from .workspace_views import (
-    _page, _semester, course_search_text, live_search_mode, option_search_text, search_terms, search_text,
-    search_tokens, taught_search_text,
+    _page, _semester, course_search_text, faculty_course_choices, live_search_mode, option_search_text,
+    picked_course, search_terms, search_text, search_tokens, taught_search_text,
 )
 
 DUE_FILTERS = (
@@ -89,8 +89,15 @@ def _faculty_row(person, semester):
         option_search_text(assessment.availability_options) if assessment else "",
         *(taught_search_text(item) for item in person.semester_teaching),
     )
+    course_ids = []
+    for item in person.semester_teaching:
+        course_id = str(item.section.course_id)
+        if course_id not in course_ids:
+            course_ids.append(course_id)
+    if assessment is not None and assessment.course_id and str(assessment.course_id) not in course_ids:
+        course_ids.append(str(assessment.course_id))
     return {"faculty": person, "cycle": cycle, "assessment": assessment, "state": state, "label": label, "tone": tone,
-            "courses": courses, "email": email, "search": search,
+            "courses": courses, "course_key": " ".join(course_ids) if course_ids else "none", "email": email, "search": search,
             "next_due": next_due,
             "due_passed": bool(next_due and state != "complete" and next_due < timezone.localdate())}
 
@@ -101,6 +108,8 @@ def committee_faculty(request):
     query = search_terms(request)
     due = request.GET.get("due", "")
     due = due if due in dict(DUE_FILTERS) else ""
+    course_filters = faculty_course_choices(semester)
+    course = picked_course(request, course_filters)
     people = Faculty.objects.select_related("account_link__account").prefetch_related(
         Prefetch("evaluation_cycles", queryset=EvaluationCycle.objects.filter(semester=semester).select_related("assessment__course"),
                  to_attr="semester_cycles"),
@@ -115,6 +124,10 @@ def committee_faculty(request):
     rows = [_faculty_row(person, semester) for person in people]
     counts = {key: sum(row["state"] == key for row in rows) for key, _ in DUE_FILTERS if key}
     counts["due"] += counts["overdue"]
+    if course == "none":
+        rows = [row for row in rows if row["course_key"] == "none"]
+    elif course:
+        rows = [row for row in rows if course in row["course_key"].split()]
     if due == "due":
         rows = [row for row in rows if row["state"] in ("due", "overdue")]
     elif due:
@@ -123,9 +136,10 @@ def committee_faculty(request):
     context = {
         "selected_semester": semester, "semester_label": semester_label(semester) if semester else "No semester",
         "filter_form": filter_form, "query": query, "due": due, "due_filters": DUE_FILTERS,
+        "course": course, "course_filters": course_filters,
         "page_obj": page, "result_count": len(rows), "counts": counts,
         "total_faculty": Faculty.objects.count(),
-        "live_mode": live_search_mode(bool(query or due), page),
+        "live_mode": live_search_mode(bool(query or due or course), page),
     }
     template = "accounts/_faculty_live_results.html" if request.headers.get("X-Live-Search") == "1" else "accounts/committee_faculty.html"
     return render(request, template, context)
