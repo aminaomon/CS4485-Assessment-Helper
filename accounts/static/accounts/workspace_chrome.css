@@ -3,3 +3,19 @@
   .observation-card .request-preview { align-items: stretch; }
   .observation-card .request-preview .secondary-button { width: 100%; }
 }
+
+/* Unread notifications: light green until every notice is marked read. White again when the count is zero. */
+.notif-button.has-unread { background: #d9f99d; border-color: #65a30d; color: #1a2e05; font-weight: 600; animation: notif-pulse 1.2s ease-out 1; }
+.notif-button.has-unread:hover { background: #bef264; }
+.notif-button .notif-count { display: inline-block; min-width: 1.4em; padding: 0 .4em; margin-left: .35em; border-radius: 999px; background: #3f6212; color: #fff; font-size: .8em; text-align: center; }
+@keyframes notif-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(101, 163, 13, .45); }
+  100% { box-shadow: 0 0 0 8px rgba(101, 163, 13, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notif-button.has-unread { animation: none; }
+}
+@media (max-width: 480px) {
+  .header-actions { gap: 12px; }
+  .notif-button { padding: 0 10px; }
+}

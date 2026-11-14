@@ -29,6 +29,13 @@ def mark_read(request, notice_id):
     return redirect("accounts:notifications")
 
 
+@login_required
+@require_POST
+def mark_all_read(request):
+    WorkflowNotification.objects.filter(recipient=request.user, read_at__isnull=True).update(read_at=timezone.now())
+    return redirect("accounts:notifications")
+
+
 GONE_MESSAGE = ("The item this notification points to is no longer available. It may have been cancelled, "
                 "reassigned, or removed. Your current tasks are listed on your dashboard.")
 

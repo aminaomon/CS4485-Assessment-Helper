@@ -1,7 +1,7 @@
 {% extends workspace_shell %}
 {% block title %}Notifications{% endblock %}
 {% block faculty_content %}
-<div class="page-intro"><p class="breadcrumb">{{ workspace_label }} / Notifications</p><h1>Your notifications</h1><p>Updates about evaluation deadlines, observer invitations, confirmations and surveys.</p></div>
+<div class="page-intro"><p class="breadcrumb">{{ workspace_label }} / Notifications</p><h1>Your notifications</h1><p>Updates about evaluation deadlines, observer invitations, confirmations and surveys.</p>{% if unread_notice_count %}<form method="post" action="{% url 'accounts:notification_read_all' %}">{% csrf_token %}<button class="secondary-button" type="submit">Mark all read</button></form>{% endif %}</div>
 <section class="table-card">
   {% for notice in notifications %}
     <article class="home-card request-history-row">
