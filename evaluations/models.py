@@ -1,6 +1,6 @@
 """A faculty member's evaluation cycle for one semester."""
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
@@ -17,6 +17,11 @@ class EvaluationCycle(models.Model):
     semester = models.ForeignKey("courses.Semester", on_delete=models.PROTECT, related_name="evaluation_cycles")
     due_date = models.DateField(null=True, blank=True)
     status = models.CharField(max_length=30, choices=Status.choices, default=Status.DUE)
+    # Committee approval for an evaluation before the rank-based due date (overrides "not yet due" at sign-up).
+    early_approved_at = models.DateTimeField(null=True, blank=True)
+    early_approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", editable=False,
+    )
 
     class Meta:
         db_table = "evaluation_cycle"
@@ -25,6 +30,24 @@ class EvaluationCycle(models.Model):
             models.UniqueConstraint(fields=["faculty", "semester"], name="cycle_unique_faculty_semester"),
             models.CheckConstraint(condition=Q(status__in=["due", "active", "complete"]), name="cycle_valid_status"),
         ]
+
+    def clean(self):
+        super().clean()
+        # The evaluation's own status lives on the assessment. Completing the cycle in the Django admin
+        # while that work is still going makes faculty eligibility say the evaluation is already done.
+        if self.status != self.Status.COMPLETE or not self.pk:
+            return
+        try:
+            assessment = self.assessment
+        except ObjectDoesNotExist:
+            return
+        if assessment.status not in (Assessment.Status.COMPLETE, Assessment.Status.CANCELLED):
+            raise ValidationError({
+                "status": (
+                    f"This cycle can't be marked Complete while the evaluation is still "
+                    f"{assessment.get_status_display()}. Finish or cancel the evaluation first."
+                ),
+            })
 
     def __str__(self):
         return f"{self.faculty}: {self.semester} ({self.get_status_display()})"
@@ -99,6 +122,12 @@ class Assessment(models.Model):
             raise ValidationError({"availability_options": "Availability options must be a list."})
         if len(self.availability_options) > 3:
             raise ValidationError({"availability_options": "Choose no more than three observation options."})
+
+    @property
+    def reflection_late(self):
+        """Reflection signed after the semester's evaluation form deadline."""
+        deadline = self.cycle.semester.feedback_deadline
+        return bool(deadline and self.acknowledged_at and self.acknowledged_at > deadline)
 
     def __str__(self):
         return f"{self.faculty} assessment ({self.get_status_display()})"
@@ -182,6 +211,12 @@ class ObservationReport(models.Model):
 
     class Meta:
         db_table = "observation_report"
+
+    @property
+    def submitted_late(self):
+        """Submitted after the semester's evaluation form deadline (derived; no stored flag needed)."""
+        deadline = self.assessment.cycle.semester.feedback_deadline
+        return bool(deadline and self.submitted_at and self.submitted_at > deadline)
 
     def __str__(self):
         return f"Observation report for {self.assessment_id}"

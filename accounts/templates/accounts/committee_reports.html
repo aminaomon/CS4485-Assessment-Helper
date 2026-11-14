@@ -16,7 +16,7 @@
   <div>
     <p class="eyebrow">REPORTING PERIOD</p>
     <strong>{{ selected_semester|default:'No semester selected' }}</strong>
-    <span>{{ cycle_rows|length }} faculty evaluation record{{ cycle_rows|length|pluralize }} in this period</span>
+    <span>{{ total_rows }} faculty evaluation record{{ total_rows|pluralize }} in this period</span>
   </div>
   <form class="management-semester-filter" method="get">
     <label class="field-help" for="{{ filter_form.semester.id_for_label }}">Select semester</label>
@@ -75,9 +75,9 @@
       <div><dt>Participation</dt><dd>Assessment records divided by evaluation cycles due.</dd></div>
       <div><dt>Observer utilization</dt><dd>Distinct accepted observers divided by signups.</dd></div>
       <div><dt>Matching sufficiency</dt><dd>Verified available observer recommendations compared with a target of five per course-linked signup.</dd></div>
-      <div><dt>Survey completion</dt><dd>Saved observee survey responses divided by signups. Observer surveys are stored separately.</dd></div>
+      <div><dt>Survey completion</dt><dd>Surveys received divided by surveys expected. Each completed evaluation expects one observee survey and one survey from each accepted observer; the card shows both counts separately.</dd></div>
       <div><dt>Missing observations</dt><dd>Only those explicitly marked missed; this is not an automatic overdue tally.</dd></div>
-      <div><dt>Eligibility accuracy</dt><dd>Not yet measurable without independent, manually verified expected eligibility results.</dd></div>
+      <div><dt>Eligibility accuracy</dt><dd>Live self-consistency proxy: the share of confirmed observer assignments that still satisfy the department, course-level, self and timetable rules. A true accuracy figure would need an independently reviewed expected answer set, which this project does not have.</dd></div>
     </dl>
   </article>
 </section>

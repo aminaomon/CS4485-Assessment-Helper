@@ -11,7 +11,7 @@
 {% elif evaluation_summary.status == 'signup_required' and evaluation_summary.deadline_state == 'overdue' %}
 <div class="figma-reminder overdue"><div><strong>Evaluation sign-up overdue</strong><p>The sign-up deadline was {{ evaluation_summary.deadline|date:'F j, Y' }}.</p></div><a href="{% url 'accounts:faculty_evaluation_signup' %}">Open evaluation sign-up</a></div>
 {% elif evaluation_summary.status == 'form_pending' %}
-<div class="figma-reminder"><div><strong>Evaluation form due soon</strong><p>Complete the required evaluation form to keep your evaluation moving.</p></div><a href="{% url 'accounts:evaluation_form' %}">Complete form</a></div>
+<div class="figma-reminder {% if evaluation_summary.form_deadline.passed %}overdue{% endif %}"><div><strong>{% if evaluation_summary.form_deadline.passed %}Evaluation form past due{% else %}Evaluation form due{% if evaluation_summary.form_deadline.value %} {{ evaluation_summary.form_deadline.value|date:'F j, Y' }}{% else %} soon{% endif %}{% endif %}</strong><p>{% if evaluation_summary.form_deadline.passed %}The evaluation form deadline was {{ evaluation_summary.form_deadline.value|date:'F j, Y' }}. Submit it as soon as possible or contact the committee.{% else %}Complete the required evaluation form to keep your evaluation moving.{% endif %}</p></div><a href="{% url 'accounts:evaluation_form' %}">Complete form</a></div>
 {% elif evaluation_summary.status == 'signature_pending' %}
 <div class="figma-reminder"><div><strong>Evaluation acknowledgment required</strong><p>Review and acknowledge the completed evaluation.</p></div><a href="{% url 'accounts:evaluation_review' %}">Review evaluation</a></div>
 {% elif evaluation_summary.status == 'overdue' %}
@@ -23,8 +23,9 @@
     <h2>Your evaluation cycle</h2>
     {% if evaluation_summary.cycle %}
     <div class="home-cycle-title"><strong>{{ evaluation_summary.semester_label }}</strong><span class="status-pill tone-{{ evaluation_summary.tone }}">{{ evaluation_summary.label }}</span></div>
-    {% if evaluation_summary.deadline %}<div class="figma-summary"><span>SIGN-UP DEADLINE</span><strong>{{ evaluation_summary.deadline|date:'F j, Y' }}</strong></div>{% endif %}
+    {% if evaluation_summary.any_deadline %}<p class="eyebrow faculty-deadline-heading">SEMESTER DEADLINES</p><div class="faculty-deadline-grid" aria-label="Semester deadlines">{% for row in evaluation_summary.deadlines %}<div class="figma-summary {% if row.passed %}is-passed{% endif %}"><span>{{ row.label|upper }}</span><strong>{{ row.value|date:'M j, Y'|default:'Not set' }}</strong>{% if row.passed %}<small>Passed</small>{% elif row.due_soon %}<small class="is-soon">Due soon</small>{% endif %}</div>{% endfor %}</div>{% endif %}
     <p>{{ evaluation_summary.description }}</p>
+    <p class="contact-committee-hint">Observation did not take place, or need the committee? <a class="text-link" href="{% url 'accounts:contact_committee' %}?category=observation_not_held">Contact the committee →</a></p>
     {% if evaluation_summary.observer or evaluation_summary.assessment.status == 'observation_scheduled' or evaluation_summary.assessment.status == 'form_pending' or evaluation_summary.assessment.status == 'signature_pending' or evaluation_summary.assessment.status == 'complete' %}
     <button class="evaluation-detail-preview" type="button" data-dialog-open="evaluation-details">
       <div><span>ASSIGNED OBSERVER</span><strong>{{ evaluation_summary.observer.display_name|default:'Observer assigned' }}</strong></div>
@@ -45,9 +46,23 @@
 
 <section class="home-card observation-card">
   <div class="workflow-section-heading"><div><h2>Observation request</h2><p>Incoming invitations to observe another Faculty member remain separate from your own evaluation.</p></div><a class="text-link" href="{% url 'accounts:faculty_observation_requests' %}">View all requests →</a></div>
-  {% for invitation in incoming_requests|slice:':1' %}
-  <div class="request-preview figma-observation-request"><div><div class="observation-title"><strong>{{ invitation.faculty_name }}{% if invitation.course %} · {{ invitation.course }}{% endif %}</strong><span class="status-pill {% if invitation.accepted %}tone-green{% else %}tone-amber{% endif %}">{% if invitation.accepted %}Accepted{% elif invitation.expired %}Response deadline passed{% else %}Awaiting your response{% endif %}</span></div><p>{% if invitation.options %}{{ invitation.options|length }} proposed time{{ invitation.options|length|pluralize }}: {% for option in invitation.options %}{{ option.date }} {{ option.time }}{% if not forloop.last %} · {% endif %}{% endfor %}{% elif invitation.preferred_date %}{{ invitation.preferred_date|date:'D, M j' }}{% else %}Preferred day to be confirmed{% endif %}</p></div><a class="secondary-button" href="{% url 'accounts:faculty_observation_requests' %}#invitation-{{ invitation.id }}">{% if invitation.accepted %}View request{% else %}Review request{% endif %}</a></div>
-  {% empty %}<div class="request-empty"><strong>No pending observation requests</strong><p>Invitations addressed to you will appear here.</p></div>{% endfor %}
+  {% if home_offer %}
+  <div class="request-preview figma-observation-request">
+    <div>
+      <div class="observation-title">
+        <strong>{{ home_offer.assessment.faculty.display_name }}{% if home_offer.assessment.course %} · {{ home_offer.assessment.course }}{% endif %}</strong>
+        {% if home_offer.status == 'pending' %}<span class="status-pill tone-amber">Awaiting your response</span>{% else %}<span class="status-pill tone-blue">Accepted</span>{% endif %}
+      </div>
+      <p>{% if home_offer.status == 'pending' %}{{ home_offer.assessment.availability_options|length }} proposed time{{ home_offer.assessment.availability_options|length|pluralize }}{% else %}You confirmed a time. The observee still chooses the observer.{% endif %}</p>
+    </div>
+    <a class="secondary-button" href="{% url 'accounts:faculty_observation_requests' %}#candidate-invitation-{{ home_offer.pk }}">{% if home_offer.status == 'pending' %}Review request{% else %}View request{% endif %}</a>
+  </div>
+  {% elif incoming_requests %}
+  {% with invitation=incoming_requests.0 %}
+  <div class="request-preview figma-observation-request"><div><div class="observation-title"><strong>{{ invitation.faculty_name }}{% if invitation.course %} · {{ invitation.course }}{% endif %}</strong><span class="status-pill {% if invitation.accepted %}tone-blue{% else %}tone-amber{% endif %}">{% if invitation.accepted %}Accepted{% elif invitation.expired %}Response deadline passed{% else %}Awaiting your response{% endif %}</span></div><p>{% if invitation.options %}{{ invitation.options|length }} proposed time{{ invitation.options|length|pluralize }}: {% for option in invitation.options %}{{ option.date }} {{ option.time }}{% if not forloop.last %} · {% endif %}{% endfor %}{% elif invitation.preferred_date %}{{ invitation.preferred_date|date:'D, M j' }}{% else %}Preferred day to be confirmed{% endif %}</p></div><a class="secondary-button" href="{% url 'accounts:faculty_observation_requests' %}#invitation-{{ invitation.id }}">{% if invitation.accepted %}View request{% else %}Review request{% endif %}</a></div>
+  {% endwith %}
+  {% else %}<div class="request-empty"><strong>No pending observation requests</strong><p>Invitations addressed to you will appear here.</p></div>{% endif %}
+  {% if home_offer_more %}<a class="text-link" href="{% url 'accounts:faculty_observation_requests' %}">+{{ home_offer_more }} more</a>{% endif %}
 </section>
 {% if evaluation_summary.assessment %}{% include 'accounts/_evaluation_details_dialog.html' %}{% endif %}
 {% endblock %}

@@ -1,13 +1,16 @@
 """Figma-aligned faculty pages backed by the existing demo database."""
 
 import json
+from datetime import date
 
 from django.contrib import messages
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 
 from evaluations.authorization import WorkflowDenied
-from evaluations.models import Assessment, EvaluationCycle, SurveyResponse
+from evaluations.deadlines import deadline_state, survey_closed
+from evaluations.models import Assessment, EvaluationCycle, SurveyConfiguration, SurveyResponse
 from evaluations.presentation import STATUS_COPY, semester_label as _semester_label
 from evaluations.services import (
     EnrollmentError,
@@ -29,22 +32,37 @@ def _survey_state(request):
     return set(SurveyResponse.objects.filter(submitted_by=request.user).values_list("survey_key", flat=True))
 
 
-def _handle_survey_post(request, valid_keys, redirect_name):
+def _survey_copy(semester, cache=None):
+    """Committee-approved section introductions for this semester's survey, if configured.
+
+    Pass a dict as `cache` to look each semester up once while building a list of records.
+    """
+    if cache is not None and semester is not None:
+        if semester.pk not in cache:
+            cache[semester.pk] = _survey_copy(semester)
+        return cache[semester.pk]
+    config = SurveyConfiguration.objects.filter(semester=semester).first() if semester else None
+    return {"system_experience": config.system_experience if config else "",
+            "overall_feedback": config.overall_feedback if config else ""}
+
+
+def _handle_survey_post(request, valid_keys, redirect_name, closed_keys=()):
     if request.method != "POST":
         return None
     key = request.POST.get("survey_key", "")
+    if key in closed_keys:
+        messages.error(request, "The survey deadline has passed, so new responses are no longer accepted. Contact the Assessment Committee if you need help.")
+        return redirect(redirect_name)
     if key not in valid_keys:
         messages.error(request, "That survey is not available for this record.")
         return redirect(redirect_name)
     role = "observer" if key.startswith("observer-") else "observee"
-    # Persist the exact approved questionnaire fields, not raw request metadata.
-    fields = ("signup_ease", "navigation_ease", "document_access", "notifications",
-              "forms_ease", "status_tracking", "technical_issues", "technical_details",
-              "satisfaction", "worked_well", "improvements")
-    answers = {field: request.POST.get(field, "").strip()[:4000] for field in fields}
-    if not all(answers[field] for field in ("signup_ease", "navigation_ease", "document_access",
-            "notifications", "forms_ease", "status_tracking", "technical_issues", "satisfaction")):
-        messages.error(request, "Complete the required survey questions before submitting.")
+    # Persist the exact approved questionnaire fields with allowed values only, not raw request metadata.
+    from evaluations.surveys import SurveyAnswerError, clean_survey_answers
+    try:
+        answers = clean_survey_answers(request.POST)
+    except SurveyAnswerError as exc:
+        messages.error(request, str(exc))
         return redirect(redirect_name)
     from .faculty_link import get_faculty_for_user
     record, created = SurveyResponse.objects.get_or_create(
@@ -54,6 +72,10 @@ def _handle_survey_post(request, valid_keys, redirect_name):
     if not created:
         messages.info(request, "This survey has already been submitted.")
     else:
+        from .notifications import notify_committee
+        notify_committee(key=f"survey:{record.pk}", title="Survey response received",
+                         message=f"{record.faculty.display_name} submitted the {role} post-completion survey.",
+                         action_url=reverse("accounts:committee_survey_response", args=[record.pk]))
         messages.success(request, "Survey submitted and saved. Thank you for your feedback.")
     return redirect(redirect_name)
 
@@ -80,7 +102,7 @@ def _validate_availability_options(course_options, course_id, raw_value):
         options = json.loads(raw_value or "[]")
     except json.JSONDecodeError:
         raise EnrollmentError("Your observation options could not be read. Please select them again.") from None
-    if not isinstance(options, list) or not 1 <= len(options) <= 3:
+    if not isinstance(options, list) or not options:
         raise EnrollmentError("Select between one and three proposed observation dates and times.")
 
     validated = []
@@ -96,12 +118,12 @@ def _validate_availability_options(course_options, course_id, raw_value):
             raise EnrollmentError("Choose observation options from the available class dates and times.")
         key = (date_value, time_value, match["location"])
         if key in seen:
-            continue
+            raise EnrollmentError("Each proposed observation time can be chosen only once. Remove the duplicate and try again.")
         seen.add(key)
         validated.append({"date": date_value, "time": time_value, "location": match["location"]})
-    if not validated:
-        raise EnrollmentError("Select at least one proposed observation date and time.")
-    return validated[:3]
+    if not 1 <= len(validated) <= 3:
+        raise EnrollmentError("Select between one and three proposed observation dates and times.")
+    return validated
 
 
 def _legacy_availability_payload(course_options, course_id, preferred_date):
@@ -176,7 +198,8 @@ def faculty_evaluation_signup(request):
     if existing is not None and existing.status != Assessment.Status.SIGNED_UP:
         context["signup_eligible"] = False
         if request.method == "POST" or request.GET.get("edit") == "1":
-            context["signup_error"] = context["signup_error"] or "Your availability can only be edited while the evaluation is signed up."
+            # The workflow state is the reason that matters here (it outranks a passed sign-up deadline).
+            context["signup_error"] = "Your availability can only be edited while the evaluation is signed up."
 
     assessment_id = str(existing.pk) if existing else ""
     forged_legacy_sections = request.method == "POST" and bool(request.POST.getlist("sections"))
@@ -274,7 +297,8 @@ def faculty_my_evaluations(request):
         .order_by("-semester__starts_on", "-pk")
     )
     records = []
-    valid_keys = set()
+    copy_cache = {}
+    valid_keys, closed_keys = set(), set()
     completed_surveys = _survey_state(request)
     for cycle in cycles:
         assessment = getattr(cycle, "assessment", None)
@@ -283,9 +307,16 @@ def faculty_my_evaluations(request):
         )
         key = f"observee-{cycle.pk}"
         survey_available = bool(assessment) and (is_complete or bool(cycle.semester.observation_deadline and timezone.now() >= cycle.semester.observation_deadline))
+        closed = survey_available and survey_closed(cycle.semester) and key not in completed_surveys
+        if closed:
+            closed_keys.add(key)
+            survey_available = False
         if survey_available:
             valid_keys.add(key)
         records.append({
+            "survey_closed": closed,
+            "survey_deadline": deadline_state(cycle.semester.survey_deadline),
+            "survey_copy": _survey_copy(cycle.semester, copy_cache),
             "key": key,
             "semester": _semester_label(cycle.semester),
             "course": assessment.course if assessment else None,
@@ -296,7 +327,7 @@ def faculty_my_evaluations(request):
             "due_date": cycle.due_date,
         })
 
-    response = _handle_survey_post(request, valid_keys, "accounts:faculty_my_evaluations")
+    response = _handle_survey_post(request, valid_keys, "accounts:faculty_my_evaluations", closed_keys)
     if response:
         return response
     context["records"] = records
@@ -320,16 +351,40 @@ def faculty_my_observations(request):
         .order_by("-sent_at", "-pk")
     )
     records = []
-    valid_keys = set()
+    copy_cache = {}
+    valid_keys, closed_keys = set(), set()
     completed_surveys = _survey_state(request)
     for invitation in invitations:
         assessment = invitation.assessment
+        semester = assessment.cycle.semester
         is_complete = assessment.status == Assessment.Status.COMPLETE
         key = f"observer-{invitation.pk}"
-        survey_available = is_complete or bool(assessment.cycle.semester.observation_deadline and timezone.now() >= assessment.cycle.semester.observation_deadline)
+        survey_available = is_complete or bool(semester.observation_deadline and timezone.now() >= semester.observation_deadline)
+        closed = survey_available and invitation.status == ObserverRequest.Status.ACCEPTED and survey_closed(semester) and key not in completed_surveys
+        if closed:
+            closed_keys.add(key)
+            survey_available = False
         if survey_available and invitation.status == ObserverRequest.Status.ACCEPTED:
             valid_keys.add(key)
+        held_on = None
+        if invitation.status == ObserverRequest.Status.ACCEPTED and isinstance(invitation.selected_option, dict):
+            try:
+                held_on = date.fromisoformat(str(invitation.selected_option.get("date")))
+            except ValueError:
+                held_on = None
+        today = timezone.localdate()
+        accepted = invitation.status == ObserverRequest.Status.ACCEPTED
+        date_locked = accepted and assessment.status == Assessment.Status.OBSERVATION_SCHEDULED and held_on is not None and held_on > today
         records.append({
+            "form_opens_on": held_on if date_locked else None,
+            "days_until_open": (held_on - today).days if date_locked else None,
+            "show_submit": accepted and assessment.status == Assessment.Status.OBSERVATION_SCHEDULED and not date_locked,
+            "waiting_for_committee": accepted and assessment.status == Assessment.Status.OBSERVER_ASSIGNED,
+            "observation_date": held_on,
+            "survey_closed": closed,
+            "survey_deadline": deadline_state(semester.survey_deadline),
+            "form_deadline": deadline_state(semester.feedback_deadline),
+            "survey_copy": _survey_copy(semester, copy_cache),
             "key": key,
             "invitation": invitation,
             "assessment": assessment,
@@ -338,7 +393,7 @@ def faculty_my_observations(request):
             "survey_completed": key in completed_surveys,
         })
 
-    response = _handle_survey_post(request, valid_keys, "accounts:faculty_my_observations")
+    response = _handle_survey_post(request, valid_keys, "accounts:faculty_my_observations", closed_keys)
     if response:
         return response
     context["records"] = records

@@ -14,11 +14,12 @@ python manage.py migrate
 python manage.py seed_foundation
 python manage.py seed_demo_users
 python manage.py seed_observer_demo
+python manage.py seed_workflow_demo   # optional: every workflow stage, varied classes, alerts
 python manage.py test --noinput
 python manage.py runserver
 ```
 
-The `seed_demo_users` command prompts for a password. `seed_observer_demo` creates five fictional Faculty accounts whose usernames are `demo.observer1` through `demo.observer5`; it reuses the demo Faculty password unless `--password` is supplied. **Never run seed commands against real university data.** All fictional dates are for demonstrations, not actual university deadlines.
+The `seed_demo_users` command prompts for a password. `seed_observer_demo` creates five fictional Faculty accounts whose usernames are `demo.observer1` through `demo.observer5`; it reuses the demo Faculty password unless `--password` is supplied. `seed_workflow_demo` (optional, re-runnable) moves those fictional faculty through every evaluation stage, adds varied fictional classes with class numbers, sets all semester deadlines (including the survey deadline), and adds sample faculty alerts. **Never run seed commands against real university data.** All fictional dates are for demonstrations, not actual university deadlines.
 
 ## Browser acceptance walkthrough
 

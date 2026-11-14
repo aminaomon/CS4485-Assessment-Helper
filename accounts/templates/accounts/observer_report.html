@@ -3,9 +3,10 @@
 {% block faculty_content %}
 <div class="page-intro">
   <p class="breadcrumb">Faculty / My observations / Evaluation report</p>
-  <h1>Submit classroom observation</h1>
-  <p>Complete the evaluation criteria, record your observations, and attest that the classroom observation occurred.</p>
+  <h1>{% if existing_report %}Submitted classroom observation{% else %}Submit classroom observation{% endif %}</h1>
+  <p>{% if existing_report %}Your signed evaluation form is saved and visible to the Assessment Committee.{% else %}Complete the evaluation criteria, record your observations, and attest that the classroom observation occurred.{% endif %}</p>
 </div>
+{% if form_deadline.value and not existing_report %}<div class="figma-reminder {% if form_deadline.passed %}overdue{% endif %}"><div><strong>{% if form_deadline.passed %}Evaluation form past due{% else %}Evaluation form due {{ form_deadline.value|date:'F j, Y, g:i A' }}{% endif %}</strong><p>{% if form_deadline.passed %}The deadline was {{ form_deadline.value|date:'F j, Y' }}. You can still submit, and the committee will see it was late.{% else %}Submit the signed form by the committee's evaluation form deadline.{% endif %}</p></div></div>{% endif %}
 <section class="home-card">
   <div class="workflow-section-heading"><div>
     <h2>{{ assessment.faculty.display_name }}</h2>
@@ -14,8 +15,14 @@
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
   {% if existing_report %}
   <p class="workflow-note">A signed observation report has already been saved. You can review its ratings below.</p>
-  <div class="evaluation-review-copy">{% for label, score in existing_report.ratings.items %}<p><strong>{{ label }}:</strong> {{ score }}</p>{% endfor %}<h3>Observer notes</h3><p>{{ existing_report.comments }}</p><p>Signed by {{ existing_report.observer_signature }} on {{ existing_report.observer_signed_at|date:'M j, Y, g:i A T' }}</p>
-  {% if existing_report.evidence %}<a class="text-link" href="{% url 'accounts:download_observation_document' assessment.pk 'report' %}">Download signed observation PDF</a>{% endif %}</div>
+  <div class="evaluation-review-copy">
+    <div><h3>Criterion ratings</h3><dl class="rating-pairs">{% for label, score in existing_report.ratings.items %}<div><dt>{{ label }}</dt><dd>{{ score }}</dd></div>{% endfor %}</dl></div>
+    <div><h3>Observer notes</h3><p class="record-text">{{ existing_report.comments|linebreaksbr }}</p><p class="record-signature">Signed by {{ existing_report.observer_signature }} on {{ existing_report.observer_signed_at|date:'M j, Y, g:i A T' }}</p>
+    {% if existing_report.evidence %}<a class="text-link" href="{% url 'accounts:download_observation_document' assessment.pk 'report' %}">Download signed observation PDF</a>{% endif %}</div>
+  </div>
+  {% elif show_lock %}
+    {% include 'accounts/_form_lock_card.html' %}
+    <a class="secondary-button" href="{% url 'accounts:faculty_my_observations' %}">Back to observations</a>
   {% elif can_submit %}
   <form method="post" enctype="multipart/form-data" class="portal-form">
     {% csrf_token %}
@@ -35,9 +42,6 @@
     <label class="acknowledgment-card"><input type="checkbox" name="sign" required><span>I confirm I observed this class in person, and these ratings and notes reflect my observations.</span></label>
     <div class="dialog-actions"><a class="secondary-button" href="{% url 'accounts:faculty_my_observations' %}">Cancel</a><button class="primary-button" type="submit">Sign and submit evaluation</button></div>
   </form>
-  {% else %}
-    <p class="workflow-note">This report can be submitted when the Assessment Committee confirms the observation is scheduled.</p>
-    <a class="secondary-button" href="{% url 'accounts:faculty_my_observations' %}">Back to observations</a>
   {% endif %}
 </section>
 {% endblock %}

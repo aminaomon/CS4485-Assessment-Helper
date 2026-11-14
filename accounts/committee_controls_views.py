@@ -43,7 +43,7 @@ def edit_deadlines(request, semester_id):
     form = SemesterDeadlinesForm(request.POST or None, instance=semester)
     if request.method == "POST" and form.is_valid():
         form.save()
-        messages.success(request, "Sign-up, observation and feedback deadlines updated.")
+        messages.success(request, "Sign-up, evaluation form and survey deadlines updated.")
         return redirect(reverse("accounts:committee_dashboard") + f"?semester={semester.pk}")
     return render(request, "accounts/management_form.html", {
         "heading": "Evaluation deadlines", "description": f"Semester {semester}",

@@ -75,6 +75,9 @@ def evaluation_document(request, document):
             except StatusTransitionError as exc:
                 context["form_error"] = str(exc)
             else:
+                from .notifications import notify_committee_of_evaluation
+                notify_committee_of_evaluation(assessment, stage="reflection-submitted",
+                                               message=f"{faculty.display_name} submitted their evaluation reflection.")
                 messages.success(request, "Evaluation form submitted.")
                 return redirect("accounts:evaluation_review")
 

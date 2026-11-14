@@ -14,7 +14,9 @@ from .matching import strict_recommendations
 from .models import ObserverOffer, ObserverRequest
 
 
-class CoordinateObserverTests(WorkflowFixtures, TestCase):
+class CoordinateFixtures(WorkflowFixtures):
+    """Taylor's evaluation in candidates_ready with Jordan and five same-course peers as the observer pool."""
+
     def setUp(self):
         Course.objects.filter(pk=self.course.pk).update(
             course_level=3, school="ECS", department="Computer Science",
@@ -54,6 +56,9 @@ class CoordinateObserverTests(WorkflowFixtures, TestCase):
             self.committee, Assessment.objects.get(pk=assessment.pk), "candidates_ready",
         )
         self.url = reverse("accounts:committee_coordinate_observer", args=[self.assessment.pk])
+
+
+class CoordinateObserverTests(CoordinateFixtures, TestCase):
 
     def test_committee_lists_up_to_five_verified_matches_and_sends_multiple_offers(self):
         self.client.force_login(self.committee)

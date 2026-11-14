@@ -1,4 +1,4 @@
-{% load static %}
+{% load static support_contacts %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -43,6 +43,10 @@
           <h1>Faculty profile not linked</h1>
           <p>You are signed in, but this account isn't linked to a faculty record yet. Teaching history and evaluation information will appear after an administrator links your account.</p>
           <div class="state-note">If you believe this is unexpected, contact your Assessment Helper administrator.</div>
+          {% support_contacts as contacts %}{% if contacts %}
+          <div class="state-contacts"><p><strong>Need help now?</strong> An administrator can link your account; the Assessment Committee can answer evaluation questions.</p>
+            <ul>{% for person in contacts %}<li>{{ person.name }} · {{ person.role }} · <a href="mailto:{{ person.email }}?subject=Assessment%20Helper%20account%20not%20linked">{{ person.email }}</a></li>{% endfor %}</ul>
+          </div>{% endif %}
           <form method="post" action="{% url 'accounts:logout' %}">
             {% csrf_token %}
             <button class="secondary-button link-button" type="submit">Return to sign in</button>

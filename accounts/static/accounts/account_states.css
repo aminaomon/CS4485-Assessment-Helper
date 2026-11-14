@@ -58,12 +58,12 @@
   background: #fff;
   padding: 0 14px;
   color: var(--text);
-  outline: none;
   font-size: 14px;
   font-weight: 400;
 }
 
 .field-group input:focus { border-color: var(--primary); }
+.field-group input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 .auth-submit {
   display: flex;
@@ -169,3 +169,6 @@
   .form-actions .primary-button,
   .form-actions .secondary-button { width: 100%; }
 }
+.state-contacts { margin-top: 16px; font-size: 13px; line-height: 1.6; }
+.state-contacts ul { margin: 6px 0 0; padding-left: 18px; }
+.state-contacts a { overflow-wrap: anywhere; }

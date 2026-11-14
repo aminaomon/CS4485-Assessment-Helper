@@ -1,6 +1,7 @@
 .faculty-mobile-nav { display: none; }
 .tone-neutral { background: var(--muted-bg); color: var(--muted); }
 .tone-green { background: var(--green-soft); color: var(--primary); }
+.tone-blue { background: var(--select-soft, #eaf1f8); color: #22476a; }
 .tone-amber { background: var(--active-soft); color: var(--active-text); }
 .tone-rust { background: var(--due-soft); color: var(--due-text); }
 .workflow-section-heading, .dialog-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
@@ -45,8 +46,13 @@
 .workflow-detail-grid .summary-box > p:last-child:not(:first-child) { margin-top: 6px; font-size: 12px; }
 .workflow-note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .dialog-actions { justify-content: flex-end; }
+.evaluation-review-card > form .dialog-actions { margin-top: 24px; padding: 4px 16px 16px 0; }
+.evaluation-review-card > form .dialog-actions .primary-button { padding: 0 22px; }
+.other-invites { margin-top: 4px; }
+.other-invites summary { cursor: pointer; font-size: 14px; font-weight: 500; }
+.other-invites .invite-card { margin-top: 12px; }
 .secondary-button { cursor: pointer; }
-button:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .reference-signup { grid-template-columns: minmax(0, 1.45fr) minmax(280px, .75fr); }
 .reference-signup .signup-form { gap: 24px; }
 .signup-aside { display: flex; flex-direction: column; gap: 24px; min-width: 0; }

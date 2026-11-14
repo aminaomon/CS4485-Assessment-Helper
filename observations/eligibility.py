@@ -132,6 +132,24 @@ def _teaching_decision(candidate_id, assignments, target_org, level, organizatio
     return CandidateDecision(candidate_id, "ineligible", ("no_recent_relevant_teaching",))
 
 
+def load_eligibility_records(observee_ids, candidate_ids, course_ids, *, database=None):
+    """Faculty, courses and teaching history for many eligibility checks, in three queries."""
+    faculty_ids = list(dict.fromkeys([*observee_ids, *candidate_ids]))
+    faculty = Faculty.objects.using(database).in_bulk(faculty_ids)
+    courses = Course.objects.using(database).in_bulk(course_ids)
+    history = defaultdict(list)
+    if candidate_ids:
+        assignments = (
+            TeachingAssignment.objects.using(database)
+            .filter(faculty_id__in=list(dict.fromkeys(candidate_ids)))
+            .select_related("section__course", "section__semester")
+            .order_by("assignment_id")
+        )
+        for assignment in assignments:
+            history[assignment.faculty_id].append(assignment)
+    return faculty, courses, history
+
+
 def assess_observer_eligibility(
     observee: Faculty,
     course: Course,
@@ -139,6 +157,7 @@ def assess_observer_eligibility(
     *,
     as_of: date,
     policy: EligibilityPolicy,
+    records=None,
 ) -> CandidatePoolResult:
     """Return the complete academic result for the supplied candidate pool.
 
@@ -164,23 +183,15 @@ def assess_observer_eligibility(
     course_id = _saved_id(course, Course, database)
     candidate_ids = list(dict.fromkeys(_saved_id(row, Faculty, database) for row in candidates))
 
-    faculty = Faculty.objects.using(database).in_bulk([observee_id, *candidate_ids])
+    if records is None:
+        faculty, courses, history = load_eligibility_records([observee_id], candidate_ids, [course_id], database=database)
+    else:
+        faculty, courses, history = records
     if any(pk not in faculty for pk in [observee_id, *candidate_ids]):
         raise ValueError("An eligibility faculty record no longer exists.")
-    try:
-        selected_course = Course.objects.using(database).get(pk=course_id)
-    except Course.DoesNotExist:
-        raise ValueError("The selected eligibility course no longer exists.") from None
-
-    history = defaultdict(list)
-    assignments = (
-        TeachingAssignment.objects.using(database)
-        .filter(faculty_id__in=candidate_ids)
-        .select_related("section__course", "section__semester")
-        .order_by("assignment_id")
-    )
-    for assignment in assignments:
-        history[assignment.faculty_id].append(assignment)
+    selected_course = courses.get(course_id)
+    if selected_course is None:
+        raise ValueError("The selected eligibility course no longer exists.")
 
     target_org, target_reasons = _target_reasons(faculty[observee_id], selected_course, policy.organization)
     decisions = []

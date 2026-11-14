@@ -1,5 +1,6 @@
 """Backend-connected committee, administration, and supporting screens."""
 import csv
+import re
 from datetime import timedelta
 
 from django.contrib import messages
@@ -7,7 +8,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Max, Q
+from django.db.models import Count, F, Max, Q, TextField
+from django.db.models.functions import Cast
+from django.utils.dateformat import time_format
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -15,7 +18,9 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from courses.models import Course, Section, Semester, TeachingAssignment
-from evaluations.models import Assessment, EvaluationCycle, SurveyConfiguration
+from evaluations.deadlines import deadline_state, form_deadline_passed, semester_deadlines
+from evaluations.models import Assessment, EvaluationCycle, ObservationReport, SurveyConfiguration
+from evaluations.surveys import SURVEY_QUESTIONS, semester_survey_responses, survey_assessments, survey_progress
 from evaluations.metrics import semester_kpis
 from evaluations.cycles import sync_cycles, due_state
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, semester_label
@@ -23,7 +28,7 @@ from evaluations.services import StatusTransitionError, change_assessment_status
 from faculty.models import Faculty
 from observations.models import ObserverRequest, ObserverOffer
 from observations.matching import strict_recommendations
-from observations.invitations import invite_candidates, InvitationError
+from observations.invitations import RELEASABLE_STATUSES, REOPENABLE_OFFER_STATUSES, invite_candidates, release_observer, InvitationError
 from evaluations.authorization import WorkflowDenied
 from observations.services import ObserverRequestError, create_observer_request, recommended_observers, update_observer_request
 
@@ -42,6 +47,15 @@ def _page(request, queryset):
     return page
 
 
+def _table_page(request, rows):
+    """50 rows per page for the committee tracking tables. `rows` is already a list, so this adds no queries."""
+    page = Paginator(rows, 50).get_page(request.GET.get("page"))
+    params = request.GET.copy()
+    params.pop("page", None)
+    page.querystring = params.urlencode()
+    return page
+
+
 def _semester(request):
     form = SemesterFilterForm(request.GET)
     selected = form.cleaned_data.get("semester") if form.is_valid() else None
@@ -53,8 +67,147 @@ def _semester(request):
     return selected, form
 
 
-def _cycle_rows(semester):
-    cycles = EvaluationCycle.objects.filter(semester=semester).select_related("faculty", "semester", "assessment__course")
+CYCLE_STATE_FILTERS = (
+    ("", "All statuses"),
+    ("not_signed_up", "Not signed up"),
+    ("in_progress", "In progress"),
+    ("form_submitted", "Evaluation form submitted"),
+    ("complete", "Complete"),
+    ("attention", "Needs attention / overdue"),
+)
+
+
+def search_terms(request):
+    return " ".join(request.GET.get("q", "").replace("\x00", "").split())[:100]
+
+
+COURSE_CODE = re.compile(r"^([A-Za-z]{2,4})[-_]?(\d{3,4}[A-Za-z]?)$")
+
+
+def search_tokens(query):
+    """Split a query into words, treating a joined class code such as CS3300 or CS-3300 as "CS 3300"."""
+    tokens = []
+    for term in query.split():
+        match = COURSE_CODE.match(term)
+        tokens.extend(match.groups() if match else [term])
+    return tokens
+
+
+def search_text(*parts):
+    """One lowercase line for data-search. Extra spaces are collapsed."""
+    words = []
+    for part in parts:
+        if part is None or part == "":
+            continue
+        words.extend(str(part).replace("\x00", " ").split())
+    return " ".join(words).lower()
+
+
+def course_search_text(course):
+    """Both "cs 3300" and "cs3300", plus the title, so either typing style matches."""
+    if course is None:
+        return ""
+    prefix = (course.subject_prefix or "").strip()
+    number = (course.course_number or "").strip()
+    return search_text(f"{prefix} {number}", f"{prefix}{number}", course.title)
+
+
+def taught_search_text(assignment):
+    section = assignment.section
+    parts = [course_search_text(section.course), section.number, section.class_number]
+    for meeting in section.meetings.all():
+        parts.append(meeting.get_weekday_display())
+        if meeting.start_time:
+            parts.append(time_format(meeting.start_time, "g:i A"))
+        if meeting.end_time:
+            parts.append(time_format(meeting.end_time, "g:i A"))
+    return search_text(*parts)
+
+
+def option_search_text(options):
+    parts = []
+    for option in options or []:
+        if isinstance(option, dict):
+            parts.extend([option.get("date"), option.get("time"), option.get("location")])
+        else:
+            parts.append(option)
+    return search_text(*parts)
+
+
+def live_search_mode(server_filtered, page):
+    """Filter in the browser when every row is on the page. Otherwise fetch the table."""
+    if server_filtered or page.paginator.num_pages > 1:
+        return "fetch"
+    return "client"
+
+
+def cycle_search_filter(query):
+    """Every word must match the faculty name, email, rank, department, or a class this semester.
+
+    The queryset has to be annotated with options_text (the proposed dates and times).
+    Class numbers stay exact, so 9000 does not match 90003. Section numbers are exact too.
+    """
+    condition = Q()
+    for term in search_tokens(query):
+        condition &= (
+            Q(faculty__display_name__icontains=term) | Q(faculty__rank__icontains=term)
+            | Q(faculty__department__icontains=term)
+            | Q(faculty__account_link__account__email__icontains=term)
+            | Q(faculty__account_link__account__username__icontains=term)
+            | Q(assessment__course__subject_prefix__iexact=term)
+            | Q(assessment__course__course_number__icontains=term)
+            | Q(assessment__course__title__icontains=term)
+            | Q(faculty__teaching_assignments__section__course__course_number__icontains=term,
+                faculty__teaching_assignments__section__semester=F("semester"))
+            | Q(faculty__teaching_assignments__section__course__subject_prefix__iexact=term,
+                faculty__teaching_assignments__section__semester=F("semester"))
+            | Q(faculty__teaching_assignments__section__course__title__icontains=term,
+                faculty__teaching_assignments__section__semester=F("semester"))
+            | Q(faculty__teaching_assignments__section__class_number__iexact=term,
+                faculty__teaching_assignments__section__semester=F("semester"))
+            | Q(faculty__teaching_assignments__section__number__iexact=term,
+                faculty__teaching_assignments__section__semester=F("semester"))
+            | Q(options_text__icontains=term)
+        )
+    return condition
+
+
+def _row_state(row):
+    assessment = row["assessment"]
+    if row["cycle"].status == EvaluationCycle.Status.COMPLETE:
+        return "complete"
+    if row["overdue"] or (assessment and assessment.status in ("overdue", "needs_ac")):
+        return "attention"
+    if assessment is None:
+        return "not_signed_up"
+    if row["report"] is not None:
+        return "form_submitted"
+    return "in_progress"
+
+
+def _search_context(request):
+    state = request.GET.get("state", "")
+    return {"query": search_terms(request), "state": state if state in dict(CYCLE_STATE_FILTERS) else "",
+            "state_filters": CYCLE_STATE_FILTERS}
+
+
+def _cycle_rows(semester, query="", state=""):
+    cycles = EvaluationCycle.objects.filter(semester=semester).select_related(
+        "faculty__account_link__account", "semester", "assessment__course")
+    if query:
+        matched = EvaluationCycle.objects.filter(semester=semester).annotate(
+            options_text=Cast("assessment__availability_options", output_field=TextField()),
+        ).filter(cycle_search_filter(query))
+        cycles = cycles.filter(pk__in=matched.values("pk"))
+    reports = {report.assessment_id: report for report in ObservationReport.objects.filter(
+        assessment__cycle__semester=semester).select_related("observer", "assessment__cycle__semester")}
+    # One query for every class taught this semester, grouped by (faculty, course), instead of one per row.
+    taught = {}
+    by_faculty = {}
+    for item in TeachingAssignment.objects.filter(section__semester=semester).select_related(
+            "section__course").prefetch_related("section__meetings"):
+        taught.setdefault((item.faculty_id, item.section.course_id), []).append(item)
+        by_faculty.setdefault(item.faculty_id, []).append(item)
     rows = []
     for cycle in cycles:
         assessment = getattr(cycle, "assessment", None)
@@ -65,21 +218,32 @@ def _cycle_rows(semester):
         else:
             label, tone, next_action = "Not signed up", "neutral", "Complete evaluation sign-up"
         rank_state, _ = due_state(cycle.faculty, cycle.semester)
-        overdue = signup_deadline_state(cycle) == "overdue" or (rank_state == "overdue" and cycle.status != EvaluationCycle.Status.COMPLETE)
+        overdue = signup_deadline_state(cycle, signed_up=assessment is not None) == "overdue" or (rank_state == "overdue" and cycle.status != EvaluationCycle.Status.COMPLETE)
         if overdue:
             label, tone, next_action = ("Sign-up overdue", "rust", "Follow up on missed sign-up") if assessment is None else ("Evaluation overdue", "rust", "Complete or resolve outstanding observation")
         sections = []
         if assessment and assessment.course_id:
-            related = TeachingAssignment.objects.filter(
-                faculty=cycle.faculty,
-                section__course=assessment.course,
-                section__semester=cycle.semester,
-            ).select_related("section").prefetch_related("section__meetings")
-            sections = [{"number": a.section.number, "meetings": list(a.section.meetings.all())} for a in related]
-        link = FacultyAccountLink.objects.select_related("account").filter(faculty=cycle.faculty).first()
-        rows.append({"cycle": cycle, "assessment": assessment, "label": label, "tone": tone,
-                     "next_action": next_action, "overdue": overdue,
-                     "sections": sections, "email": link.account.email if link else ""})
+            sections = [{"number": a.section.number, "meetings": list(a.section.meetings.all())}
+                        for a in taught.get((cycle.faculty_id, assessment.course_id), [])]
+        link = getattr(cycle.faculty, "account_link", None)
+        account = link.account if link else None
+        report = reports.get(assessment.pk) if assessment else None
+        row = {"cycle": cycle, "assessment": assessment, "label": label, "tone": tone,
+               "next_action": next_action, "overdue": overdue, "report": report,
+               "form_late": bool(assessment and report is None and assessment.status in ("observation_scheduled", "form_pending", "signature_pending")
+                                 and form_deadline_passed(cycle.semester)),
+               "sections": sections, "email": account.email if account else ""}
+        row["state"] = _row_state(row)
+        row["search"] = search_text(
+            cycle.faculty.display_name, row["email"], account.username if account else "",
+            cycle.faculty.rank, cycle.faculty.department, label,
+            course_search_text(assessment.course) if assessment and assessment.course_id else "",
+            option_search_text(assessment.availability_options) if assessment else "",
+            *(taught_search_text(item) for item in by_faculty.get(cycle.faculty_id, [])),
+        )
+        if state and row["state"] != state:
+            continue
+        rows.append(row)
     return rows
 
 
@@ -87,36 +251,65 @@ def _cycle_rows(semester):
 def committee_overview(request):
     semester, filter_form = _semester(request)
     rows = _cycle_rows(semester)
+    search = _search_context(request)
+    visible_rows = _cycle_rows(semester, search["query"], search["state"]) if search["query"] or search["state"] else rows
+    page = _table_page(request, visible_rows)
     survey = SurveyConfiguration.objects.filter(semester=semester).first() if semester else None
+    kpis = semester_kpis(semester)
     shortfalls = []
     for row in rows:
         assessment = row["assessment"]
         if assessment and assessment.status in ("signed_up", "candidates_ready", "needs_ac") and assessment.course_id:
-            _, available_count = strict_recommendations(assessment)
+            available_count = kpis["recommendation_counts"][assessment.pk]
             if available_count < 5:
                 shortfalls.append({"assessment": assessment, "available": available_count})
-    return render(request, "accounts/committee_dashboard.html", {
+    context = {
         "selected_semester": semester, "semester_label": semester_label(semester) if semester else "No semester",
-        "filter_form": filter_form, "cycle_rows": rows,
+        "filter_form": filter_form, "cycle_rows": page, "page_obj": page, "match_count": len(visible_rows),
+        "total_rows": len(rows), "live_mode": live_search_mode(bool(search["query"] or search["state"]), page), **search,
         "awaiting_count": sum(row["assessment"] is None and row["cycle"].status != "complete" for row in rows),
         "active_count": sum(row["assessment"] is not None and row["cycle"].status != "complete" and row["assessment"].status != "cancelled" for row in rows),
         "overdue_count": sum(row["overdue"] for row in rows),
         "complete_count": sum(row["cycle"].status == "complete" for row in rows),
-        "survey": survey, "survey_form": SurveyConfigurationForm(instance=survey),
-        "kpis": semester_kpis(semester), "matching_shortfalls": shortfalls,
-    })
+        "survey": survey, "deadlines": semester_deadlines(semester),
+        "submitted_forms": sorted((row for row in rows if row["report"] is not None),
+                                  key=lambda row: row["report"].submitted_at, reverse=True),
+        "survey_count": semester_survey_responses(semester).count() if semester else 0,
+        "kpis": kpis, "matching_shortfalls": shortfalls,
+    }
+    template = "accounts/_cycle_live_results.html" if request.headers.get("X-Live-Search") == "1" else "accounts/committee_dashboard.html"
+    return render(request, template, context)
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
 def committee_cycles(request):
     semester, filter_form = _semester(request)
-    return render(request, "accounts/committee_cycles.html", {"selected_semester": semester, "filter_form": filter_form, "cycle_rows": _cycle_rows(semester)})
+    search = _search_context(request)
+    rows = _cycle_rows(semester, search["query"], search["state"])
+    page = _table_page(request, rows)
+    context = {
+        "selected_semester": semester, "filter_form": filter_form, **search,
+        "cycle_rows": page, "page_obj": page, "match_count": len(rows),
+        "total_rows": EvaluationCycle.objects.filter(semester=semester).count() if semester else 0,
+        "live_mode": live_search_mode(bool(search["query"] or search["state"]), page),
+    }
+    template = "accounts/_cycle_live_results.html" if request.headers.get("X-Live-Search") == "1" else "accounts/committee_cycles.html"
+    return render(request, template, context)
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
 def cycle_edit(request, cycle_id=None):
+    from evaluations.authorization import own_faculty_id
     cycle = get_object_or_404(EvaluationCycle, pk=cycle_id) if cycle_id else None
-    form = CycleRecordForm(request.POST or None, instance=cycle)
+    own = own_faculty_id(request.user)
+    if cycle is not None and own is not None and cycle.faculty_id == own:
+        raise WorkflowDenied("You can't edit your own evaluation cycle. Another committee member will handle it.")
+    initial = {key: request.GET[key] for key in ("faculty", "semester") if cycle is None and request.GET.get(key, "").isdigit()}
+    if initial.get("faculty") or request.GET.get("approve_early") == "1":
+        initial["approve_early"] = True  # Arrived from "Approve early evaluation" on the Faculty members page.
+    form = CycleRecordForm(request.POST or None, instance=cycle, actor=request.user, initial=initial)
+    if request.method == "POST" and form.is_valid() and own is not None and form.cleaned_data["faculty"].pk == own:
+        form.add_error("faculty", "You can't create or move an evaluation cycle onto your own faculty record.")
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "Evaluation cycle saved.")
@@ -136,20 +329,30 @@ def committee_transition(request, assessment_id):
         messages.success(request, "Evaluation status updated.")
         if request.POST.get("status") in (Assessment.Status.CANDIDATES_READY, Assessment.Status.OBSERVATION_SCHEDULED):
             from .notifications import notify_observee
-            notify_observee(assessment, stage=request.POST["status"], message="Your evaluation is ready for the next observation step. Please review your dashboard.")
+            notify_observee(
+                assessment, stage=request.POST["status"],
+                message="Your evaluation is ready for the next observation step. Please review your dashboard.",
+                action_url=reverse("accounts:faculty_dashboard"),
+            )
     return redirect("accounts:committee_cycles")
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
 def committee_coordinate_observer(request, assessment_id):
+    from evaluations.authorization import require_not_own
     assessment = get_object_or_404(Assessment.objects.select_related("faculty", "course"), pk=assessment_id)
+    require_not_own(request.user, assessment)
     if request.method == "POST":
         try:
-            offers = invite_candidates(request.user, assessment, request.POST.getlist("candidate_ids") or [request.POST.get("candidate_id")])
+            chosen = request.POST.getlist("candidate_ids") or [request.POST.get("candidate_id")]
+            offers = invite_candidates(request.user, assessment, chosen)
         except (ObserverRequestError, StatusTransitionError, WorkflowDenied, InvitationError) as exc:
             messages.error(request, str(exc))
         else:
             messages.success(request, f"{len(offers)} observer invitation(s) sent. Faculty can now confirm available times.")
+            skipped = len(set(chosen)) - len(offers)
+            if skipped > 0:
+                messages.info(request, f"{skipped} selected observer(s) already had an open invitation and were skipped.")
             return redirect("accounts:committee_assignments")
         return redirect("accounts:committee_coordinate_observer", assessment.pk)
     return _render_recommendations(request, assessment, read_only=False)
@@ -157,6 +360,10 @@ def committee_coordinate_observer(request, assessment_id):
 
 def _render_recommendations(request, assessment, *, read_only):
     eligible, eligible_count = strict_recommendations(assessment)
+    offers = {offer.candidate_id: offer for offer in assessment.observer_offers.all()}
+    for person in eligible:
+        person.offer = offers.get(person.pk)
+        person.invite_open = person.offer is not None and person.offer.status not in REOPENABLE_OFFER_STATUSES
     return render(request, "accounts/committee_coordinate_observer.html", {
         "assessment": assessment, "eligible": eligible, "eligible_count": eligible_count,
         "can_send": not read_only and assessment.status == Assessment.Status.CANDIDATES_READY,
@@ -179,6 +386,7 @@ def committee_assignments(request):
     offers = ObserverOffer.objects.select_related("assessment__faculty", "assessment__course", "candidate").order_by("-sent_at")
     return render(request, "accounts/committee_assignments.html", {
         "page_obj": _page(request, rows), "candidate_offers": offers,
+        "releasable_statuses": sorted(RELEASABLE_STATUSES),
     })
 
 
@@ -196,6 +404,20 @@ def committee_cancel_request(request, request_id):
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
+@require_POST
+def committee_release_observer(request, assessment_id):
+    """Release the confirmed observer (sick, conflict of interest, no-show) and return the evaluation to matching."""
+    assessment = get_object_or_404(Assessment, pk=assessment_id)
+    try:
+        released = release_observer(request.user, assessment, reason=request.POST.get("reason", ""))
+    except (InvitationError, StatusTransitionError) as exc:
+        messages.error(request, str(exc))
+        return redirect("accounts:committee_assessment_detail", assessment.pk)
+    messages.success(request, f"{released.candidate.display_name} was released. Invite a replacement observer below.")
+    return redirect("accounts:committee_coordinate_observer", assessment.pk)
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
 def committee_reports(request):
     semester, form = _semester(request)
     rows = _cycle_rows(semester)
@@ -203,28 +425,49 @@ def committee_reports(request):
         response = HttpResponse(content_type="text/csv")
         response["Content-Disposition"] = 'attachment; filename="evaluation-report.csv"'
         writer = csv.writer(response)
-        writer.writerow(["Faculty", "Semester", "Course", "Preferred day", "Status", "Next action"])
+        writer.writerow(["Faculty", "Semester", "Course", "Preferred day", "Status", "Next action",
+                         "Evaluation form submitted", "Form late", "Reflection late"])
         for row in rows:
             assessment = row["assessment"]
-            values = [row["cycle"].faculty.display_name, semester_label(row["cycle"].semester), str(assessment.course) if assessment and assessment.course else "", str(assessment.preferred_date or "") if assessment else "", row["label"], row["next_action"]]
+            report = row["report"]
+            values = [row["cycle"].faculty.display_name, semester_label(row["cycle"].semester), str(assessment.course) if assessment and assessment.course else "", str(assessment.preferred_date or "") if assessment else "", row["label"], row["next_action"],
+                      timezone.localtime(report.submitted_at).strftime("%Y-%m-%d") if report else "",
+                      ("Yes" if report.submitted_late else "No") if report else "",
+                      ("Yes" if assessment.reflection_late else "No") if assessment and assessment.acknowledged_at else ""]
             writer.writerow(["'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r", "\n")) else value for value in values])
         return response
-    return render(request, "accounts/committee_reports.html", {"selected_semester": semester, "filter_form": form, "cycle_rows": rows, "kpis": semester_kpis(semester)})
+    page = _table_page(request, rows)
+    return render(request, "accounts/committee_reports.html", {
+        "selected_semester": semester, "filter_form": form, "cycle_rows": page, "page_obj": page,
+        "total_rows": len(rows), "kpis": semester_kpis(semester),
+    })
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
 def survey_edit(request, semester_id):
+    """Survey wording, survey deadline, and every submitted/outstanding response for one semester."""
     semester = get_object_or_404(Semester, pk=semester_id)
     instance = SurveyConfiguration.objects.filter(semester=semester).first()
-    form = SurveyConfigurationForm(request.POST or None, instance=instance)
+    form = SurveyConfigurationForm(request.POST or None, instance=instance, semester=semester)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
-            Semester.objects.select_for_update().get(pk=semester.pk)
-            SurveyConfiguration.objects.update_or_create(semester=semester, defaults={**form.cleaned_data, "updated_by": request.user})
-        messages.success(request, "Survey changes saved.")
-        return redirect(reverse("accounts:committee_dashboard") + f"?semester={semester.pk}")
-    return render(request, "accounts/management_form.html", {"heading": "Manage Survey", "description": semester_label(semester), "form": form, "back_route": "accounts:committee_dashboard"})
-
+            locked = Semester.objects.select_for_update().get(pk=semester.pk)
+            data = {key: (form.cleaned_data[key] or "").strip() for key in ("system_experience", "overall_feedback")}
+            if instance is not None or any(data.values()):
+                SurveyConfiguration.objects.update_or_create(semester=semester, defaults={**data, "updated_by": request.user})
+            locked.survey_deadline = form.cleaned_data["survey_deadline"]
+            locked.save(update_fields=["survey_deadline"])
+        messages.success(request, "Survey wording and deadline saved.")
+        return redirect("accounts:committee_survey", semester_id=semester.pk)
+    responses = list(semester_survey_responses(semester).order_by("-submitted_at"))
+    linked = survey_assessments(responses)
+    progress = survey_progress(semester)
+    return render(request, "accounts/committee_survey.html", {
+        "semester": semester, "semester_label": semester_label(semester), "form": form, "survey": instance,
+        "responses": [{"response": response, "assessment": linked[response.pk]} for response in responses],
+        "outstanding": progress["outstanding"], "progress": progress, "survey_deadline": deadline_state(semester.survey_deadline),
+        "questions": SURVEY_QUESTIONS,
+    })
 
 def _faculty_query(request):
     rows = Faculty.objects.select_related("account_link__account").prefetch_related("teaching_assignments__section__course")

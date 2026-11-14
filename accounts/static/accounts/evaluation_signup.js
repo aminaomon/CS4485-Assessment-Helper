@@ -91,7 +91,12 @@
     selectedPanel.hidden = false;
     selectedDayHeading.textContent = formatLongDate(selectedDay);
     const meetings = (course.meetings || {})[selectedDay] || [];
-    selectedDayCopy.textContent = meetings.length ? 'Choose one or more available class times for this date.' : 'This course is not scheduled to meet on this date.';
+    const remaining = 3 - selectedChoices.length;
+    const full = remaining <= 0;
+    selectedDayCopy.classList.toggle('is-limit', full && meetings.length > 0);
+    if (!meetings.length) selectedDayCopy.textContent = 'This course is not scheduled to meet on this date.';
+    else if (full) selectedDayCopy.textContent = 'You have chosen 3 of 3 times. Remove one (× in the list) to choose a different time.';
+    else selectedDayCopy.textContent = `Choose up to ${remaining} more class time${remaining === 1 ? '' : 's'}. You can propose up to 3 in total.`;
     meetings.forEach(meeting => {
       const choice = {date: selectedDay, time: meeting.time, location: meeting.location};
       const selected = selectedChoices.some(item => choiceKey(item) === choiceKey(choice));
@@ -100,6 +105,8 @@
       button.type = 'button';
       button.className = `meeting-preview meeting-choice${selected ? ' selected' : ''}`;
       button.disabled = disabled;
+      button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      if (disabled) button.title = 'You already chose 3 times. Remove one to choose this time.';
       const time = document.createElement('strong');
       time.textContent = meeting.time;
       const location = document.createElement('p');
@@ -143,7 +150,11 @@
       button.className = 'calendar-day';
       button.disabled = !inRange || submit.dataset.allowed !== 'true';
       button.dataset.date = value;
-      button.classList.toggle('is-selected', selectedDay === value);
+      const chosen = selectedChoices.filter(choice => choice.date === value).length;
+      // Focus (the day being viewed) is a neutral outline; only days holding a chosen time get the "selected" style.
+      button.classList.toggle('is-focused', selectedDay === value);
+      button.classList.toggle('has-choice', chosen > 0);
+      button.setAttribute('aria-label', `${formatLongDate(value)}${chosen ? `, ${chosen} time${chosen === 1 ? '' : 's'} chosen` : ''}`);
       const number = document.createElement('span');
       number.className = 'calendar-day-number';
       number.textContent = String(day);
@@ -154,7 +165,6 @@
         marker.innerHTML = '<span class="calendar-class-dot"></span><span class="calendar-class-label">Class</span>';
         button.append(marker);
       }
-      const chosen = selectedChoices.filter(choice => choice.date === value).length;
       if (chosen) {
         const badge = document.createElement('span');
         badge.className = 'calendar-choice-count';

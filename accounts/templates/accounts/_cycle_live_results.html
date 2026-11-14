@@ -1,0 +1,2 @@
+<p class="record-search-count" aria-live="polite" data-total="{{ total_rows }}"{% if not query and not state %} hidden{% endif %}>Showing {{ match_count }} of {{ total_rows }} records.</p>
+{% include 'accounts/_cycle_records.html' %}

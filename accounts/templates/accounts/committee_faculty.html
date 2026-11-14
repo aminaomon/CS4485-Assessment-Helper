@@ -1,0 +1,16 @@
+{% extends 'accounts/management_base.html' %}
+{% block title %}Faculty members{% endblock %}
+{% block extra_head %}{% include 'accounts/_live_search_assets.html' %}{% endblock %}
+{% block faculty_content %}
+<div class="page-intro"><p class="breadcrumb">Assessment Committee / Faculty members</p><h1>Faculty members</h1><p>Find faculty who are due for evaluation and check where each evaluation stands.</p></div>
+
+<section class="management-cycle-bar">
+  <div><p class="eyebrow">SEMESTER</p><strong>{{ semester_label }}</strong><span>{{ counts.due }} due for evaluation · {{ counts.overdue }} overdue · {{ counts.complete }} complete</span></div>
+  <form class="management-semester-filter" method="get">{{ filter_form.semester }}{% if query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}{% if due %}<input type="hidden" name="due" value="{{ due }}">{% endif %}<button class="secondary-button" type="submit">Apply semester</button></form>
+</section>
+
+<section class="table-card management-tracking-card" data-live-search data-live-mode="{{ live_mode }}">
+  <div class="record-search-heading">{% include 'accounts/_record_search.html' with search_label='Search faculty members' %}</div>
+  <div data-live-results>{% include 'accounts/_faculty_live_results.html' %}</div>
+</section>
+{% endblock %}

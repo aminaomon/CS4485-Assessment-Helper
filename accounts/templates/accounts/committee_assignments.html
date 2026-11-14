@@ -12,7 +12,7 @@
     <tbody>{% for offer in candidate_offers %}
     <tr><td><strong>{{ offer.assessment.faculty.display_name }}</strong><small>{{ offer.assessment.course|default:'Course not selected' }}</small></td>
     <td>{{ offer.candidate.display_name }}</td>
-    <td><span class="status-pill {% if offer.status == 'selected' or offer.status == 'accepted' %}tone-green{% elif offer.status == 'pending' %}tone-amber{% else %}tone-neutral{% endif %}">{{ offer.get_status_display }}</span></td>
+    <td><span class="status-pill {% if offer.status == 'selected' %}tone-green{% elif offer.status == 'accepted' %}tone-blue{% elif offer.status == 'pending' %}tone-amber{% else %}tone-neutral{% endif %}">{{ offer.get_status_display }}</span></td>
     <td>{% if offer.selected_option %}{{ offer.selected_option.date }} · {{ offer.selected_option.time }}{% else %}—{% endif %}</td></tr>
     {% empty %}<tr><td colspan="4">No candidate invitations have been sent.</td></tr>{% endfor %}</tbody>
   </table></div>
@@ -26,7 +26,7 @@
     <tr><td>{{ invitation.assessment.faculty.display_name }}<small>{{ invitation.assessment.course|default:'Course not selected' }}</small></td>
     <td>{{ invitation.candidate.display_name }}</td><td>{{ invitation.get_status_display }}</td>
     <td>{{ invitation.expires_at|date:'M j, Y, g:i A T'|default:'Not set' }}</td>
-    <td>{% if invitation.status == 'pending' %}<form method="post" action="{% url 'accounts:committee_cancel_request' invitation.pk %}">{% csrf_token %}<button class="secondary-button" type="submit">Cancel request</button></form>{% else %}—{% endif %}</td></tr>
+    <td>{% if invitation.status == 'pending' %}<form method="post" action="{% url 'accounts:committee_cancel_request' invitation.pk %}">{% csrf_token %}<button class="secondary-button" type="submit">Cancel request</button></form>{% elif invitation.status == 'accepted' and invitation.assessment.status in releasable_statuses %}<a class="secondary-button" href="{% url 'accounts:committee_assessment_detail' invitation.assessment_id %}#release">Release observer…</a>{% else %}—{% endif %}</td></tr>
     {% empty %}<tr><td colspan="5">No finalized observer requests are recorded.</td></tr>{% endfor %}
     </tbody>
   </table></div>

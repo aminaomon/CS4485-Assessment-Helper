@@ -1,0 +1,4 @@
+/* Let the Manage column actions wrap instead of sitting on one tight line. */
+.manage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.manage-actions form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0; }
+.manage-actions .schedule-action-flag { flex-basis: 100%; margin: 0; }

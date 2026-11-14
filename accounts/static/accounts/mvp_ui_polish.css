@@ -105,3 +105,200 @@
   .invite-form .dialog-actions { justify-content: stretch; }
   .invite-form .dialog-actions button { flex: 1 1 0; min-width: 0; padding: 10px 8px; font-size: 12px; white-space: nowrap; }
 }
+
+/* Tweaks: centre button text. Link-style buttons (<a class="secondary-button">) previously
+   rendered their label at the top of the button instead of vertically centred. */
+.secondary-button, .primary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-align: center; line-height: 1.3; text-decoration: none; }
+.secondary-button { color: var(--text); }
+.observation-record-action .primary-button { width: 100%; padding: 8px 16px; }
+/* Stacked form fields need breathing room outside a card (observer report form). */
+.portal-form { display: flex; flex-direction: column; gap: 18px; }
+.portal-form > h3 { margin: 8px 0 0; font-size: 16px; font-weight: 600; }
+.portal-form > p { margin: -10px 0 0; color: var(--muted); font-size: 13px; }
+.field-help { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.acknowledgment-card { cursor: pointer; }
+/* Section headings with a status pill keep the pill on the right. */
+.section-heading.workflow-section-heading { align-items: flex-start; }
+.section-heading.workflow-section-heading > .status-pill { margin-top: 2px; }
+/* Empty-table messages and empty states read centred. */
+.data-table td.table-empty { padding: 32px 24px; color: var(--muted); text-align: center; }
+.centered-empty { align-items: center; text-align: center; }
+/* Saved observer report: ratings and notes in two tidy panels. */
+.rating-pairs { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.rating-pairs > div { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.rating-pairs > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.rating-pairs dt { color: var(--muted); }
+.rating-pairs dd { margin: 0; font-weight: 600; color: var(--text); }
+.record-text { white-space: normal; overflow-wrap: anywhere; color: var(--text) !important; font-size: 14px !important; line-height: 1.65 !important; }
+.record-signature { margin-top: 12px !important; font-size: 12px !important; }
+.evaluation-document-note { margin-bottom: 4px; }
+
+/* Tweaks: search bars on committee record lists. */
+.record-search-heading { padding: 18px 24px; border-bottom: 1px solid var(--border); background: #fff; }
+.record-search { width: 100%; }
+.record-search-field { position: relative; display: flex; flex: 1 1 320px; min-width: 0; align-items: center; color: var(--muted); }
+.record-search-field svg { position: absolute; left: 12px; pointer-events: none; }
+.record-search-field input { width: 100%; min-height: 42px; padding: 10px 14px 10px 36px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--text); font: inherit; font-size: 14px; }
+.record-search select { min-height: 42px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--text); font: inherit; font-size: 13px; }
+.record-search-field input:focus, .record-search select:focus { outline: 2px solid #9fb8ab; outline-offset: 1px; }
+.record-search-count { margin: 0; padding: 12px 24px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+.course-chip { white-space: nowrap; display: inline-block !important; margin: 0 6px 4px 0 !important; padding: 2px 8px; border-radius: 999px; background: var(--muted-bg); }
+.nav-item .nav-count { margin-left: auto; min-width: 20px; padding: 1px 7px; border-radius: 999px; background: var(--due-soft); color: var(--due-text); font-size: 11px; font-weight: 600; text-align: center; }
+@media (max-width: 600px) {
+  .record-search-heading { padding: 14px 16px; }
+  .record-search > * { flex: 1 1 100%; }
+  .record-search .primary-button { width: 100%; }
+}
+
+/* Tweaks: semester deadlines. */
+.deadline-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.deadline-list li { display: flex; align-items: center; gap: 8px; }
+.deadline-list li > span { min-width: 112px; color: var(--muted); }
+.deadline-list li > strong { font-weight: 500; }
+.deadline-list .status-pill { padding: 1px 8px; font-size: 11px; font-style: normal; }
+.faculty-deadline-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.faculty-deadline-grid small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
+.faculty-deadline-grid .is-passed small { color: var(--due-text); }
+.faculty-deadline-grid .is-soon { color: var(--active-text) !important; }
+.observation-survey-note.is-late, .is-late small { color: var(--due-text) !important; }
+.survey-section-intro { margin: 0 0 12px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+@media (max-width: 600px) { .faculty-deadline-grid { grid-template-columns: 1fr; } }
+
+/* Second-pass polish: keep status labels on one line in tables; balance the report definitions grid. */
+.data-table .status-pill { white-space: nowrap; }
+@media (min-width: 601px) {
+  .committee-report-definitions > div:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
+}
+.committee-faculty-table th, .committee-faculty-table td { padding-left: 16px; padding-right: 16px; }
+.committee-faculty-table .course-chip { display: inline-block; margin: 2px 4px 2px 0; }
+.survey-config-summary .status-pill { white-space: nowrap; flex-shrink: 0; }
+.committee-faculty-table td:nth-child(5) { white-space: nowrap; }
+.committee-faculty-table td:nth-child(6) .text-link { white-space: nowrap; }
+.committee-faculty-table th:nth-child(6) { width: 1%; }
+@media (max-width: 760px) {
+  /* Phones: let record tables scroll sideways instead of squeezing class times one word per line. */
+  .data-table-wrap { overflow-x: auto; }
+  .data-table td:nth-child(2) { min-width: 180px; }
+  .data-table td:first-child { min-width: 170px; }
+}
+
+/* Tweaks: committee evaluation records, surveys and faculty alerts. */
+.record-flag { margin-top: 6px !important; font-weight: 500; }
+.tone-green-text { color: var(--primary) !important; }
+.tone-rust-text { color: var(--due-text) !important; }
+.detail-status { align-self: flex-start; margin-top: 34px; }
+.detail-summary-grid, .signature-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.signature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.detail-summary-grid small, .signature-grid small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.figma-summary.is-late { border-color: #d9b8a4; background: var(--due-soft); }
+.rating-list { display: flex; flex-direction: column; gap: 12px; }
+.rating-row { display: grid; grid-template-columns: minmax(160px, 1.2fr) minmax(120px, 2fr) 56px; align-items: center; gap: 16px; font-size: 13px; }
+.rating-row strong { text-align: right; font-weight: 600; }
+.record-block h3, .evaluation-review-copy h3 { margin: 0 0 8px; font-size: 15px; }
+.evaluation-review-copy .span-two { grid-column: 1 / -1; }
+.survey-response-summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; }
+.survey-response-summary small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.survey-answer-list { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0 0 0 20px; }
+.survey-answer-list li { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.survey-answer-list li:last-child { border-bottom: 0; }
+.survey-question { margin: 0 !important; color: var(--text) !important; font-weight: 500; }
+.survey-question small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.survey-answer { margin: 6px 0 0 !important; color: var(--primary) !important; font-weight: 600; }
+.survey-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.metric-date { font-size: 26px !important; }
+.survey-manage-layout, .contact-layout { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr); gap: 24px; align-items: start; }
+.survey-settings-form, .contact-form { max-width: none; }
+.survey-question-preview ol { display: flex; flex-direction: column; gap: 10px; margin: 0; padding-left: 20px; color: var(--text); font-size: 13px; line-height: 1.5; }
+.survey-question-preview small { display: block; color: var(--muted); font-size: 11px; }
+.contact-history-row { display: flex; flex-direction: column; gap: 4px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.contact-history-row:last-child { border-bottom: 0; }
+.contact-history-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; font-size: 14px; }
+.contact-history-row small { color: var(--muted); font-size: 12px; }
+.committee-reply { padding: 10px 12px; border-radius: 6px; background: var(--green-soft); color: var(--text) !important; font-size: 13px !important; }
+.segmented-filter { display: inline-flex; width: fit-content; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.segmented-filter a { padding: 7px 14px; border-radius: 6px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.segmented-filter a[aria-current="page"] { background: var(--green-soft); color: var(--primary); }
+.alert-list { display: flex; flex-direction: column; gap: 16px; }
+.alert-card h2 { margin-top: 4px !important; }
+.alert-resolve-form { max-width: none; padding-top: 4px; border-top: 1px solid var(--border); }
+.committee-alert-banner { margin-bottom: 4px; }
+@media (max-width: 1100px) {
+  .detail-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .survey-manage-layout, .contact-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .detail-summary-grid, .signature-grid, .survey-metrics { grid-template-columns: 1fr; }
+  .detail-status { margin-top: 0; }
+  .rating-row { grid-template-columns: 1fr 48px; }
+  .rating-row .committee-kpi-progress { grid-column: 1 / -1; grid-row: 2; }
+  .survey-response-summary { flex-direction: column; align-items: stretch; }
+  .segmented-filter { width: 100%; }
+  .segmented-filter a { flex: 1; text-align: center; }
+}
+.faculty-deadline-heading { margin: 4px 0 -4px; }
+.portal-checkbox { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--text); }
+.portal-checkbox input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+.contact-committee-hint { margin-top: 10px !important; color: var(--muted); font-size: 12px; }
+.observation-problem-link { margin-top: 12px; font-size: 12px; }
+.contact-history-title .status-pill { white-space: nowrap; flex-shrink: 0; }
+
+/* Phone header: keep brand, Notifications and the account menu inside the viewport
+   (the 28px desktop padding pushed the account menu half a pixel past the edge at 390px). */
+@media (max-width: 640px) {
+  .app-header { gap: 12px; padding: 0 16px; }
+  .app-header .brand { min-width: 0; }
+  .app-header .header-actions { flex-shrink: 0; gap: 12px; }
+}
+
+/* Committee: release the confirmed observer. */
+.release-observer summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+.release-observer summary small { color: var(--muted); font-size: 12px; }
+.release-observer-form { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.release-observer-form textarea { width: 100%; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font: inherit; }
+.danger-button { border-color: #d9b8ad !important; color: #8a3b24 !important; }
+.danger-button:hover { background: #fbf1ee !important; }
+
+/* Colour language: green = done / success only. Choices use blue; the day being viewed is a neutral outline. */
+:root { --select: #2d5f8b; --select-soft: #eaf1f8; --select-border: #9fbad3; }
+.reference-calendar .calendar-day.is-focused,
+.calendar-day.is-focused, .calendar-day.is-focused:hover { background: #fff; color: var(--text); border-color: var(--border); box-shadow: inset 0 0 0 2px #6f7b74; }
+.calendar-day.is-focused .calendar-day-number { background: transparent; color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1.5px #6f7b74; }
+.reference-calendar .calendar-day.has-choice { background: var(--select-soft); }
+.reference-calendar .calendar-day.has-choice.is-focused { box-shadow: inset 0 0 0 2px var(--select); }
+.calendar-day.has-choice .calendar-day-number { background: var(--select); color: #fff; box-shadow: none; }
+.calendar-choice-count { background: var(--select) !important; }
+.meeting-choice.selected { border-color: var(--select) !important; background: var(--select-soft) !important; box-shadow: inset 0 0 0 1px var(--select); }
+.meeting-choice.selected .meeting-choice-mark { color: var(--select); }
+.meeting-choice:disabled { opacity: .55; background: #f6f7f5; }
+.selected-day-panel > p.is-limit { padding: 8px 10px; border: 1px solid #e6d6bc; border-radius: 6px; background: #fbf6ee; color: #7a5a35; font-weight: 500; }
+
+/* Coordinate observer: room between the times, the rules, and the table. */
+.coordinate-intro { display: flex; flex-direction: column; gap: 20px; padding: 28px 28px 24px; }
+.coordinate-times { display: flex; flex-direction: column; gap: 14px; margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.6; }
+.coordinate-note { margin: 0; max-width: 72ch; color: var(--muted); font-size: 13px; line-height: 1.7; }
+.coordinate-card .workflow-note { margin: 0; }
+.coordinate-card .dialog-actions { display: flex; justify-content: flex-end; align-items: center; gap: 36px; margin: 0; padding: 28px 32px 32px; border-top: 1px solid var(--border); }
+.coordinate-card .slot-list small { margin-top: 10px; }
+.coordinate-card .slot-list small:first-child { margin-top: 0; }
+
+/* Coordinate observer: invitation state under each name. */
+.invite-state { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.invite-state.invite-pending, .invite-state.invite-accepted, .invite-state.invite-selected { color: var(--select); font-weight: 500; }
+
+/* Observer: report a missed observation inline. */
+.observation-problem { margin-top: 12px; }
+.observation-problem summary { cursor: pointer; list-style: none; }
+.observation-problem summary::-webkit-details-marker { display: none; }
+.observation-problem[open] .portal-form { margin: 10px 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+
+/* A form that is being submitted: show it is busy and block repeat clicks visually. */
+form.is-submitting button[type="submit"], form.is-submitting button:not([type]) { opacity: .7; cursor: progress; }
+
+/* Neutral information banner (not green: green means done / success). */
+.workflow-message.info { border-color: var(--select-border); background: var(--select-soft); color: #22476a; }
+.workflow-message.info a { color: inherit; text-decoration: underline; }
+/* "Class" markers on the sign-up calendar are information, not success. */
+.calendar-class-marker { color: #4c5f53 !important; }
+.calendar-class-dot { background: #6f7b74 !important; }
+.draft-restored-note { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; background: var(--select-soft); color: #22476a; font-size: 13px; }
+.tone-blue-text { color: #22476a !important; }

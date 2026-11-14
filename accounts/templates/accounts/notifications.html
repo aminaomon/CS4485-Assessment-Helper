@@ -1,20 +1,29 @@
 {% extends workspace_shell %}
 {% block title %}Notifications{% endblock %}
 {% block faculty_content %}
-<div class="page-intro"><p class="breadcrumb">{{ workspace_label }} / Notifications</p><h1>Your notifications</h1><p>Updates about evaluation deadlines, observer invitations, confirmations and surveys.</p></div>
-<section class="table-card">
-  {% for notice in notifications %}
-    <article class="home-card request-history-row">
-      <div>
-        <strong>{{ notice.title }}</strong>
+<div class="page-intro"><p class="breadcrumb">{{ workspace_label }} / Notifications</p><h1>Your notifications</h1><p>Updates about evaluation deadlines, observer invitations, confirmations and surveys. Opening this page marks them as read.</p></div>
+<section class="notice-list">
+  {% for group in notice_groups %}
+  <h2 class="notice-day">{{ group.label }}</h2>
+  {% for notice in group.notices %}
+    <article class="notice-row request-history-row{% if notice.is_new %} notice-new{% endif %}">
+      <span class="notice-dot" aria-hidden="true"></span>
+      <div class="notice-copy">
+        <div class="notice-heading">
+          <strong>{{ notice.title }}</strong>
+          {% if notice.is_new %}<span class="status-pill notice-new-pill">New</span>
+          {% elif notice.read_at %}<span class="status-pill tone-neutral">Read</span>{% endif %}
+        </div>
         <p>{{ notice.message }}</p>
         <small>{{ notice.created_at|date:'M j, Y, g:i A T' }}</small>
-        {% if notice.action_url %}<p><a class="text-link" href="{{ notice.action_url }}">Open related workflow →</a></p>{% endif %}
       </div>
-      {% if notice.read_at %}<span class="status-pill tone-neutral">Read</span>{% else %}
-      <form method="post" action="{% url 'accounts:notification_read' notice.pk %}">{% csrf_token %}<button class="secondary-button" type="submit">Mark read</button></form>
+      {% if notice.action_url %}
+        <a class="notice-open" href="{% url 'accounts:notification_open' notice.pk %}">Open</a>
+      {% elif not notice.is_new %}
+        <form method="post" action="{% url 'accounts:notification_read' notice.pk %}">{% csrf_token %}<button class="secondary-button" type="submit">Mark read</button></form>
       {% endif %}
     </article>
+  {% endfor %}
   {% empty %}<div class="home-card request-empty"><strong>You're all caught up</strong><p>New workflow notifications will appear here.</p></div>{% endfor %}
 </section>
 {% endblock %}

@@ -1,0 +1,23 @@
+{% extends 'accounts/management_base.html' %}
+{% load tz %}
+{% block title %}Survey response{% endblock %}
+{% block faculty_content %}
+<div class="workflow-section-heading">
+  <div class="page-intro"><p class="breadcrumb">Assessment Committee / {% if semester %}<a href="{% url 'accounts:committee_survey' semester.pk %}">Manage survey</a>{% else %}Surveys{% endif %} / Response</p><h1>Survey from {{ response.faculty.display_name }}</h1><p>{{ response.get_role_display }} survey · submitted {{ response.submitted_at|localtime|date:'F j, Y, g:i A T' }}</p></div>
+  {% if assessment %}<a class="secondary-button" href="{% url 'accounts:committee_assessment_detail' assessment.pk %}">View evaluation record</a>{% endif %}
+</div>
+{% if assessment %}
+<section class="detail-summary-grid">
+  <div class="figma-summary"><span>OBSERVEE</span><strong>{{ assessment.faculty.display_name }}</strong></div>
+  <div class="figma-summary"><span>COURSE</span><strong>{{ assessment.course|default:'—' }}</strong></div>
+  <div class="figma-summary"><span>SEMESTER</span><strong>{{ semester_label }}</strong></div>
+  <div class="figma-summary"><span>RESPONDENT ROLE</span><strong>{{ response.get_role_display }}</strong></div>
+</section>
+{% endif %}
+<section class="home-card">
+  <div class="workflow-section-heading"><div><p class="eyebrow">ANSWERS</p><h2>Observation survey</h2></div></div>
+  <ol class="survey-answer-list">{% for row in answers %}
+    <li><p class="survey-question">{{ row.question }}{% if row.scale %}<small>{{ row.scale }}</small>{% endif %}</p><p class="survey-answer">{{ row.answer|default:'No answer'|linebreaksbr }}</p></li>
+  {% endfor %}</ol>
+</section>
+{% endblock %}

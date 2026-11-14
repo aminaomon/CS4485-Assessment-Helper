@@ -1,6 +1,6 @@
 """Course offerings, recurring meetings and explicit faculty teaching links."""
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
@@ -47,6 +47,10 @@ def _aware_instant(value, field):
         raise ValidationError({field: "Use a timezone-aware timestamp."})
 
 
+# Deadlines must fall within this many days of the semester (catches typos such as 2020 or 2031).
+DEADLINE_SLACK_DAYS = 120
+
+
 class Semester(models.Model):
     semester_id = models.BigAutoField(primary_key=True)
     code = models.CharField(max_length=20, unique=True)
@@ -54,7 +58,9 @@ class Semester(models.Model):
     ends_on = models.DateField()
     signup_deadline = models.DateTimeField(null=True, blank=True)
     observation_deadline = models.DateTimeField(null=True, blank=True)
+    # Shown to faculty as the "evaluation form submission deadline".
     feedback_deadline = models.DateTimeField(null=True, blank=True)
+    survey_deadline = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "semester"
@@ -78,10 +84,37 @@ class Semester(models.Model):
         _aware_instant(self.signup_deadline, "signup_deadline")
         _aware_instant(self.observation_deadline, "observation_deadline")
         _aware_instant(self.feedback_deadline, "feedback_deadline")
-        if self.signup_deadline and self.observation_deadline and self.observation_deadline <= self.signup_deadline:
-            raise ValidationError({"observation_deadline": "Observation deadline must follow sign-up deadline."})
-        if self.observation_deadline and self.feedback_deadline and self.feedback_deadline <= self.observation_deadline:
-            raise ValidationError({"feedback_deadline": "Feedback deadline must follow observation deadline."})
+        _aware_instant(self.survey_deadline, "survey_deadline")
+        # Report every problem at once instead of one per save.
+        errors = {}
+
+        def add(field, message):
+            errors.setdefault(field, []).append(message)
+
+        signup, observation, feedback, survey = (
+            self.signup_deadline, self.observation_deadline, self.feedback_deadline, self.survey_deadline)
+        if signup and observation and observation <= signup:
+            add("observation_deadline", "Observation deadline must follow sign-up deadline.")
+        if observation and feedback and feedback <= observation:
+            add("feedback_deadline", "Evaluation form deadline must follow observation deadline.")
+        if signup and feedback and feedback <= signup:
+            add("feedback_deadline", "Evaluation form deadline must follow sign-up deadline.")
+        if signup and survey and survey <= signup:
+            add("survey_deadline", "Survey deadline must follow sign-up deadline.")
+        if observation and survey and survey <= observation:
+            add("survey_deadline", "Survey deadline must follow the observation deadline, when surveys open.")
+        if feedback and survey and survey < feedback:
+            add("survey_deadline", "Survey deadline must be on or after the evaluation form deadline.")
+        if isinstance(self.starts_on, date) and isinstance(self.ends_on, date):
+            earliest = self.starts_on - timedelta(days=DEADLINE_SLACK_DAYS)
+            latest = self.ends_on + timedelta(days=DEADLINE_SLACK_DAYS)
+            for field, value in (("signup_deadline", signup), ("observation_deadline", observation),
+                                 ("feedback_deadline", feedback), ("survey_deadline", survey)):
+                if isinstance(value, datetime) and django_timezone.is_aware(value) and not earliest <= django_timezone.localdate(value) <= latest:
+                    add(field, f"Choose a date between {earliest:%B %-d, %Y} and {latest:%B %-d, %Y} "
+                               f"(within {DEADLINE_SLACK_DAYS} days of this semester).")
+        if errors:
+            raise ValidationError(errors)
 
     def __str__(self):
         return self.code

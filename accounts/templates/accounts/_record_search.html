@@ -1,0 +1,13 @@
+{# Search bar shared by committee record lists. Expects query, and optionally state/state_filters or due/due_filters. #}
+<form method="get" class="filter-bar record-search" role="search" aria-label="{{ search_label|default:'Search faculty records' }}">
+  {% if selected_semester %}<input type="hidden" name="semester" value="{{ selected_semester.pk }}">{% endif %}
+  <label class="record-search-field"><span class="sr-only">{{ search_label|default:'Search faculty records' }}</span>
+    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="m12.2 12.2 3.6 3.6"/></svg>
+    <input type="search" name="q" value="{{ query }}" maxlength="100" placeholder="{{ search_placeholder|default:'Search name, email, position, class (CS 3300) or class number' }}">
+    <button type="button" class="search-clear" hidden aria-label="Clear search">×</button>
+  </label>
+  {% if state_filters %}<select name="state" aria-label="Filter by status">{% for value, text in state_filters %}<option value="{{ value }}" {% if value == state %}selected{% endif %}>{{ text }}</option>{% endfor %}</select>{% endif %}
+  {% if due_filters %}<select name="due" aria-label="Filter by evaluation due status">{% for value, text in due_filters %}<option value="{{ value }}" {% if value == due %}selected{% endif %}>{{ text }}</option>{% endfor %}</select>{% endif %}
+  <button class="primary-button search-submit" type="submit">Search</button>
+  {% if query or state or due %}<a class="text-link" href="?{% if selected_semester %}semester={{ selected_semester.pk }}{% endif %}">Clear</a>{% endif %}
+</form>

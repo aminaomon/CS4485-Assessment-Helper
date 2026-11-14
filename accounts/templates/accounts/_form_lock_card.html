@@ -1,0 +1,18 @@
+<div class="form-lock-card" role="status">
+  <svg class="form-lock-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"></rect>
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"></path>
+  </svg>
+  <div>
+    <strong>Evaluation form locked</strong>
+    {% if waiting_for_committee %}
+      <p>Waiting for the Assessment Committee to confirm the observation schedule.</p>
+      {% if observation_date %}<p>Confirmed observation date: {{ observation_date|date:'l, M j, Y' }}</p>{% endif %}
+    {% elif form_opens_on %}
+      <p>Opens {{ form_opens_on|date:'l, M j, Y' }}</p>
+      {% if days_until_open %}<p>in {{ days_until_open }} day{{ days_until_open|pluralize }}</p>{% endif %}
+    {% else %}
+      <p>This report can be submitted when the Assessment Committee confirms the observation is scheduled.</p>
+    {% endif %}
+  </div>
+</div>

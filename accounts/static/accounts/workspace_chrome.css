@@ -1,0 +1,80 @@
+/* Observation requests: own evaluation, then invitations to observe someone else. */
+.observation-lanes { display: flex; flex-direction: column; gap: 40px; }
+.observation-lane .invite-section-heading { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+
+/* Home observation card stacks on a phone so the review button is not squeezed beside the title. */
+@media (max-width: 480px) {
+  .observation-card .request-preview { align-items: stretch; }
+  .observation-card .request-preview .secondary-button { width: 100%; }
+}
+
+/* Unread notifications: light green until every notice is marked read. White again when the count is zero. */
+.notif-button.has-unread { background: #d9f99d; border-color: #65a30d; color: #1a2e05; font-weight: 600; animation: notif-pulse 1.2s ease-out 1; }
+.notif-button.has-unread:hover { background: #bef264; }
+.notif-button .notif-count { display: inline-block; min-width: 1.4em; padding: 0 .4em; margin-left: .35em; border-radius: 999px; background: #3f6212; color: #fff; font-size: .8em; text-align: center; }
+@keyframes notif-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(101, 163, 13, .45); }
+  100% { box-shadow: 0 0 0 8px rgba(101, 163, 13, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notif-button.has-unread { animation: none; }
+}
+@media (max-width: 480px) {
+  .header-actions { gap: 12px; }
+  .notif-button { padding: 0 10px; }
+}
+
+/* Inbox rows. New ones keep the green until the next load, then they match the read rows. */
+.notice-list { display: flex; flex-direction: column; gap: 12px; }
+.notice-day { margin: 12px 0 0; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.notice-list > .notice-day:first-child { margin-top: 0; }
+.notice-list .notice-row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  padding: 16px 18px;
+  box-shadow: 0 1px 2px rgba(35, 53, 45, .05);
+  text-align: left;
+}
+.notice-dot { width: 10px; height: 10px; border-radius: 999px; background: #c5d0c8; }
+.notice-copy { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.notice-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.notice-list .notice-copy strong { font-size: 15px; font-weight: 600; }
+.notice-list .notice-copy p { margin: 0; color: var(--text); font-size: 14px; line-height: 1.45; }
+.notice-list .notice-copy small { color: var(--muted); font-size: 12px; }
+.notice-open {
+  display: inline-flex;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #fff;
+  padding: 0 14px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.notice-list .notice-row.notice-new {
+  border-color: #65a30d;
+  background: #d9f99d;
+  color: #1a2e05;
+  box-shadow: inset 4px 0 0 #65a30d;
+}
+.notice-list .notice-row.notice-new .notice-dot { background: #3f6212; box-shadow: 0 0 0 4px rgba(63, 98, 18, .18); }
+.notice-list .notice-row.notice-new .notice-copy p,
+.notice-list .notice-row.notice-new .notice-copy small,
+.notice-list .notice-row.notice-new .notice-copy strong { color: #1a2e05; }
+.notice-list .notice-row.notice-new .notice-open { border-color: #3f6212; background: #3f6212; color: #fff; }
+.notice-new-pill { background: #3f6212; color: #fff; }
+@media (max-width: 480px) {
+  .notice-list .notice-row { grid-template-columns: 10px minmax(0, 1fr); }
+  .notice-list .notice-open,
+  .notice-list .notice-row form { grid-column: 1 / -1; }
+  .notice-list .notice-open { width: 100%; }
+}

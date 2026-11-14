@@ -35,6 +35,23 @@ def reference_time(at=None):
     return at
 
 
+def _no_cycle_reason(today):
+    """Say which semester is (or isn't) in session, so the page never looks empty between terms."""
+    from courses.models import Semester
+    current = Semester.objects.filter(starts_on__lte=today, ends_on__gte=today).order_by("-starts_on").first()
+    if current is not None:
+        return (f"You don't have an evaluation cycle in {current.code}. If you expected one, "
+                "contact the Assessment Committee.")
+    previous = Semester.objects.filter(ends_on__lt=today).order_by("-ends_on").first()
+    upcoming = Semester.objects.filter(starts_on__gt=today).order_by("starts_on").first()
+    parts = ["No semester is in session today."]
+    if previous is not None:
+        parts.append(f"{previous.code} ended on {previous.ends_on:%B %-d, %Y}.")
+    if upcoming is not None:
+        parts.append(f"{upcoming.code} starts on {upcoming.starts_on:%B %-d, %Y}; sign-up opens once your cycle is created.")
+    return " ".join(parts)
+
+
 def evaluation_eligibility(faculty, *, at=None):
     """The existing current-semester cycle is authoritative for eligibility.
 
@@ -56,7 +73,7 @@ def evaluation_eligibility(faculty, *, at=None):
         .first()
     )
     if cycle is None:
-        return EligibilityDecision(False, "No evaluation cycle is open for the current semester.")
+        return EligibilityDecision(False, _no_cycle_reason(today))
     if cycle.status == EvaluationCycle.Status.COMPLETE:
         return EligibilityDecision(False, "This evaluation cycle is already complete.", cycle)
     if cycle.status not in (EvaluationCycle.Status.DUE, EvaluationCycle.Status.ACTIVE):
@@ -64,8 +81,8 @@ def evaluation_eligibility(faculty, *, at=None):
     last = faculty.last_completed_evaluation
     from .cycles import next_due_date
     due = next_due_date(faculty)
-    if due is not None and due > cycle.semester.ends_on:
-        return EligibilityDecision(False, f"You are not yet due; your next evaluation is due in {due:%B %Y}.", cycle)
+    if due is not None and due > cycle.semester.ends_on and cycle.early_approved_at is None:
+        return EligibilityDecision(False, f"You are not yet due; your next evaluation is due in {due:%B %Y}. Contact the Assessment Committee if you need an early evaluation.", cycle)
     if cycle.semester.signup_deadline is not None and instant > cycle.semester.signup_deadline:
         return EligibilityDecision(False, "The sign-up deadline for this semester has passed.", cycle)
     return EligibilityDecision(True, "", cycle)
@@ -74,7 +91,7 @@ def evaluation_eligibility(faculty, *, at=None):
 SIGNUP_DUE_SOON_DAYS = 3
 
 
-def signup_deadline_state(cycle, *, at=None):
+def signup_deadline_state(cycle, *, at=None, signed_up=None):
     """Deadline state for reminders and committee reporting.
 
     Returns one of: none (no cycle/deadline), closed (cycle complete),
@@ -85,7 +102,8 @@ def signup_deadline_state(cycle, *, at=None):
         return "none"
     if cycle.status == EvaluationCycle.Status.COMPLETE:
         return "closed"
-    if Assessment.objects.filter(cycle=cycle).exists():
+    # Callers that already loaded the assessment pass signed_up to skip the lookup.
+    if signed_up if signed_up is not None else Assessment.objects.filter(cycle=cycle).exists():
         return "signed_up"
     deadline = cycle.semester.signup_deadline
     if deadline is None:
@@ -114,6 +132,18 @@ def positive_id(value, message):
     return parsed
 
 
+def _meeting_started(meeting, instant):
+    """True once a meeting with a known start time has begun today (in the meeting's own time zone)."""
+    if not meeting.start_time:
+        return False
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    try:
+        zone = ZoneInfo(meeting.timezone) if meeting.timezone else timezone.get_current_timezone()
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = timezone.get_current_timezone()
+    return timezone.localtime(instant, zone).time() >= meeting.start_time
+
+
 def course_signup_options(faculty, cycle, *, at=None):
     """Owned current-term courses and upcoming dates from their recurring meetings."""
     today = timezone.localdate(reference_time(at))
@@ -136,6 +166,8 @@ def course_signup_options(faculty, cycle, *, at=None):
             first = max(today, cycle.semester.starts_on, meeting.starts_on or cycle.semester.starts_on)
             last = min(cycle.semester.ends_on, meeting.ends_on or cycle.semester.ends_on)
             first += timedelta(days=(weekdays[meeting.weekday] - first.weekday()) % 7)
+            if first == today and _meeting_started(meeting, reference_time(at)):
+                first += timedelta(days=7)  # Today's class already began; it can't be observed any more.
             while first <= last:
                 key = first.isoformat()
                 option["dates"].add(key)

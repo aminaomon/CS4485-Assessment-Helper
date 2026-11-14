@@ -1,6 +1,7 @@
 """Signed observer reports with an auditable end-to-end completion path."""
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
 
 from .authorization import WorkflowDenied, require_faculty, require_owner
@@ -31,6 +32,24 @@ def validate_pdf(upload):
     return upload
 
 
+def confirmed_observation_date(assessment):
+    """The date of the observee's proposed time that the confirmed observer accepted (None if unknown)."""
+    from datetime import date
+
+    request = assessment.observer_requests.filter(status="accepted").only("selected_option").first()
+    option = request.selected_option if request else None
+    try:
+        return date.fromisoformat(str(option["date"])) if isinstance(option, dict) and option.get("date") else None
+    except ValueError:
+        return None
+
+
+def observation_not_yet_held(assessment, *, today=None):
+    """True while the confirmed observation date is still in the future (the form attests it took place)."""
+    held_on = confirmed_observation_date(assessment)
+    return held_on is not None and held_on > (today or timezone.localdate())
+
+
 @transaction.atomic
 def submit_observation(user, assessment, *, ratings, comments, signature, evidence=None):
     faculty = require_faculty(user)
@@ -42,6 +61,10 @@ def submit_observation(user, assessment, *, ratings, comments, signature, eviden
         raise WorkflowDenied("Only the confirmed observer can submit this evaluation.")
     if ObservationReport.objects.filter(assessment=current).exists():
         raise ObservationError("An observation report was already submitted.")
+    if observation_not_yet_held(current):
+        raise ObservationError(
+            f"The observation is scheduled for {confirmed_observation_date(current):%B %-d, %Y}. "
+            "Submit the evaluation form on or after that date.")
     labels, maximum = _template(current)
     try:
         values = {label: int(ratings[label]) for label in labels}
@@ -60,8 +83,12 @@ def submit_observation(user, assessment, *, ratings, comments, signature, eviden
         observer_signature=faculty.display_name, observer_signed_at=timezone.now(), evidence=evidence,
     )
     _transition_locked(current, Assessment.Status.FORM_PENDING)
-    from accounts.notifications import notify_observee
-    notify_observee(current, stage="observer-report-submitted", message="Your observer submitted the signed classroom evaluation. Please review and complete your reflection.")
+    from accounts.notifications import notify_committee_of_evaluation, notify_observee
+    notify_observee(current, stage="observer-report-submitted",
+                    message="Your observer submitted the signed classroom evaluation. Please review and complete your reflection.",
+                    action_url=reverse("accounts:evaluation_form"))
+    notify_committee_of_evaluation(current, stage="observer-report-submitted",
+                                   message=f"{faculty.display_name} submitted the signed evaluation form for {current.faculty.display_name}. It is ready to view.")
     return report
 
 
@@ -91,7 +118,14 @@ def acknowledge_observation(user, assessment, *, signature):
     cycle.save(update_fields=["status"])
     faculty.last_completed_evaluation = timezone.localdate()
     faculty.save(update_fields=["last_completed_evaluation"])
-    from accounts.notifications import notify_observee, notify_observer
-    notify_observee(current, stage="complete-survey", message="Your evaluation is complete. Please submit the post-observation survey.")
-    notify_observer(report.observer, current, stage="complete-survey", message="The evaluation you observed is complete. Please submit your post-observation survey.")
+    from accounts.notifications import notify_committee_of_evaluation, notify_observee, notify_observer, survey_due_suffix
+    due = survey_due_suffix(cycle.semester)
+    notify_committee_of_evaluation(current, stage="acknowledged",
+                                   message=f"{faculty.display_name} reviewed and signed their evaluation. The completed evaluation form is ready to view.")
+    notify_observee(current, stage="complete-survey",
+                    message=f"Your evaluation is complete. Please submit the post-observation survey.{due}",
+                    action_url=reverse("accounts:faculty_my_evaluations"))
+    notify_observer(report.observer, current, stage="complete-survey",
+                    message=f"The evaluation you observed is complete. Please submit your post-observation survey.{due}",
+                    action_url=reverse("accounts:faculty_my_observations"))
     return report

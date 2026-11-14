@@ -11,10 +11,10 @@ from django.views.decorators.http import require_POST
 from courses.models import TeachingAssignment
 from evaluations.authorization import require_request_actor, WorkflowDenied
 from evaluations.models import Assessment, EvaluationCycle
-from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, incoming_observer_requests, semester_label as _semester_label
+from evaluations.presentation import STATUS_COPY, candidate_observation_offers, faculty_evaluation_summary, incoming_observer_requests, semester_label as _semester_label
 from evaluations.services import EnrollmentError, StatusTransitionError, course_signup_options, enroll, evaluation_eligibility, signup_deadline_state
 from observations.models import ObserverRequest, ObserverOffer
-from observations.invitations import respond_to_offer, choose_confirmed_observer, invite_candidates, InvitationError
+from observations.invitations import AlreadyAnswered, respond_to_offer, choose_confirmed_observer, invite_candidates, InvitationError
 from observations.matching import strict_recommendations, available_options
 from observations.services import ObserverRequestError, list_observer_requests, update_observer_request
 
@@ -133,7 +133,12 @@ def faculty_dashboard(request):
         )
     context["faculty_page"] = "home"
     context["evaluation_summary"] = faculty_evaluation_summary(context["faculty"])
-    context["incoming_requests"] = [row for row in incoming_observer_requests(context["faculty"]) if row["can_decline"]]
+    offers = candidate_observation_offers(context["faculty"])
+    legacy = [row for row in incoming_observer_requests(context["faculty"]) if row["can_decline"]]
+    context["home_offer"] = offers[0] if offers else None
+    shown = 1 if offers or legacy else 0
+    context["home_offer_more"] = len(offers) + len(legacy) - shown
+    context["incoming_requests"] = legacy
     return render(request, "accounts/faculty_dashboard.html", context)
 
 
@@ -231,9 +236,7 @@ def faculty_observation_requests(request):
          "can_cancel": row["status"] == ObserverRequest.Status.PENDING and summary["status"] == Assessment.Status.REQUESTED}
         for row in history
     ]
-    candidate_offers = list(ObserverOffer.objects.filter(
-        candidate=context["faculty"], status__in=["pending", "accepted"]
-    ).select_related("assessment__faculty", "assessment__course", "assessment__cycle__semester").order_by("-sent_at"))
+    candidate_offers = candidate_observation_offers(context["faculty"])
     for offer in candidate_offers:
         verified = available_options(offer.assessment, context["faculty"]) if offer.status == ObserverOffer.Status.PENDING else []
         offer.available_choices = [
@@ -246,7 +249,11 @@ def faculty_observation_requests(request):
     context["accepted_offers"] = [offer for offer in candidate_offers if offer.status == ObserverOffer.Status.ACCEPTED]
     context["legacy_pending_requests"] = [item for item in context["incoming_requests"] if not item["accepted"]]
     context["legacy_accepted_requests"] = [item for item in context["incoming_requests"] if item["accepted"]]
-    context["own_offers"] = ObserverOffer.objects.filter(assessment__faculty=context["faculty"]).select_related("candidate").order_by("-sent_at")
+    own_offers = ObserverOffer.objects.filter(assessment__faculty=context["faculty"]).select_related("candidate", "assessment").order_by("-sent_at")
+    selected_offer = own_offers.filter(status=ObserverOffer.Status.SELECTED).first()
+    context["own_offers"] = own_offers
+    context["selected_offer"] = selected_offer
+    context["other_offers"] = own_offers if selected_offer is None else own_offers.exclude(pk=selected_offer.pk)
     return render(request, "accounts/faculty_observation_requests.html", context)
 
 
@@ -324,6 +331,8 @@ def faculty_offer_response(request, offer_id):
     offer = get_object_or_404(ObserverOffer, pk=offer_id)
     try:
         respond_to_offer(request.user, offer, request.POST.get("response"), request.POST.get("option_index"))
+    except AlreadyAnswered as exc:
+        messages.info(request, str(exc))
     except (InvitationError, WorkflowDenied) as exc:
         messages.error(request, str(exc))
     else:
@@ -337,6 +346,8 @@ def faculty_select_observer(request, offer_id):
     offer = get_object_or_404(ObserverOffer, pk=offer_id)
     try:
         choose_confirmed_observer(request.user, offer)
+    except AlreadyAnswered as exc:
+        messages.info(request, str(exc))
     except (InvitationError, WorkflowDenied, StatusTransitionError) as exc:
         messages.error(request, str(exc))
     else:
@@ -364,7 +375,9 @@ def faculty_invite_observers(request):
             messages.success(request, f"Invitations sent to {len(offers)} selected observer(s).")
             return redirect("accounts:faculty_observation_requests")
     eligible, eligible_count = strict_recommendations(assessment)
-    already_invited = set(assessment.observer_offers.values_list("candidate_id", flat=True))
+    # Open invitations and people who declined are not offered again from the observee's page; observers who were
+    # not selected (or were released) can be invited again.
+    already_invited = set(assessment.observer_offers.exclude(status=ObserverOffer.Status.WITHDRAWN).values_list("candidate_id", flat=True))
     return render(request, "accounts/faculty_invite_observers.html", {
         "faculty": faculty,
         "faculty_initials": "".join(part[0] for part in faculty.display_name.split()[:2]).upper(),

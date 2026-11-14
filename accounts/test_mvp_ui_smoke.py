@@ -61,14 +61,14 @@ class MvpUiSmokeTests(WorkflowFixtures, TestCase):
                 response = self.client.get(reverse("accounts:" + name))
                 self.assertEqual(response.status_code, 200)
 
-    def test_committee_overview_and_reports_share_six_balanced_kpi_cards(self):
+    def test_committee_overview_and_reports_share_seven_balanced_kpi_cards(self):
         self.client.force_login(self.committee)
         for name in ("committee_dashboard", "committee_reports"):
             with self.subTest(name=name):
                 response = self.client.get(reverse("accounts:" + name))
                 self.assertEqual(response.status_code, 200)
                 self.assertContains(response, 'class="committee-kpi-grid"')
-                self.assertContains(response, 'class="committee-kpi-card', count=6)
+                self.assertContains(response, 'class="committee-kpi-card', count=7)
                 self.assertContains(response, "Recommendation sufficiency")
                 self.assertContains(response, "Missing observations")
         report = self.client.get(reverse("accounts:committee_reports"))

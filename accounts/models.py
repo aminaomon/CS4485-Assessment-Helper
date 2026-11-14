@@ -83,3 +83,42 @@ class WorkflowNotification(models.Model):
 
     def __str__(self):
         return f"{self.recipient_id}: {self.title}"
+
+
+class CommitteeAlert(models.Model):
+    """A faculty member's message to the Assessment Committee, sent from the portal at any time."""
+
+    class Category(models.TextChoices):
+        OBSERVATION_NOT_HELD = "observation_not_held", "Observation did not take place"
+        SCHEDULING = "scheduling", "Scheduling or observer problem"
+        FORM_OR_SURVEY = "form_or_survey", "Evaluation form or survey problem"
+        DEADLINE = "deadline", "Deadline question or extension request"
+        OTHER = "other", "Other question for the committee"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        RESOLVED = "resolved", "Resolved"
+
+    submitted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="committee_alerts")
+    faculty = models.ForeignKey("faculty.Faculty", on_delete=models.PROTECT, related_name="committee_alerts")
+    assessment = models.ForeignKey(
+        "evaluations.Assessment", on_delete=models.SET_NULL, null=True, blank=True, related_name="committee_alerts",
+    )
+    category = models.CharField(max_length=32, choices=Category.choices)
+    subject = models.CharField(max_length=160)
+    message = models.TextField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN)
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="resolved_committee_alerts",
+    )
+    committee_note = models.TextField(blank=True)
+
+    class Meta:
+        db_table = "committee_alert"
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["status", "created_at"])]
+
+    def __str__(self):
+        return f"{self.faculty}: {self.subject}"
