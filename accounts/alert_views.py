@@ -53,10 +53,12 @@ DUPLICATE_MESSAGE = "The committee already has this message (sent a few minutes 
 
 def notify_committee_of_alert(alert, *, email=True):
     """In-app notice for every active committee member; email follows when an address is on file."""
+    cycle = alert.assessment.cycle if alert.assessment_id else None
     return notify_committee(
         key=f"committee-alert:{alert.pk}", title=f"Faculty alert: {alert.get_category_display()}",
         message=f"{alert.faculty.display_name} wrote: {alert.subject}\n\n{alert.message}",
         action_url=reverse("accounts:committee_alerts") + f"#alert-{alert.pk}", email=email,
+        cycle=cycle, audience="committee",
     )
 
 
@@ -182,7 +184,8 @@ def committee_alert_resolve(request, alert_id):
         notify_faculty(alert.faculty, key=f"committee-alert:{alert.pk}:resolved:{alert.resolved_at:%Y%m%d%H%M%S}",
                        title="The Assessment Committee responded",
                        message=f"Your message \u201c{alert.subject}\u201d was marked resolved.{reply}",
-                       action_url=reverse("accounts:contact_committee"))
+                       action_url=reverse("accounts:contact_committee"),
+                       cycle=alert.assessment.cycle if alert.assessment_id else None, audience="observee")
         messages.success(request, "Observation marked missed (evaluation now overdue), alert resolved and the faculty member notified."
                          if marked_missed else "Alert marked resolved and the faculty member was notified.")
     return redirect(reverse("accounts:committee_alerts") + f"?status={back}")

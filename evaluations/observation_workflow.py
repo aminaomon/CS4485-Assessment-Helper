@@ -15,8 +15,9 @@ class ObservationError(ValueError):
 
 def _template(assessment):
     template = EvaluationTemplate.objects.filter(semester=assessment.cycle.semester).first()
+    # The scale is locked at 5 even if an older row still says something else.
     if template:
-        return template.criteria, template.maximum_rating
+        return template.criteria, 5
     return default_observation_criteria(), 5
 
 

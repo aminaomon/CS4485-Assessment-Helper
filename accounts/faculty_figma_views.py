@@ -72,10 +72,13 @@ def _handle_survey_post(request, valid_keys, redirect_name, closed_keys=()):
     if not created:
         messages.info(request, "This survey has already been submitted.")
     else:
+        from evaluations.surveys import survey_assessment
         from .notifications import notify_committee
+        described = survey_assessment(record)
         notify_committee(key=f"survey:{record.pk}", title="Survey response received",
                          message=f"{record.faculty.display_name} submitted the {role} post-completion survey.",
-                         action_url=reverse("accounts:committee_survey_response", args=[record.pk]))
+                         action_url=reverse("accounts:committee_survey_response", args=[record.pk]),
+                         cycle=described.cycle if described else None, audience="committee")
         messages.success(request, "Survey submitted and saved. Thank you for your feedback.")
     return redirect(redirect_name)
 

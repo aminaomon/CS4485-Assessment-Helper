@@ -192,8 +192,8 @@ class EvaluationTemplate(models.Model):
             not isinstance(label, str) or not label.strip() or len(label) > 160 for label in self.criteria
         ) or len(set(self.criteria)) != len(self.criteria):
             raise ValidationError({"criteria": "Enter 1–20 distinct, nonempty evaluation criteria."})
-        if self.maximum_rating not in range(2, 11):
-            raise ValidationError({"maximum_rating": "Rating maximum must be between 2 and 10."})
+        if self.maximum_rating != 5:
+            raise ValidationError({"maximum_rating": "Ratings run from 1 (Very poor) to 5 (Excellent)."})
 
 
 class ObservationReport(models.Model):

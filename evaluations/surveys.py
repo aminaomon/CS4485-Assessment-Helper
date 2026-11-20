@@ -6,17 +6,56 @@ from observations.models import ObserverRequest
 
 from .models import Assessment, EvaluationCycle, SurveyResponse
 
+# Words shown next to a 1–5 answer. Ease and satisfaction stay question-specific.
+# The notifications question uses the same 1–5 words as an observation rating.
+# The faculty survey radios and the committee question list both read this.
+SURVEY_OPTION_LABELS = {
+    "signup_ease": {"1": "Very Difficult", "5": "Very Easy"},
+    "navigation_ease": {"1": "Very Difficult", "5": "Very Easy"},
+    "forms_ease": {"1": "Very Difficult", "5": "Very Easy"},
+    "satisfaction": {"1": "Very Dissatisfied", "5": "Very Satisfied"},
+    "notifications": {"1": "Very poor", "2": "Poor", "3": "Fair", "4": "Good", "5": "Excellent"},
+}
+
+
+def survey_choice_suffix(field, value):
+    """' · Very Easy' for a survey radio, or '' when that number has no words."""
+    text = SURVEY_OPTION_LABELS.get(field, {}).get(str(value))
+    return f" · {text}" if text else ""
+
+
+def _scale_text(field, na=False):
+    labels = SURVEY_OPTION_LABELS[field]
+    if set(labels) == {"1", "5"}:
+        text = f"1 = {labels['1']} · 5 = {labels['5']}"
+    else:
+        text = " · ".join(f"{number} = {labels[number]}" for number in ("1", "2", "3", "4", "5"))
+    if na:
+        text += ", or N/A"
+    return text
+
+
+def survey_answer_text(field, answer):
+    """Show the words for a saved 1–5 answer. Stored values stay '1'..'5'."""
+    if answer in (None, ""):
+        return ""
+    suffix = survey_choice_suffix(field, answer)
+    if suffix:
+        return f"{answer}{suffix}"
+    return str(answer)
+
+
 # Order and wording match accounts/_faculty_post_completion_survey.html.
 SURVEY_QUESTIONS = (
-    ("signup_ease", "How easy was it to sign up for and confirm your observation?", "1 = Very difficult · 5 = Very easy"),
-    ("navigation_ease", "How easy was it to navigate the Assessment Helper system?", "1 = Very difficult · 5 = Very easy"),
+    ("signup_ease", "How easy was it to sign up for and confirm your observation?", _scale_text("signup_ease")),
+    ("navigation_ease", "How easy was it to navigate the Assessment Helper system?", _scale_text("navigation_ease")),
     ("document_access", "Were you able to easily access the required observation documents?", ""),
-    ("notifications", "Were the notifications and reminders clear and helpful?", "1–5 or N/A"),
-    ("forms_ease", "How easy was it to complete the required forms and signatures?", "1–5 or N/A"),
+    ("notifications", "Were the notifications and reminders clear and helpful?", _scale_text("notifications", na=True)),
+    ("forms_ease", "How easy was it to complete the required forms and signatures?", _scale_text("forms_ease", na=True)),
     ("status_tracking", "Were you able to easily track your observation status and deadlines?", ""),
     ("technical_issues", "Did you experience any technical issues?", ""),
     ("technical_details", "If yes, what technical issues did you experience?", ""),
-    ("satisfaction", "Overall, how satisfied were you with the observation process?", "1 = Very dissatisfied · 5 = Very satisfied"),
+    ("satisfaction", "Overall, how satisfied were you with the observation process?", _scale_text("satisfaction")),
     ("worked_well", "What worked well during the observation process?", ""),
     ("improvements", "What improvements would you suggest?", ""),
 )
@@ -147,5 +186,11 @@ def assessment_survey_responses(assessment):
 
 
 def answer_rows(response):
-    return [{"key": key, "question": question, "scale": scale, "answer": (response.answers or {}).get(key, "")}
-            for key, question, scale in SURVEY_QUESTIONS]
+    rows = []
+    for key, question, scale in SURVEY_QUESTIONS:
+        answer = (response.answers or {}).get(key, "")
+        rows.append({
+            "key": key, "question": question, "scale": scale, "answer": answer,
+            "answer_text": survey_answer_text(key, answer) or answer,
+        })
+    return rows

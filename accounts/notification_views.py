@@ -4,55 +4,37 @@ from django.contrib import messages
 from django.http import Http404
 from django.urls import Resolver404, resolve
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.utils.dateformat import format as date_format
 from django.views.decorators.http import require_POST
 
+from evaluations.authorization import own_faculty_id
+
 from .models import WorkflowNotification
+from .notification_threads import threads_for_inbox
 from .notifications import resolved_action_url
 from .workspace_context import workspace_context
 
-
-def notification_day_groups(notifications, now=None):
-    """Group notices into Today, Yesterday, one heading per day for the rest of the week, then Older."""
-    today = timezone.localtime(now or timezone.now()).date()
-    groups = []
-    by_key = {}
-    for notice in notifications:
-        sent = timezone.localtime(notice.created_at).date()
-        age = (today - sent).days
-        if age <= 1:
-            key = "today" if age <= 0 else "yesterday"
-            label = "Today" if age <= 0 else "Yesterday"
-        elif age < 7:
-            key = sent.isoformat()
-            label = date_format(sent, "l, M j")
-        else:
-            key, label = "older", "Older"
-        if key not in by_key:
-            by_key[key] = {"label": label, "notices": []}
-            groups.append(by_key[key])
-        by_key[key]["notices"].append(notice)
-    return groups
+THREAD_AUDIENCES = {"committee", "observee", "observer", "general", "event"}
+PAGE_SIZE = 25
+SHORT_PILLS = {"Needs action", "Complete", "Closed", "Cancelled"}
 
 
 @login_required
 def inbox(request):
-    """Show the inbox and treat this visit as reading every notice.
-
-    Rows that were unread stay flagged for this response so they can be
-    highlighted. A refresh loads them as already read.
-    """
-    notifications = list(
-        WorkflowNotification.objects.filter(recipient=request.user).order_by("-created_at")[:100]
+    """One card per cycle. The card is the latest update. Earlier updates open underneath it."""
+    notices = list(
+        WorkflowNotification.objects.filter(recipient=request.user).select_related(
+            "cycle__faculty", "cycle__semester", "cycle__assessment__course",
+        ).order_by("-created_at")
     )
-    now = timezone.now()
-    for notice in notifications:
-        notice.is_new = notice.read_at is None
-    WorkflowNotification.objects.filter(recipient=request.user, read_at__isnull=True).update(read_at=now)
+    threads = threads_for_inbox(request.user, notices, viewer_faculty_id=own_faculty_id(request.user))
+    for thread in threads:
+        thread["show_pill"] = thread["pill"] in SHORT_PILLS
+    page = Paginator(threads, PAGE_SIZE).get_page(request.GET.get("page"))
     context = workspace_context(request)
-    context["notice_groups"] = notification_day_groups(notifications, now)
+    context.update(threads=page, page_obj=page)
     return render(request, "accounts/notifications.html", context)
 
 
@@ -70,6 +52,23 @@ def mark_read(request, notice_id):
 @require_POST
 def mark_all_read(request):
     WorkflowNotification.objects.filter(recipient=request.user, read_at__isnull=True).update(read_at=timezone.now())
+    return redirect("accounts:notifications")
+
+
+@login_required
+@require_POST
+def mark_thread_read(request, cycle_id, audience):
+    """Mark every unread notice in one parent row. Only the signed-in user's rows."""
+    if audience not in THREAD_AUDIENCES:
+        raise Http404
+    notices = WorkflowNotification.objects.filter(recipient=request.user, read_at__isnull=True)
+    if cycle_id == 0 or audience == "general":
+        notices = notices.filter(cycle__isnull=True)
+    elif audience == "event":
+        notices = notices.filter(cycle_id=cycle_id, audience="")
+    else:
+        notices = notices.filter(cycle_id=cycle_id, audience=audience)
+    notices.update(read_at=timezone.now())
     return redirect("accounts:notifications")
 
 

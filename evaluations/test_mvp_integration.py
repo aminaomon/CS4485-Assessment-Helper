@@ -117,7 +117,7 @@ class SponsorMVPTests(WorkflowFixtures, TestCase):
                                        "maximum_rating": "4"})
         self.assertEqual(result.status_code, 302)
         template = EvaluationTemplate.objects.get(semester=self.semester)
-        self.assertEqual((template.criteria, template.maximum_rating), (["Preparation", "Engagement", "Feedback"], 4))
+        self.assertEqual((template.criteria, template.maximum_rating), (["Preparation", "Engagement", "Feedback"], 5))
 
     def test_reminders_are_durable_and_idempotent(self):
         self.semester.signup_deadline = timezone.now() + timedelta(days=3)

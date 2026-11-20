@@ -1,29 +1,121 @@
 {% extends workspace_shell %}
 {% block title %}Notifications{% endblock %}
 {% block faculty_content %}
-<div class="page-intro"><p class="breadcrumb">{{ workspace_label }} / Notifications</p><h1>Your notifications</h1><p>Updates about evaluation deadlines, observer invitations, confirmations and surveys. Opening this page marks them as read.</p></div>
+<div class="page-intro">
+  <p class="breadcrumb">{{ workspace_label }} / Notifications</p>
+  <h1>Your notifications</h1>
+  <p>Each card is the latest update for one person and cycle. Click the card to open the earlier updates.</p>
+  {% if unread_notice_count %}
+  <form method="post" action="{% url 'accounts:notification_read_all' %}">{% csrf_token %}<button class="secondary-button" type="submit">Mark all read</button></form>
+  {% endif %}
+</div>
 <section class="notice-list">
-  {% for group in notice_groups %}
-  <h2 class="notice-day">{{ group.label }}</h2>
-  {% for notice in group.notices %}
-    <article class="notice-row request-history-row{% if notice.is_new %} notice-new{% endif %}">
+  {% for thread in threads %}
+    {% with latest=thread.notices.0 %}
+    {% if thread.notices|length > 1 %}
+    <details class="thread-card inbox-card{% if thread.needs_action %} needs-action{% endif %}" {% if thread.unread %}data-unread="1" data-read-url="{{ thread.read_url }}"{% endif %}>
+      <summary class="notice-row{% if latest.is_new %} notice-new{% endif %}">
+        <span class="notice-dot" aria-hidden="true"></span>
+        <div class="notice-copy">
+          <div class="notice-heading">
+            <strong>{{ latest.title }}</strong>
+            {% if latest.is_new %}<span class="status-pill notice-new-pill">New</span>
+            {% elif latest.read_at %}<span class="status-pill tone-neutral">Read</span>{% endif %}
+            {% if thread.show_pill %}<span class="status-pill tone-{{ thread.tone }}">{{ thread.pill }}</span>{% endif %}
+            {% if thread.unread_count %}<span class="notif-count thread-new-count">{{ thread.unread_count }} new</span>{% endif %}
+          </div>
+          <p>{{ latest.message }}</p>
+          <small>
+            {{ latest.created_at|date:'M j, Y, g:i A T' }}
+            {% if thread.ref != "General" %} · {{ thread.ref }} · {{ thread.title }}{% if thread.detail %} · {{ thread.detail }}{% endif %}{% endif %}
+          </small>
+        </div>
+        <span class="thread-side">
+          {% if latest.action_url %}<a class="notice-open" href="{% url 'accounts:notification_open' latest.pk %}">Open</a>
+          {% elif latest.is_new %}<button class="secondary-button" type="submit" form="mark-{{ latest.pk }}">Mark read</button>{% endif %}
+          <span class="thread-more"><span class="thread-caret" aria-hidden="true"></span>{{ thread.notices|length|add:"-1" }} earlier</span>
+        </span>
+      </summary>
+      <div class="thread-drop">
+        {% for notice in thread.notices %}
+          {% if not forloop.first %}
+          <article class="notice-row request-history-row{% if notice.is_new %} notice-new{% endif %}">
+            <span class="notice-dot" aria-hidden="true"></span>
+            <div class="notice-copy">
+              <div class="notice-heading">
+                <strong>{{ notice.title }}</strong>
+                {% if notice.is_new %}<span class="status-pill notice-new-pill">New</span>
+                {% elif notice.read_at %}<span class="status-pill tone-neutral">Read</span>{% endif %}
+              </div>
+              <p>{{ notice.message }}</p>
+              <small>{{ notice.created_at|date:'M j, Y, g:i A T' }}</small>
+            </div>
+            {% if notice.action_url %}
+              <a class="notice-open" href="{% url 'accounts:notification_open' notice.pk %}">Open</a>
+            {% elif notice.is_new %}
+              <button class="secondary-button" type="submit" form="mark-{{ notice.pk }}">Mark read</button>
+            {% endif %}
+          </article>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </details>
+    {% else %}
+    <article class="notice-row inbox-card request-history-row{% if latest.is_new %} notice-new{% endif %}{% if thread.needs_action %} needs-action{% endif %}">
       <span class="notice-dot" aria-hidden="true"></span>
       <div class="notice-copy">
         <div class="notice-heading">
-          <strong>{{ notice.title }}</strong>
-          {% if notice.is_new %}<span class="status-pill notice-new-pill">New</span>
-          {% elif notice.read_at %}<span class="status-pill tone-neutral">Read</span>{% endif %}
+          <strong>{{ latest.title }}</strong>
+          {% if latest.is_new %}<span class="status-pill notice-new-pill">New</span>
+          {% elif latest.read_at %}<span class="status-pill tone-neutral">Read</span>{% endif %}
+          {% if thread.show_pill %}<span class="status-pill tone-{{ thread.tone }}">{{ thread.pill }}</span>{% endif %}
         </div>
-        <p>{{ notice.message }}</p>
-        <small>{{ notice.created_at|date:'M j, Y, g:i A T' }}</small>
+        <p>{{ latest.message }}</p>
+        <small>
+          {{ latest.created_at|date:'M j, Y, g:i A T' }}
+          {% if thread.ref != "General" %} · {{ thread.ref }} · {{ thread.title }}{% if thread.detail %} · {{ thread.detail }}{% endif %}{% endif %}
+        </small>
       </div>
-      {% if notice.action_url %}
-        <a class="notice-open" href="{% url 'accounts:notification_open' notice.pk %}">Open</a>
-      {% elif not notice.is_new %}
-        <form method="post" action="{% url 'accounts:notification_read' notice.pk %}">{% csrf_token %}<button class="secondary-button" type="submit">Mark read</button></form>
+      {% if latest.action_url %}
+        <a class="notice-open" href="{% url 'accounts:notification_open' latest.pk %}">Open</a>
+      {% elif latest.is_new %}
+        <button class="secondary-button" type="submit" form="mark-{{ latest.pk }}">Mark read</button>
       {% endif %}
     </article>
+    {% endif %}
+    {% for notice in thread.notices %}
+      {% if notice.is_new and not notice.action_url %}
+      <form id="mark-{{ notice.pk }}" method="post" action="{% url 'accounts:notification_read' notice.pk %}">{% csrf_token %}</form>
+      {% endif %}
+    {% endfor %}
+    {% endwith %}
+  {% empty %}
+  <div class="home-card request-empty"><strong>You're all caught up</strong><p>New workflow notifications will appear here.</p></div>
   {% endfor %}
-  {% empty %}<div class="home-card request-empty"><strong>You're all caught up</strong><p>New workflow notifications will appear here.</p></div>{% endfor %}
 </section>
+{% if page_obj.has_other_pages %}
+<p class="notice-pages">
+  {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+  <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+</p>
+{% endif %}
+<script>
+document.querySelectorAll(".thread-card summary a, .thread-card summary button").forEach(function (control) {
+  control.addEventListener("click", function (event) { event.stopPropagation(); });
+});
+document.querySelectorAll("details.thread-card[data-unread='1']").forEach(function (row) {
+  row.addEventListener("toggle", function () {
+    if (!row.open || row.dataset.unread !== "1") return;
+    row.dataset.unread = "0";
+    var token = document.querySelector("[name=csrfmiddlewaretoken]");
+    if (!token || !row.dataset.readUrl) return;
+    fetch(row.dataset.readUrl, {
+      method: "POST",
+      headers: {"X-CSRFToken": token.value, "X-Requested-With": "fetch"},
+      credentials: "same-origin"
+    });
+  });
+});
+</script>
 {% endblock %}

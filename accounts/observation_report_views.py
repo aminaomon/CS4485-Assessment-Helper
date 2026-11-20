@@ -13,6 +13,7 @@ from accounts.faculty_link import get_faculty_for_user, FacultyLinkError
 from evaluations.authorization import require_owner
 from evaluations.deadlines import deadline_state
 from evaluations.models import Assessment, EvaluationTemplate, ObservationReport, default_observation_criteria
+from evaluations.rating_scale import rating_options
 from evaluations.observation_workflow import confirmed_observation_date, observation_not_yet_held, submit_observation, validate_pdf, ObservationError
 from observations.models import ObserverRequest
 
@@ -29,7 +30,7 @@ def observer_report(request, assessment_id):
     existing = ObservationReport.objects.filter(assessment=assessment).first()
     template = EvaluationTemplate.objects.filter(semester=assessment.cycle.semester).first()
     labels = template.criteria if template else default_observation_criteria()
-    maximum = template.maximum_rating if template else 5
+    maximum = 5
     error = ""
     if request.method == "POST":
         if request.POST.get("sign") != "on":
@@ -58,7 +59,7 @@ def observer_report(request, assessment_id):
         "faculty_page": "my_observations",
         "assessment": assessment,
         "criteria": rows,
-        "ratings": range(1, maximum + 1),
+        "ratings": rating_options(maximum),
         "existing_report": existing,
         "can_submit": assessment.status == Assessment.Status.OBSERVATION_SCHEDULED and existing is None and not date_locked,
         "not_yet_held": date_locked,

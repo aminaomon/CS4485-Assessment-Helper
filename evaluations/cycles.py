@@ -52,9 +52,12 @@ def sync_cycles(semester):
         state, anniversary = due_state(faculty, semester)
         if state == "not_due":
             continue
-        _, was_created = EvaluationCycle.objects.get_or_create(
+        cycle, was_created = EvaluationCycle.objects.get_or_create(
             faculty=faculty, semester=semester,
             defaults={"due_date": anniversary or semester.ends_on, "status": EvaluationCycle.Status.DUE},
         )
+        if was_created:
+            from accounts.notifications import notify_cycle_started
+            notify_cycle_started(cycle)
         created += int(was_created)
     return created

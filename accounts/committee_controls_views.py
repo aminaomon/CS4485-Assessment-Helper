@@ -24,7 +24,7 @@ def edit_template(request, semester_id):
             template, _ = EvaluationTemplate.objects.update_or_create(
                 semester=semester,
                 defaults={"criteria": form.cleaned_data["criteria_lines"],
-                          "maximum_rating": form.cleaned_data["maximum_rating"],
+                          "maximum_rating": 5,
                           "updated_by": request.user},
             )
             template.full_clean()
@@ -32,7 +32,7 @@ def edit_template(request, semester_id):
         return redirect(reverse("accounts:committee_dashboard") + f"?semester={semester.pk}")
     return render(request, "accounts/management_form.html", {
         "heading": "Evaluation criteria & ratings",
-        "description": f"Approved observation template for {semester}",
+        "description": f"Approved observation criteria for {semester}. Ratings are 1 (Very poor) through 5 (Excellent).",
         "form": form, "back_route": "accounts:committee_dashboard",
     })
 

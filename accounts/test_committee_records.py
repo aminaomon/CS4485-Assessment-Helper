@@ -43,7 +43,7 @@ class CommitteeRecordTests(WorkflowFixtures, TestCase):
         self.client.force_login(self.committee)
         page = self.client.get(reverse("accounts:committee_assessment_detail", args=[self.assessment.pk]))
         self.assertContains(page, "Strong student engagement.")
-        self.assertContains(page, "4 / 5")
+        self.assertContains(page, "4 - Good")
         overview = self.client.get(reverse("accounts:committee_dashboard"), {"semester": self.semester.pk})
         self.assertContains(overview, "Submitted evaluation forms")
         self.assertEqual([row["assessment"] for row in overview.context["submitted_forms"]], [self.assessment])

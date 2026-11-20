@@ -17,7 +17,7 @@
 <section class="home-card">
   <div class="workflow-section-heading"><div><p class="eyebrow">ANSWERS</p><h2>Observation survey</h2></div></div>
   <ol class="survey-answer-list">{% for row in answers %}
-    <li><p class="survey-question">{{ row.question }}{% if row.scale %}<small>{{ row.scale }}</small>{% endif %}</p><p class="survey-answer">{{ row.answer|default:'No answer'|linebreaksbr }}</p></li>
+    <li><p class="survey-question">{{ row.question }}{% if row.scale %}<small>{{ row.scale }}</small>{% endif %}</p><p class="survey-answer">{{ row.answer_text|default:'No answer'|linebreaksbr }}</p></li>
   {% endfor %}</ol>
 </section>
 {% endblock %}

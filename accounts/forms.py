@@ -306,16 +306,14 @@ class CommitteeAlertResolveForm(forms.Form):
 class EvaluationTemplateForm(forms.Form):
     criteria_lines = forms.CharField(
         label="Observation criteria (one criterion per line)",
-        help_text="Enter 1–20 distinct criteria in the order the Observer should rate them.",
+        help_text="Enter 1–20 distinct criteria. Each one is rated from 1 (Very poor) to 5 (Excellent).",
         widget=forms.Textarea(attrs={"rows": 10}),
     )
-    maximum_rating = forms.IntegerField(min_value=2, max_value=10, initial=5, label="Highest allowed rating")
 
     def __init__(self, *args, instance=None, **kwargs):
         super().__init__(*args, **kwargs)
         if not self.is_bound:
             self.initial["criteria_lines"] = "\n".join(instance.criteria if instance else default_observation_criteria())
-            self.initial["maximum_rating"] = instance.maximum_rating if instance else 5
 
     def clean_criteria_lines(self):
         lines = [line.strip() for line in self.cleaned_data["criteria_lines"].splitlines() if line.strip()]

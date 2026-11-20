@@ -2,7 +2,7 @@ from django.urls import reverse
 
 from . import roles
 from .faculty_link import FacultyLinkError, get_faculty_for_user
-from .models import WorkflowNotification
+from .notifications import unread_thread_count
 
 
 def workspace_context(request):
@@ -41,7 +41,7 @@ def workspace_context(request):
         "committee_open_alerts": open_alerts,
         "committee_own_faculty_id": own_faculty,
         "pending_offer_count": pending_offer_count,
-        "unread_notice_count": WorkflowNotification.objects.filter(recipient=request.user, read_at__isnull=True).count(),
+        "unread_notice_count": unread_thread_count(request.user),
         "workspace_name": name, "workspace_initials": "".join(part[0] for part in name.split()[:2]).upper(),
         "workspace_label": label, "workspace_role": prefix,
         "workspace_shell": "accounts/faculty_base.html" if prefix == "faculty" else "accounts/management_base.html",

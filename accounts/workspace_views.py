@@ -23,6 +23,7 @@ from evaluations.models import Assessment, EvaluationCycle, ObservationReport, S
 from evaluations.surveys import SURVEY_QUESTIONS, semester_survey_responses, survey_assessments, survey_progress
 from evaluations.metrics import semester_kpis
 from evaluations.cycles import sync_cycles, due_state
+from evaluations.next_step import load_cycle_steps
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, semester_label
 from evaluations.services import StatusTransitionError, change_assessment_status, signup_deadline_state
 from faculty.models import Faculty
@@ -253,6 +254,8 @@ def _cycle_rows(semester, query="", state="", course=""):
             "section__course").prefetch_related("section__meetings"):
         taught.setdefault((item.faculty_id, item.section.course_id), []).append(item)
         by_faculty.setdefault(item.faculty_id, []).append(item)
+    cycles = list(cycles)
+    steps = load_cycle_steps(cycles)["steps"] if cycles else {}
     rows = []
     for cycle in cycles:
         assessment = getattr(cycle, "assessment", None)
@@ -266,6 +269,9 @@ def _cycle_rows(semester, query="", state="", course=""):
         overdue = signup_deadline_state(cycle, signed_up=assessment is not None) == "overdue" or (rank_state == "overdue" and cycle.status != EvaluationCycle.Status.COMPLETE)
         if overdue:
             label, tone, next_action = ("Sign-up overdue", "rust", "Follow up on missed sign-up") if assessment is None else ("Evaluation overdue", "rust", "Complete or resolve outstanding observation")
+        step = steps.get(cycle.pk)
+        if step is not None:
+            next_action = step.waiting_text
         sections = []
         if assessment and assessment.course_id:
             sections = [{"number": a.section.number, "meetings": list(a.section.meetings.all())}
@@ -360,7 +366,11 @@ def cycle_edit(request, cycle_id=None):
     if request.method == "POST" and form.is_valid() and own is not None and form.cleaned_data["faculty"].pk == own:
         form.add_error("faculty", "You can't create or move an evaluation cycle onto your own faculty record.")
     if request.method == "POST" and form.is_valid():
-        form.save()
+        creating = cycle is None
+        saved = form.save()
+        if creating:
+            from .notifications import notify_cycle_started
+            notify_cycle_started(saved)
         messages.success(request, "Evaluation cycle saved.")
         return redirect("accounts:committee_cycles")
     return render(request, "accounts/management_form.html", {"heading": "Edit evaluation cycle" if cycle else "Create evaluation cycle", "form": form, "back_route": "accounts:committee_cycles"})

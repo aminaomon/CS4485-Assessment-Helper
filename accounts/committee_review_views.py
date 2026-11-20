@@ -11,7 +11,7 @@ from django.utils import timezone
 from courses.models import TeachingAssignment
 from evaluations.cycles import due_state, next_due_date
 from evaluations.deadlines import deadline_state, semester_deadlines
-from evaluations.models import Assessment, EvaluationCycle, EvaluationTemplate, ObservationReport, SurveyResponse
+from evaluations.models import Assessment, EvaluationCycle, ObservationReport, SurveyResponse
 from evaluations.presentation import STATUS_COPY, semester_label
 from evaluations.surveys import answer_rows, assessment_survey_responses, survey_assessment
 from faculty.models import Faculty
@@ -158,8 +158,7 @@ def committee_assessment_detail(request, assessment_id):
     require_not_own(request.user, assessment)
     semester = assessment.cycle.semester
     report = ObservationReport.objects.select_related("observer", "assessment__cycle__semester").filter(assessment=assessment).first()
-    template = EvaluationTemplate.objects.filter(semester=semester).first()
-    maximum = template.maximum_rating if template else 5
+    maximum = 5
     observer = assessment.observer_requests.filter(status=ObserverRequest.Status.ACCEPTED).select_related("candidate").first()
     surveys = [{"response": response, "answers": answer_rows(response)} for response in assessment_survey_responses(assessment)]
     label, description, next_action, tone, _ = STATUS_COPY[assessment.status]

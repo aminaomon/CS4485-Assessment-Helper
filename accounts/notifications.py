@@ -35,18 +35,34 @@ def _send_email(notification_id):
         WorkflowNotification.objects.filter(pk=notification_id).update(email_attempted_at=timezone.now())
 
 
-def notify_user(user, *, key, title, message, action_url="", email=True):
+def notify_user(user, *, key, title, message, action_url="", email=True, cycle=None, audience="", kind="event"):
     if user is None or not user.is_active:
         return None
     if action_url and not action_url.startswith("/") or action_url.startswith("//"):
         raise ValueError("Notification links must stay within Assessment Helper.")
     notification, created = WorkflowNotification.objects.get_or_create(
         recipient=user, dedupe_key=str(key)[:160],
-        defaults={"title": title[:160], "message": message, "action_url": action_url[:250]},
+        defaults={
+            "title": title[:160], "message": message, "action_url": action_url[:250],
+            "cycle": cycle, "audience": audience or "", "kind": kind or "event",
+        },
     )
     if created and email and user.email:
         transaction.on_commit(partial(_send_email, notification.pk))
     return notification
+
+
+def unread_thread_count(user):
+    """How many parent rows have at least one unread notice.
+
+    Two new notices in the same cycle count as one on the bell.
+    The row itself shows how many new notices are inside.
+    """
+    keys = set()
+    rows = WorkflowNotification.objects.filter(recipient=user, read_at__isnull=True).values_list("cycle_id", "audience")
+    for cycle_id, audience in rows:
+        keys.add((cycle_id or 0, audience or ""))
+    return len(keys)
 
 
 def notify_faculty(faculty, **kwargs):
@@ -54,18 +70,22 @@ def notify_faculty(faculty, **kwargs):
     return notify_user(link.account if link else None, **kwargs)
 
 
-def notify_committee(*, key, title, message, action_url="", email=True):
+def notify_committee(*, key, title, message, action_url="", email=True, cycle=None, audience="", kind="event"):
     """Notify every active Assessment Committee member (in-app, with optional email)."""
     from django.contrib.auth import get_user_model
     from . import roles
     members = get_user_model().objects.filter(groups__name=roles.ASSESSMENT_COMMITTEE, is_active=True).distinct()
-    return [notify_user(member, key=key, title=title, message=message, action_url=action_url, email=email) for member in members]
+    return [notify_user(
+        member, key=key, title=title, message=message, action_url=action_url, email=email,
+        cycle=cycle, audience=audience, kind=kind,
+    ) for member in members]
 
 
 def notify_committee_of_evaluation(assessment, *, stage, message):
     return notify_committee(
         key=f"assessment:{assessment.pk}:committee:{stage}", title="Evaluation form update", message=message,
         action_url=reverse("accounts:committee_assessment_detail", args=[assessment.pk]),
+        cycle=assessment.cycle, audience="committee",
     )
 
 
@@ -75,6 +95,7 @@ def notify_observee(assessment, *, stage, message, action_url=None):
         key=f"assessment:{assessment.pk}:{stage}",
         title="Evaluation update", message=message,
         action_url=action_url or reverse("accounts:faculty_observation_requests"),
+        cycle=assessment.cycle, audience="observee",
     )
 
 
@@ -83,6 +104,26 @@ def notify_observer(candidate, assessment, *, stage, message, action_url=None):
         candidate, key=f"assessment:{assessment.pk}:observer:{candidate.pk}:{stage}",
         title="Observation request update", message=message,
         action_url=action_url or reverse("accounts:faculty_observation_requests"),
+        cycle=assessment.cycle, audience="observer",
+    )
+
+
+def notify_cycle_started(cycle):
+    """Open the parent row for a new cycle. Each later event is a child notice and still emails."""
+    from evaluations.presentation import semester_label
+    label = semester_label(cycle.semester)
+    name = cycle.faculty.display_name
+    notify_faculty(
+        cycle.faculty, key=f"cycle:{cycle.pk}:started", title="Evaluation cycle started",
+        message=f"Your {label} evaluation cycle has started. Propose class times to begin.",
+        action_url=reverse("accounts:faculty_evaluation_signup"),
+        cycle=cycle, audience="observee", kind="opener",
+    )
+    notify_committee(
+        key=f"cycle:{cycle.pk}:started", title="Evaluation cycle started",
+        message=f"{name}'s {label} evaluation cycle has started.",
+        action_url=f"{reverse('accounts:committee_cycles')}?semester={cycle.semester_id}",
+        cycle=cycle, audience="committee", kind="opener",
     )
 
 
@@ -138,6 +179,7 @@ def notify_schedule_needs_confirmation(assessment, observer):
         message=(f"{assessment.faculty.display_name} selected {observer.display_name}.{when} "
                  "Confirm the observation schedule so the evaluation form can open."),
         action_url=f"{reverse('accounts:committee_cycles')}?semester={assessment.cycle.semester_id}",
+        cycle=assessment.cycle, audience="committee",
     )
 
 
@@ -197,6 +239,7 @@ def send_semester_reminders(semester, *, today=None, manual=False):
             notice = notify_faculty(
                 cycle.faculty, key=f"daily:{semester.pk}:{cycle.pk}:{today.isoformat()}:{kind}",
                 title=kind, message=message, action_url=url,
+                cycle=cycle, audience="observee", kind="reminder",
             )
             sent += int(notice is not None and timezone.localtime(notice.created_at).date() == today)
     sent += _send_observer_form_reminders(semester, today=today, manual=manual)
@@ -223,7 +266,8 @@ def _send_observer_form_reminders(semester, *, today, manual):
                 kind, message = "Evaluation form past due", f"The evaluation form for {assessment.faculty.display_name} was due {_day(deadline)}. Submit it as soon as possible."
             notice = notify_faculty(row.candidate, key=f"daily:{semester.pk}:observer-form:{row.pk}:{today.isoformat()}",
                                     title=kind, message=message,
-                                    action_url=reverse("accounts:observer_report", args=[assessment.pk]))
+                                    action_url=reverse("accounts:observer_report", args=[assessment.pk]),
+                                    cycle=assessment.cycle, audience="observer", kind="reminder")
             sent += int(notice is not None and timezone.localtime(notice.created_at).date() == today)
     return sent
 
@@ -247,7 +291,10 @@ def _send_survey_reminders(semester, *, today, manual):
             if f"observer-{row.pk}" not in submitted:
                 recipients.append((row.candidate, reverse("accounts:faculty_my_observations"), f"observer-{row.pk}"))
         for faculty, url, key in recipients:
-            notice = notify_faculty(faculty, key=f"daily:{semester.pk}:{key}:{today.isoformat()}:survey",
-                                    title="Survey deadline", message=message, action_url=url)
+            notice = notify_faculty(
+                faculty, key=f"daily:{semester.pk}:{key}:{today.isoformat()}:survey",
+                title="Survey deadline", message=message, action_url=url,
+                cycle=assessment.cycle, audience="observee" if key.startswith("observee") else "observer", kind="reminder",
+            )
             sent += int(notice is not None and timezone.localtime(notice.created_at).date() == today)
     return sent

@@ -66,12 +66,31 @@ class SecurityEvent(models.Model):
 
 
 class WorkflowNotification(models.Model):
-    """Private, durable in-app notice with an idempotency key."""
+    """Private, durable in-app notice with an idempotency key.
+
+    cycle and audience group notices into one row per person per cycle.
+    kind is opener (cycle started), event, or reminder. Needs-action is not stored.
+    """
+    class Audience(models.TextChoices):
+        COMMITTEE = "committee", "Committee"
+        OBSERVEE = "observee", "Faculty"
+        OBSERVER = "observer", "Observer"
+
+    class Kind(models.TextChoices):
+        OPENER = "opener", "Cycle started"
+        EVENT = "event", "Update"
+        REMINDER = "reminder", "Reminder"
+
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="assessment_notifications")
     title = models.CharField(max_length=160)
     message = models.TextField()
     action_url = models.CharField(max_length=250, blank=True)
     dedupe_key = models.CharField(max_length=160)
+    cycle = models.ForeignKey(
+        "evaluations.EvaluationCycle", null=True, blank=True, on_delete=models.SET_NULL, related_name="notifications",
+    )
+    audience = models.CharField(max_length=12, blank=True, choices=Audience.choices)
+    kind = models.CharField(max_length=12, default=Kind.EVENT, choices=Kind.choices)
     created_at = models.DateTimeField(auto_now_add=True)
     read_at = models.DateTimeField(null=True, blank=True)
     email_attempted_at = models.DateTimeField(null=True, blank=True)
@@ -80,6 +99,7 @@ class WorkflowNotification(models.Model):
         db_table = "workflow_notification"
         ordering = ["-created_at"]
         constraints = [models.UniqueConstraint(fields=["recipient", "dedupe_key"], name="one_notice_per_user_key")]
+        indexes = [models.Index(fields=["recipient", "cycle", "-created_at"], name="notice_by_cycle")]
 
     def __str__(self):
         return f"{self.recipient_id}: {self.title}"
