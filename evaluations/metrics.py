@@ -62,7 +62,7 @@ def _violation_bucket(assessment, candidate, cache):
     return "c"
 
 
-def eligibility_audit(assessments, cache=None):
+def eligibility_audit(assessments, cache=None, assigned=None):
     """Re-check every offered observer and say which rule failed.
 
     Counts ObserverOffer rows that were not withdrawn, plus accepted
@@ -74,9 +74,12 @@ def eligibility_audit(assessments, cache=None):
     offers = ObserverOffer.objects.filter(assessment__in=assessments).exclude(status="withdrawn").select_related(
         "assessment__faculty", "assessment__course", "assessment__cycle__semester", "candidate",
     )
-    requests = ObserverRequest.objects.filter(assessment__in=assessments, status="accepted").select_related(
-        "assessment__faculty", "assessment__course", "assessment__cycle__semester", "candidate",
-    )
+    if assigned is None:
+        requests = ObserverRequest.objects.filter(assessment__in=assessments, status="accepted").select_related(
+            "assessment__faculty", "assessment__course", "assessment__cycle__semester", "candidate",
+        )
+    else:
+        requests = assigned
     seen = set()
     people = []
     for row in list(offers) + list(requests):
@@ -104,7 +107,7 @@ def eligibility_audit(assessments, cache=None):
 
 def eligibility_accuracy(assessments, cache=None, assigned=None):
     """Headline percent from eligibility_audit. None when nothing was offered."""
-    return eligibility_audit(assessments, cache=cache)["accuracy"]
+    return eligibility_audit(assessments, cache=cache, assigned=assigned)["accuracy"]
 
 
 def semester_kpis(semester):
@@ -141,7 +144,7 @@ def semester_kpis(semester):
                              for a in assessment_list if a.course_id}
     counts = list(recommendation_counts.values())
     recommendation_average, sufficiency = _recommendation_rates(counts)
-    audit = eligibility_audit(assessments, cache=cache)
+    audit = eligibility_audit(assessments, cache=cache, assigned=assigned_observers)
     rank_groups = {}
     for cycle in cycles.select_related("faculty"):
         rank = cycle.faculty.rank or "Unspecified"

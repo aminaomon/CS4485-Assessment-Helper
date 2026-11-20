@@ -31,11 +31,14 @@ class OpenDestinationTests(WorkflowFixtures, TestCase):
             "status": "observation_scheduled", "expected_status": "observer_assigned",
         })
         home = reverse("accounts:faculty_dashboard")
-        notices = WorkflowNotification.objects.filter(recipient=self.owner, message__contains="review your dashboard")
-        self.assertEqual(notices.count(), 2)
+        notices = [
+            row for row in WorkflowNotification.objects.filter(recipient=self.owner)
+            if "review your dashboard" in (row.message or "").casefold()
+        ]
+        self.assertEqual(len(notices), 2)
         for notice in notices:
             self.assertEqual(notice.action_url, home)
-        notice = notices.first()
+        notice = notices[0]
         notice.action_url = reverse("accounts:faculty_observation_requests")
         notice.save(update_fields=["action_url"])
         self.client.force_login(self.owner)

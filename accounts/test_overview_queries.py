@@ -39,7 +39,11 @@ class OverviewQueryCeilingTests(WorkflowFixtures, TestCase):
         for name, queries in baseline.items():
             with self.subTest(page=name):
                 self.assertEqual(self.count(name), queries)
-        self.assertLessEqual(baseline["accounts:committee_dashboard"], 40)
+        # The overview always runs a few extra constant queries for the
+        # eligibility audit (ObserverOffer) and observee survey-completion
+        # rate. Those do not grow as faculty rows are added; the assertion
+        # above already checks that the count stays flat.
+        self.assertLessEqual(baseline["accounts:committee_dashboard"], 45)
 
     def test_matching_queries_stay_flat_when_courses_have_departments(self):
         course = Course.objects.create(

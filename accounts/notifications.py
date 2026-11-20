@@ -151,10 +151,14 @@ def email_cycle_digest(semester, created):
     for member in members:
         if not member.email:
             continue
-        send_mail(
-            subject=subject, message=body, from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[member.email], fail_silently=False,
-        )
+        try:
+            send_mail(
+                subject=subject, message=body, from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[member.email], fail_silently=False,
+            )
+        except Exception:
+            logger.exception("Unable to deliver Assessment Helper cycle digest email")
+            continue
         sent += 1
     return sent
 

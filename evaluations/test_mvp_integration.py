@@ -113,8 +113,11 @@ class SponsorMVPTests(WorkflowFixtures, TestCase):
     def test_signed_criteria_can_be_changed_by_committee(self):
         self.client.force_login(self.committee)
         url = reverse("accounts:committee_template", args=[self.semester.pk])
-        result = self.client.post(url, {"criteria_lines": "Preparation\nEngagement\nFeedback",
-                                       "maximum_rating": "4"})
+        result = self.client.post(url, {
+            "criteria_lines": "Preparation\nEngagement\nFeedback",
+            "label_1": "Very poor", "label_2": "Poor", "label_3": "Fair",
+            "label_4": "Good", "label_5": "Excellent",
+        })
         self.assertEqual(result.status_code, 302)
         template = EvaluationTemplate.objects.get(semester=self.semester)
         self.assertEqual((template.criteria, template.maximum_rating), (["Preparation", "Engagement", "Feedback"], 5))
