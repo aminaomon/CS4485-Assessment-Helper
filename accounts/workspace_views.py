@@ -274,7 +274,7 @@ def _cycle_rows(semester, query="", state="", course=""):
         if overdue:
             label, tone, next_action = ("Sign-up overdue", "rust", "Follow up on missed sign-up") if assessment is None else ("Evaluation overdue", "rust", "Complete or resolve outstanding observation")
         step = steps.get(cycle.pk)
-        if step is not None:
+        if step is not None and not overdue:
             next_action = step.waiting_text
         sections = []
         if assessment and assessment.course_id:
