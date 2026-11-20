@@ -66,6 +66,8 @@ class NextStepTests(SimpleTestCase):
         upcoming = self.step(assessment=assessment("observation_scheduled"), accepted=held, today=timezone.localdate())
         self.assertEqual(upcoming.code, "observation_upcoming")
         self.assertFalse(upcoming.actionable)
+        self.assertIn("Observation on Jan 2", upcoming.waiting_text)
+        self.assertNotIn("%-", upcoming.waiting_text)
 
         ready = self.step(assessment=assessment("observation_scheduled"))
         self.assertEqual(ready.code, "submit_form")

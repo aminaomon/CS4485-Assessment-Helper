@@ -9,6 +9,7 @@ from datetime import date
 
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateformat import format as date_format
 
 from evaluations.deadlines import form_deadline_passed
 
@@ -131,7 +132,7 @@ def next_step_for_cycle(cycle, assessment, offers, accepted_request, survey_keys
         if held is not None and held > today:
             return _step(
                 "observation_upcoming", "Observation scheduled", "observer",
-                f"Observation on {held:%b %-d}. The form opens that day.", 7,
+                f"Observation on {date_format(held, 'M j')}. The form opens that day.", 7,
                 reverse("accounts:faculty_my_observations"), actionable=False,
             )
         return _step("submit_form", "Submit the evaluation form", "observer",
