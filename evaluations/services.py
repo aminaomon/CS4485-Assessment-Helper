@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from django.utils.dateformat import format as date_format
 
 from courses.models import TeachingAssignment
 
@@ -46,9 +47,9 @@ def _no_cycle_reason(today):
     upcoming = Semester.objects.filter(starts_on__gt=today).order_by("starts_on").first()
     parts = ["No semester is in session today."]
     if previous is not None:
-        parts.append(f"{previous.code} ended on {previous.ends_on:%B %-d, %Y}.")
+        parts.append(f"{previous.code} ended on {date_format(previous.ends_on, 'F j, Y')}.")
     if upcoming is not None:
-        parts.append(f"{upcoming.code} starts on {upcoming.starts_on:%B %-d, %Y}; sign-up opens once your cycle is created.")
+        parts.append(f"{upcoming.code} starts on {date_format(upcoming.starts_on, 'F j, Y')}; sign-up opens once your cycle is created.")
     return " ".join(parts)
 
 

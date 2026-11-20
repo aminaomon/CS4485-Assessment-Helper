@@ -10,13 +10,15 @@ The Missing observations count includes only records explicitly marked missed in
 
 The observer-assignment status test renders the shared table partial, checking that accepted candidates are blue and selected observers are green. Template reads specify UTF-8 so the same checks run on Windows.
 
+Date messages for early approval, deadline validation, gaps between semesters and future observations use Django's date formatter. The same month, day and year wording works on Windows and Linux.
+
 ## Verification
 
 - Four new reporting regressions cover status/date boundaries, semester isolation, committee filters and CSV output, completed-cycle exclusion, and explicit missed-observation counts.
 - All 28 focused reporting, committee search, record and status tests passed on local PostgreSQL 16.15.
-- All 580 tests passed on Linux in 84.341 seconds at commit `95ff5b9`; [exact-commit CI](https://github.com/aminaomon/CS4485-Assessment-Helper/actions/runs/44695068914) also passed system checks, migration checks and the repeated seed.
+- All 34 tests covering the date-message paths passed on Windows in 1.451 seconds. The complete 580-test Windows PostgreSQL suite passed in 83.450 seconds, including the seven paths that previously raised date-format errors.
+- The reporting checkpoint also passed all 580 tests on Linux in 84.341 seconds at commit `95ff5b9`; [exact-commit CI](https://github.com/aminaomon/CS4485-Assessment-Helper/actions/runs/44695068914) passed system checks, migration checks and the repeated seed. Current branch checks are shown on [PR #15](https://github.com/aminaomon/CS4485-Assessment-Helper/pull/15).
 - System checks, migration drift checks and a fresh migration passed. Repeating the fictional foundation seed preserved primary keys and stable domain fields; `source_checked_at` refreshes intentionally. Required database CHECK and UNIQUE constraints were present.
-- The current 580-test Windows run has seven pre-existing date-format errors from POSIX-only `%-d` messages. The proposed portable date fix is awaiting confirmation. This run is not an all-pass result.
 
 Run tests only with a disposable local database configured to allow Django to create its test database:
 
@@ -24,6 +26,7 @@ Run tests only with a disposable local database configured to allow Django to cr
 python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py test evaluations.test_week11_reporting evaluations.test_status_tones accounts.test_due_rules accounts.test_committee_records accounts.test_committee_search --noinput
+python manage.py test accounts.test_signup_messages courses.test_deadline_rules evaluations.test_early_approval evaluations.test_eligibility observations.test_form_after_observation --noinput
 python manage.py test --noinput
 ```
 

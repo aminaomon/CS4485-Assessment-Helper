@@ -4,6 +4,7 @@ from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth.models import Group
 from django.core.validators import MaxLengthValidator
 from django.db.models import Q
+from django.utils.dateformat import format as date_format
 
 from courses.models import Course, Semester
 from evaluations.models import EvaluationCycle, SurveyConfiguration, EvaluationTemplate, default_observation_criteria
@@ -119,7 +120,7 @@ class CycleRecordForm(forms.ModelForm):
                         "keep it ticked or cancel the evaluation first.",
                     )
                 else:
-                    self.add_error("approve_early", f"{faculty.display_name} is not due until {anniversary:%B %-d, %Y}, so they "
+                    self.add_error("approve_early", f"{faculty.display_name} is not due until {date_format(anniversary, 'F j, Y')}, so they "
                                    "could not sign up. Tick \u201cApprove early evaluation\u201d to allow it this semester.")
         return cleaned
 

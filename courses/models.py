@@ -7,6 +7,7 @@ from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import F, Q
+from django.utils.dateformat import format as date_format
 from django.utils import timezone as django_timezone
 
 
@@ -111,7 +112,7 @@ class Semester(models.Model):
             for field, value in (("signup_deadline", signup), ("observation_deadline", observation),
                                  ("feedback_deadline", feedback), ("survey_deadline", survey)):
                 if isinstance(value, datetime) and django_timezone.is_aware(value) and not earliest <= django_timezone.localdate(value) <= latest:
-                    add(field, f"Choose a date between {earliest:%B %-d, %Y} and {latest:%B %-d, %Y} "
+                    add(field, f"Choose a date between {date_format(earliest, 'F j, Y')} and {date_format(latest, 'F j, Y')} "
                                f"(within {DEADLINE_SLACK_DAYS} days of this semester).")
         if errors:
             raise ValidationError(errors)
