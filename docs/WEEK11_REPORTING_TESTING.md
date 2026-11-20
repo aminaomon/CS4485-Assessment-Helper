@@ -14,6 +14,7 @@ The observer-assignment status test renders the shared table partial, checking t
 
 - Four new reporting regressions cover status/date boundaries, semester isolation, committee filters and CSV output, completed-cycle exclusion, and explicit missed-observation counts.
 - All 28 focused reporting, committee search, record and status tests passed on local PostgreSQL 16.15.
+- All 580 tests passed on Linux in 84.341 seconds at commit `95ff5b9`; [exact-commit CI](https://github.com/aminaomon/CS4485-Assessment-Helper/actions/runs/44695068914) also passed system checks, migration checks and the repeated seed.
 - System checks, migration drift checks and a fresh migration passed. Repeating the fictional foundation seed preserved primary keys and stable domain fields; `source_checked_at` refreshes intentionally. Required database CHECK and UNIQUE constraints were present.
 - The current 580-test Windows run has seven pre-existing date-format errors from POSIX-only `%-d` messages. The proposed portable date fix is awaiting confirmation. This run is not an all-pass result.
 
