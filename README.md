@@ -15,14 +15,16 @@ changes, access denied, and unlinked Faculty accounts.
 | --- | --- |
 | Authentication and authorization | Django login, logout, password change, role-based dashboards, and server-side denial of unauthorized or unlinked Faculty accounts |
 | Faculty workspace | Home, profile/teaching history, and evaluation sign-up query the signed-in Faculty member's own PostgreSQL records |
-| Evaluation sign-up | A Faculty member chooses one course and a preferred observation day. The choice is saved on that faculty member's Assessment |
+| Evaluation sign-up | A Faculty member chooses one course and up to three proposed observation times. The choices are saved on that faculty member's Assessment |
 | Workflow status | Faculty Home and the committee views show the Assessment status, next action, and observer-request state |
 | Course catalog import | A reviewed local CourseBook JSON export imports courses, sections, recurring meetings, and source metadata into PostgreSQL |
 | Demo data | Repeatable fictional accounts, teaching assignments, meetings, and evaluation cycles can be created with the seed commands |
 
-Observer requests can be sent, accepted, and declined. The evaluation form and
-signature pages explain those later steps. They do not collect a form submission
-or a signature yet, and the app does not send notification email.
+Observer invitations, confirmed schedules, signed observer reports, observee
+reflections and acknowledgment, post-completion surveys, committee alerts and
+reporting are implemented. In-app notices are saved; email delivery depends on
+the configured email backend. See the [current testing handoff](docs/WEEK11_REPORTING_TESTING.md)
+for verified behavior and integration limits.
 
 Course data currently enters through approved local CourseBook-format JSON
 (including approved scraper output). The backend-only Nebula adapter remains in
@@ -44,6 +46,7 @@ the [course-data contract](docs/COURSE_DATA_PROVIDER.md).
 | Present the Week 6 browser and rollback demo | [Live demo](docs/LIVE_DEMO.md) |
 | See the provider's input/output contract | [Course data provider](docs/COURSE_DATA_PROVIDER.md) |
 | Use Yash's academic observer pool and fictional matching checks | [Observer eligibility](docs/OBSERVER_ELIGIBILITY.md) |
+| Verify overdue reporting, missed-observation counts and Week 11 checks | [Reporting and testing](docs/WEEK11_REPORTING_TESTING.md) |
 
 The existing provider, Faculty model and account links are already integrated.
 Use the team handoff for current integration steps; the original

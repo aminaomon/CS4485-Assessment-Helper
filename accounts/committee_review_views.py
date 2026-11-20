@@ -62,12 +62,15 @@ def _faculty_row(person, semester):
     cycle = next((c for c in person.semester_cycles), None)
     assessment = getattr(cycle, "assessment", None) if cycle else None
     rank_state, anniversary = due_state(person, semester) if semester else ("not_due", None)
+    cycle_due_passed = bool(cycle and cycle.due_date and cycle.due_date < timezone.localdate())
     if cycle and cycle.status == EvaluationCycle.Status.COMPLETE:
         state, label, tone = "complete", "Complete", "green"
     elif cycle and assessment and assessment.status not in ("cancelled",):
         state, label, tone = "in_progress", STATUS_COPY[assessment.status][0], STATUS_COPY[assessment.status][3]
-        if rank_state == "overdue" or assessment.status == "overdue":
-            state, tone = "overdue", "rust"
+        if rank_state == "overdue" or assessment.status == "overdue" or cycle_due_passed:
+            state, label, tone = "overdue", "Evaluation overdue", "rust"
+    elif cycle_due_passed:
+        state, label, tone = "overdue", "Overdue · not signed up", "rust"
     elif cycle and rank_state == "not_due" and cycle.early_approved_at is None:
         # A cycle exists but the rank rule still blocks sign-up until the committee approves it early.
         state, label, tone = "not_due", "Not yet due · needs early approval to sign up", "neutral"
