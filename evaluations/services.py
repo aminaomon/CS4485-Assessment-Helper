@@ -83,7 +83,9 @@ def evaluation_eligibility(faculty, *, at=None):
     from .cycles import next_due_date
     due = next_due_date(faculty)
     if due is not None and due > cycle.semester.ends_on and cycle.early_approved_at is None:
-        return EligibilityDecision(False, f"You are not yet due; your next evaluation is due in {due:%B %Y}. Contact the Assessment Committee if you need an early evaluation.", cycle)
+        from .cycles import due_semester_label
+        when = due_semester_label(faculty) or f"{due:%B %Y}"
+        return EligibilityDecision(False, f"You are not yet due; your next evaluation is due in {when}. Contact the Assessment Committee if you need an early evaluation.", cycle)
     if cycle.semester.signup_deadline is not None and instant > cycle.semester.signup_deadline:
         return EligibilityDecision(False, "The sign-up deadline for this semester has passed.", cycle)
     return EligibilityDecision(True, "", cycle)
@@ -145,6 +147,13 @@ def _meeting_started(meeting, instant):
     return timezone.localtime(instant, zone).time() >= meeting.start_time
 
 
+def last_observation_day(semester):
+    """Last day a class can be observed: the observation deadline, or the semester end."""
+    if semester.observation_deadline:
+        return timezone.localdate(semester.observation_deadline)
+    return semester.ends_on
+
+
 def course_signup_options(faculty, cycle, *, at=None):
     """Owned current-term courses and upcoming dates from their recurring meetings."""
     today = timezone.localdate(reference_time(at))
@@ -165,7 +174,11 @@ def course_signup_options(faculty, cycle, *, at=None):
         })
         for meeting in assignment.section.meetings.all():
             first = max(today, cycle.semester.starts_on, meeting.starts_on or cycle.semester.starts_on)
-            last = min(cycle.semester.ends_on, meeting.ends_on or cycle.semester.ends_on)
+            last = min(
+                last_observation_day(cycle.semester),
+                cycle.semester.ends_on,
+                meeting.ends_on or cycle.semester.ends_on,
+            )
             first += timedelta(days=(weekdays[meeting.weekday] - first.weekday()) % 7)
             if first == today and _meeting_started(meeting, reference_time(at)):
                 first += timedelta(days=7)  # Today's class already began; it can't be observed any more.
@@ -203,6 +216,9 @@ def _selected_course_date(faculty, cycle, course_id, preferred_date, *, at=None)
         raise EnrollmentError("Choose today or a future observation day.")
     if not cycle.semester.starts_on <= preferred_date <= cycle.semester.ends_on:
         raise EnrollmentError("Choose an observation day within the current evaluation semester.")
+    limit = last_observation_day(cycle.semester)
+    if preferred_date > limit:
+        raise EnrollmentError(f"Choose a day on or before the observation deadline ({date_format(limit, 'M j, Y')}).")
     if preferred_date.isoformat() not in selected["dates"]:
         raise EnrollmentError("Choose a highlighted day when your selected course meets.")
     return course_id, preferred_date
@@ -336,3 +352,48 @@ def change_assessment_status(user, assessment, new_status, *, expected_status=No
     if current.status != expected:
         raise StatusTransitionError("The evaluation status changed. Reload before trying again.")
     return _transition_locked(current, new_status)
+
+
+class SelectionClosed(Exception):
+    """Observer selection stays closed until the sign-up deadline has passed."""
+
+
+def open_observer_selection(user, semester, *, force=False):
+    """Move every signed-up evaluation in the semester to observer selection.
+
+    Skips the committee member's own record. Unless force is set, a future
+    sign-up deadline refuses the whole batch. Returns opened, skipped, and how
+    many opened sign-ups have fewer than five matches.
+    """
+    from accounts.notifications import notify_candidates_ready
+    from observations.matching import strict_recommendations
+
+    from .authorization import own_faculty_id
+
+    deadline = semester.signup_deadline
+    if not force and deadline is not None and timezone.now() < deadline:
+        when = date_format(timezone.localtime(deadline), "M j, Y")
+        raise SelectionClosed(f"Observer selection opens after the sign-up deadline ({when}).")
+    own = own_faculty_id(user)
+    opened = skipped = short = 0
+    rows = Assessment.objects.filter(
+        cycle__semester=semester, status=Assessment.Status.SIGNED_UP,
+    ).select_related("faculty", "cycle", "course")
+    for assessment in rows:
+        if own is not None and assessment.faculty_id == own:
+            skipped += 1
+            continue
+        try:
+            change_assessment_status(
+                user, assessment, Assessment.Status.CANDIDATES_READY,
+                expected_status=Assessment.Status.SIGNED_UP,
+            )
+        except (WorkflowDenied, StatusTransitionError):
+            skipped += 1
+            continue
+        notify_candidates_ready(assessment)
+        opened += 1
+        _matches, count = strict_recommendations(assessment)
+        if count < 5:
+            short += 1
+    return {"opened": opened, "skipped": skipped, "short": short}

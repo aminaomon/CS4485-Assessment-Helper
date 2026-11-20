@@ -21,7 +21,7 @@
     <label class="field-label-control">Course<select name="course" id="course-select" required><option value="">Select a course</option>{% for course in signup_courses %}<option value="{{ course.id }}" {% if selected_course == course.id|stringformat:'s' %}selected{% endif %}>{{ course.label }} · {{ course.title }}</option>{% endfor %}</select></label>
     <div class="home-divider"></div>
     <div class="observation-date-picker">
-      <div class="workflow-section-heading"><div><h3>Choose a class day</h3><p>Browse the month and click any date. Dates when the selected course meets are marked “Class”.</p></div><span class="semester-pill" id="selected-choice-count">0 of 3 selected</span></div>
+      <div class="workflow-section-heading"><div><h3>Choose a class day</h3><p>Browse the month and click any date. Dates when the selected course meets are marked “Class”.{% if observation_closes %} Observations close {{ observation_closes|date:'M j, Y' }}.{% endif %}</p></div><span class="semester-pill" id="selected-choice-count">0 of 3 selected</span></div>
       <div class="calendar-empty" id="course-calendar-placeholder"><strong>Select a course to open the calendar</strong><p>Available class dates and times will appear after a course is selected.</p></div>
       <div class="observation-calendar reference-calendar" id="observation-calendar" hidden>
         <div class="calendar-toolbar"><button type="button" id="calendar-previous" aria-label="Previous month">‹</button><h4 id="calendar-month" aria-live="polite"></h4><button type="button" id="calendar-next" aria-label="Next month">›</button></div>

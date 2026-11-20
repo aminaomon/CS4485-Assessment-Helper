@@ -58,7 +58,7 @@ def notify_committee_of_alert(alert, *, email=True):
         key=f"committee-alert:{alert.pk}", title=f"Faculty alert: {alert.get_category_display()}",
         message=f"{alert.faculty.display_name} wrote: {alert.subject}\n\n{alert.message}",
         action_url=reverse("accounts:committee_alerts") + f"#alert-{alert.pk}", email=email,
-        cycle=cycle, audience="committee",
+        cycle=cycle, audience="committee", needs_action=True,
     )
 
 

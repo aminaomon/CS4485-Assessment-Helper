@@ -80,3 +80,38 @@ class RatingPageTests(WorkflowFixtures, TestCase):
         saved = SurveyResponse.objects.get(survey_key=f"observee-{self.cycle.pk}")
         self.assertEqual(saved.answers["notifications"], "3")
         self.assertEqual(saved.answers["forms_ease"], "N/A")
+
+    def test_committee_can_rename_labels_for_the_semester(self):
+        from evaluations.models import EvaluationTemplate, default_observation_criteria
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(reverse("accounts:committee_template", args=[self.semester.pk])).status_code, 403)
+        self.client.force_login(self.committee)
+        blank = self.client.post(reverse("accounts:committee_template", args=[self.semester.pk]), {
+            "criteria_lines": "Clarity of instruction",
+            "label_1": "", "label_2": "Poor", "label_3": "Fair", "label_4": "Good", "label_5": "Excellent",
+        })
+        self.assertEqual(blank.status_code, 200)
+        self.assertFalse(EvaluationTemplate.objects.filter(semester=self.semester).exists())
+        too_long = self.client.post(reverse("accounts:committee_template", args=[self.semester.pk]), {
+            "criteria_lines": "Clarity of instruction",
+            "label_1": "Very poor", "label_2": "Poor", "label_3": "x" * 41, "label_4": "Good", "label_5": "Excellent",
+        })
+        self.assertEqual(too_long.status_code, 200)
+        saved = self.client.post(reverse("accounts:committee_template", args=[self.semester.pk]), {
+            "criteria_lines": "\n".join(default_observation_criteria()),
+            "label_1": "Very poor", "label_2": "Poor", "label_3": "Satisfactory", "label_4": "Good", "label_5": "Excellent",
+        })
+        self.assertEqual(saved.status_code, 302)
+        template = EvaluationTemplate.objects.get(semester=self.semester)
+        self.assertEqual(template.rating_labels["3"], "Satisfactory")
+        self.assertEqual(template.maximum_rating, 5)
+        assessment = Assessment.objects.create(
+            faculty=self.taylor, cycle=self.cycle, course=self.course,
+            status=Assessment.Status.OBSERVATION_SCHEDULED, preferred_date=self.preferred_date,
+        )
+        ObserverRequest.objects.create(
+            assessment=assessment, candidate=self.jordan, created_by=self.committee, status="accepted",
+        )
+        self.client.force_login(self.observer)
+        form = self.client.get(reverse("accounts:observer_report", args=[assessment.pk]))
+        self.assertContains(form, "3 - Satisfactory")

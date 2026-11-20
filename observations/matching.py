@@ -101,8 +101,12 @@ def available_options(assessment, candidate, *, meetings=None, meetings_loaded=F
         meetings = [meeting for assignment in assignments for meeting in assignment.section.meetings.all()]
     elif meetings is None:
         return []
+    from evaluations.services import last_observation_day
+    limit = last_observation_day(assessment.cycle.semester)
     clear = []
     for day, start, end, slot in slots:
+        if day > limit:
+            continue
         conflicts = False
         for meeting in meetings:
             if meeting.weekday != day.strftime("%A").lower():

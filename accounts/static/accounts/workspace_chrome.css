@@ -81,7 +81,21 @@
 .thread-more { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .thread-caret { width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
 .thread-card[open] .thread-caret { transform: rotate(-135deg) translateY(-2px); }
-.thread-drop { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--border); border-top: 0; border-radius: 0 0 10px 10px; background: #f6f7f6; padding: 12px; }
+/* Earlier updates sit one step in, under the latest card, instead of looking like more main cards. */
+.thread-drop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+  background: #eef1ee;
+  padding: 12px 14px 14px 36px;
+}
+.thread-drop .notice-row {
+  padding: 12px 14px;
+  box-shadow: none;
+}
 .thread-card.needs-action > summary { box-shadow: inset 4px 0 0 #d97706; }
 .notice-list .notice-row.needs-action { box-shadow: inset 4px 0 0 #d97706; }
 .notice-pages { display: flex; gap: 16px; align-items: center; }
@@ -92,4 +106,5 @@
   .thread-side { grid-column: 1 / -1; }
   .notice-list .notice-open { width: 100%; }
   .thread-side { align-items: flex-start; }
+  .thread-drop { padding-left: 16px; }
 }

@@ -5,7 +5,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 
-from evaluations.models import Assessment, ObservationReport
+from evaluations.models import Assessment, EvaluationTemplate, ObservationReport, default_rating_labels
 from evaluations.presentation import faculty_evaluation_summary
 from evaluations.services import StatusTransitionError, change_assessment_status
 from evaluations.observation_workflow import acknowledge_observation, ObservationError
@@ -42,7 +42,9 @@ def evaluation_document(request, document):
         return render(request, "accounts/evaluation_document.html", context)
 
     report = ObservationReport.objects.filter(assessment=assessment).first()
+    template = EvaluationTemplate.objects.filter(semester=assessment.cycle.semester).first()
     context["observation_report"] = report
+    context["rating_labels"] = template.rating_labels if template and template.rating_labels else default_rating_labels()
     expected_status = Assessment.Status.FORM_PENDING if document == "form" else Assessment.Status.SIGNATURE_PENDING
     if request.method != "GET" and assessment.status != expected_status:
         return HttpResponse("This step is not available in the current workflow.", status=409)

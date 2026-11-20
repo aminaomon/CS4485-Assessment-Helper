@@ -46,7 +46,7 @@
         {% if item.assessment %}<a class="text-link" href="{% url 'accounts:committee_assessment_detail' item.assessment.pk %}">{% if item.report %}View evaluation form →{% else %}View evaluation →{% endif %}</a>{% endif %}
         <a class="text-link" href="{% url 'accounts:committee_cycle_edit' item.cycle.pk %}">Cycle details →</a>
         {% if item.assessment.status == 'signed_up' %}
-          <form method="post" action="{% url 'accounts:committee_transition' item.assessment.pk %}">
+          <form method="post" action="{% url 'accounts:committee_transition' item.assessment.pk %}"{% if not selection_open %} onsubmit="return confirm('The sign-up deadline has not passed. Mark candidates ready for this person anyway?');"{% endif %}>
             {% csrf_token %}<input type="hidden" name="expected_status" value="signed_up">
             <button class="secondary-button" name="status" value="candidates_ready">Mark candidates ready</button>
           </form>

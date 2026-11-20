@@ -7,7 +7,7 @@ from django.db.models import Q
 from django.utils.dateformat import format as date_format
 
 from courses.models import Course, Semester
-from evaluations.models import EvaluationCycle, SurveyConfiguration, EvaluationTemplate, default_observation_criteria
+from evaluations.models import EvaluationCycle, SurveyConfiguration, EvaluationTemplate, default_observation_criteria, default_rating_labels
 from faculty.models import Faculty
 
 from . import roles
@@ -307,17 +307,37 @@ class CommitteeAlertResolveForm(forms.Form):
 class EvaluationTemplateForm(forms.Form):
     criteria_lines = forms.CharField(
         label="Observation criteria (one criterion per line)",
-        help_text="Enter 1–20 distinct criteria. Each one is rated from 1 (Very poor) to 5 (Excellent).",
+        help_text="Enter 1–20 distinct criteria. Each one is rated from 1 to 5. The scale stays at 5; you can rename the five labels below.",
         widget=forms.Textarea(attrs={"rows": 10}),
     )
+    label_1 = forms.CharField(label="1", max_length=40)
+    label_2 = forms.CharField(label="2", max_length=40)
+    label_3 = forms.CharField(label="3", max_length=40)
+    label_4 = forms.CharField(label="4", max_length=40)
+    label_5 = forms.CharField(label="5", max_length=40)
 
     def __init__(self, *args, instance=None, **kwargs):
         super().__init__(*args, **kwargs)
+        saved = instance.rating_labels if instance and instance.rating_labels else default_rating_labels()
         if not self.is_bound:
             self.initial["criteria_lines"] = "\n".join(instance.criteria if instance else default_observation_criteria())
+            for number in range(1, 6):
+                self.initial[f"label_{number}"] = saved.get(str(number), default_rating_labels()[str(number)])
 
     def clean_criteria_lines(self):
         lines = [line.strip() for line in self.cleaned_data["criteria_lines"].splitlines() if line.strip()]
         if not 1 <= len(lines) <= 20 or len(set(lines)) != len(lines) or any(len(line) > 160 for line in lines):
             raise forms.ValidationError("Enter 1–20 unique criteria, each at most 160 characters.")
         return lines
+
+    def clean(self):
+        cleaned = super().clean()
+        labels = {}
+        for number in range(1, 6):
+            word = (cleaned.get(f"label_{number}") or "").strip()
+            if not word or len(word) > 40:
+                self.add_error(f"label_{number}", "Enter a label of 1 to 40 characters.")
+            else:
+                labels[str(number)] = word
+        cleaned["rating_labels"] = labels
+        return cleaned

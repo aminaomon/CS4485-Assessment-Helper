@@ -17,6 +17,7 @@ from evaluations.services import (
     course_signup_options,
     enroll,
     evaluation_eligibility,
+    last_observation_day,
     signup_deadline_state,
 )
 from observations.models import ObserverRequest
@@ -64,10 +65,18 @@ def _handle_survey_post(request, valid_keys, redirect_name, closed_keys=()):
     except SurveyAnswerError as exc:
         messages.error(request, str(exc))
         return redirect(redirect_name)
+    upload = request.FILES.get("attachment")
+    if upload:
+        from evaluations.observation_workflow import ObservationError, validate_pdf
+        try:
+            upload = validate_pdf(upload)
+        except ObservationError as exc:
+            messages.error(request, str(exc))
+            return redirect(redirect_name)
     from .faculty_link import get_faculty_for_user
     record, created = SurveyResponse.objects.get_or_create(
         submitted_by=request.user, survey_key=key,
-        defaults={"faculty": get_faculty_for_user(request.user), "role": role, "answers": answers},
+        defaults={"faculty": get_faculty_for_user(request.user), "role": role, "answers": answers, "attachment": upload},
     )
     if not created:
         messages.info(request, "This survey has already been submitted.")
@@ -93,7 +102,7 @@ def _base_context(request, page):
     return context
 
 
-def _validate_availability_options(course_options, course_id, raw_value):
+def _validate_availability_options(course_options, course_id, raw_value, last_day=None):
     try:
         parsed_course_id = int(course_id)
     except (TypeError, ValueError):
@@ -117,6 +126,9 @@ def _validate_availability_options(course_options, course_id, raw_value):
         time_value = option.get("time", "")
         meetings = selected_course["meetings"].get(date_value, [])
         match = next((meeting for meeting in meetings if meeting["time"] == time_value), None)
+        if last_day is not None and isinstance(date_value, str) and date_value > last_day.isoformat():
+            from django.utils.dateformat import format as date_format
+            raise EnrollmentError(f"Choose a day on or before the observation deadline ({date_format(last_day, 'M j, Y')}).")
         if date_value not in selected_course["dates"] or match is None:
             raise EnrollmentError("Choose observation options from the available class dates and times.")
         key = (date_value, time_value, match["location"])
@@ -217,8 +229,9 @@ def faculty_evaluation_signup(request):
                 context["signup_courses"], selected_course, request.POST.get("preferred_date")
             )
         try:
+            last_day = last_observation_day(cycle.semester) if cycle else None
             submitted_options = _validate_availability_options(
-                context["signup_courses"], selected_course, raw_options
+                context["signup_courses"], selected_course, raw_options, last_day=last_day,
             )
             owned_existing = None
             if assessment_id:
@@ -274,10 +287,12 @@ def faculty_evaluation_signup(request):
     )
     context["signup_show_form"] = existing is None or context["signup_editing"]
     today = timezone.localdate()
+    observation_closes = min(last_observation_day(cycle.semester), cycle.semester.ends_on) if cycle else None
+    context["observation_closes"] = observation_closes
     context["signup_calendar"] = {
         "today": today.isoformat(),
         "min_date": max(today, cycle.semester.starts_on).isoformat() if cycle else today.isoformat(),
-        "max_date": cycle.semester.ends_on.isoformat() if cycle else today.isoformat(),
+        "max_date": observation_closes.isoformat() if observation_closes else today.isoformat(),
         "courses": context["signup_courses"],
         "original_course": str(existing.course_id) if existing and existing.course_id else "",
         "original_options": submitted_options if context["signup_submitted"] else _existing_options(existing, context["signup_courses"]),

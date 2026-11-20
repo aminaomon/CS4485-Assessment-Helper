@@ -12,7 +12,7 @@ from accounts.decorators import role_required
 from accounts.faculty_link import get_faculty_for_user, FacultyLinkError
 from evaluations.authorization import require_owner
 from evaluations.deadlines import deadline_state
-from evaluations.models import Assessment, EvaluationTemplate, ObservationReport, default_observation_criteria
+from evaluations.models import Assessment, EvaluationTemplate, ObservationReport, default_observation_criteria, default_rating_labels
 from evaluations.rating_scale import rating_options
 from evaluations.observation_workflow import confirmed_observation_date, observation_not_yet_held, submit_observation, validate_pdf, ObservationError
 from observations.models import ObserverRequest
@@ -30,6 +30,7 @@ def observer_report(request, assessment_id):
     existing = ObservationReport.objects.filter(assessment=assessment).first()
     template = EvaluationTemplate.objects.filter(semester=assessment.cycle.semester).first()
     labels = template.criteria if template else default_observation_criteria()
+    rating_labels = template.rating_labels if template and template.rating_labels else default_rating_labels()
     maximum = 5
     error = ""
     if request.method == "POST":
@@ -59,7 +60,8 @@ def observer_report(request, assessment_id):
         "faculty_page": "my_observations",
         "assessment": assessment,
         "criteria": rows,
-        "ratings": rating_options(maximum),
+        "ratings": rating_options(maximum, rating_labels),
+        "rating_labels": rating_labels,
         "existing_report": existing,
         "can_submit": assessment.status == Assessment.Status.OBSERVATION_SCHEDULED and existing is None and not date_locked,
         "not_yet_held": date_locked,
@@ -151,3 +153,13 @@ def download_observation_document(request, assessment_id, document):
     if not target:
         raise Http404("No document has been uploaded.")
     return FileResponse(target.open("rb"), as_attachment=True, filename="observation-document.pdf", content_type="application/pdf")
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+def download_survey_attachment(request, response_id):
+    from evaluations.models import SurveyResponse
+    record = get_object_or_404(SurveyResponse, pk=response_id)
+    if not record.attachment:
+        raise Http404("No document has been uploaded.")
+    name = record.attachment.name.rsplit("/", 1)[-1]
+    return FileResponse(record.attachment.open("rb"), as_attachment=True, filename=name, content_type="application/pdf")

@@ -7,8 +7,11 @@ register = template.Library()
 
 
 @register.filter
-def rating_text(value, maximum=5):
-    return rating_label(value, maximum)
+def rating_text(value, arg=5):
+    """A number shows '4 - Good'. Pass the semester's label dict to use custom words."""
+    if isinstance(arg, dict):
+        return rating_label(value, labels=arg)
+    return rating_label(value, arg)
 
 
 @register.simple_tag

@@ -21,6 +21,9 @@
 <div class="figma-two-column">
   <section class="home-card figma-cycle-card">
     <h2>Your evaluation cycle</h2>
+    {% if evaluation_summary.due_semester %}
+    <div class="figma-summary"><span>NEXT EVALUATION DUE</span><strong>{{ evaluation_summary.due_semester }}</strong>{% if evaluation_summary.overdue_since %}<small>Overdue since {{ evaluation_summary.overdue_since }}</small>{% endif %}</div>
+    {% endif %}
     {% if evaluation_summary.cycle %}
     <div class="home-cycle-title"><strong>{{ evaluation_summary.semester_label }}</strong><span class="status-pill tone-{{ evaluation_summary.tone }}">{{ evaluation_summary.label }}</span></div>
     {% if evaluation_summary.any_deadline %}<p class="eyebrow faculty-deadline-heading">SEMESTER DEADLINES</p><div class="faculty-deadline-grid" aria-label="Semester deadlines">{% for row in evaluation_summary.deadlines %}<div class="figma-summary {% if row.passed %}is-passed{% endif %}"><span>{{ row.label|upper }}</span><strong>{{ row.value|date:'M j, Y'|default:'Not set' }}</strong>{% if row.passed %}<small>Passed</small>{% elif row.due_soon %}<small class="is-soon">Due soon</small>{% endif %}</div>{% endfor %}</div>{% endif %}

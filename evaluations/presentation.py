@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from observations.models import ObserverOffer, ObserverRequest
 
+from .cycles import due_semester_label, overdue_since_label
 from .deadlines import deadline_state, semester_deadlines
 from .models import Assessment, EvaluationCycle
 from .services import evaluation_eligibility, signup_deadline_state
@@ -86,6 +87,8 @@ def faculty_evaluation_summary(faculty):
         "observer": None, "timeline": [], "can_edit": False,
         "action_url": reverse("accounts:faculty_evaluation_signup"),
         "action_label": "Start sign-up" if decision.allowed else "View sign-up",
+        "due_semester": due_semester_label(faculty),
+        "overdue_since": overdue_since_label(faculty),
     }
     if cycle and cycle.status == EvaluationCycle.Status.COMPLETE:
         summary.update(status="complete", label="Complete", description="This evaluation cycle is complete.",

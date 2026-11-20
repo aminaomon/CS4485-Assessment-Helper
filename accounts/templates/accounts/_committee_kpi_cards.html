@@ -18,38 +18,38 @@
   </article>
   <article class="committee-kpi-card">
     <div class="committee-kpi-top"><span class="committee-kpi-label">Recommendation sufficiency</span><span class="committee-kpi-unit">Rate</span></div>
-    <strong class="committee-kpi-value">{{ kpis.recommendation_sufficiency_rate }}<span>%</span></strong>
-    <div class="committee-kpi-progress" role="img" aria-label="{{ kpis.recommendation_sufficiency_rate }} percent recommendation sufficiency">
+    <strong class="committee-kpi-value">{{ kpis.recommendation_average }}</strong>
+    <div class="committee-kpi-progress" role="img" aria-label="{{ kpis.recommendation_sufficiency_rate }} percent of a five-match target">
       <span style="width: {{ kpis.recommendation_sufficiency_rate }}%;"></span>
     </div>
-    <p class="committee-kpi-detail">Verified matches compared with five per course-linked signup</p>
+    <p class="committee-kpi-detail">{{ kpis.recommendation_average }} matches per sign-up (target 5)</p>
   </article>
   <article class="committee-kpi-card">
     <div class="committee-kpi-top"><span class="committee-kpi-label">Survey completion</span><span class="committee-kpi-unit">Rate</span></div>
-    {% with p=kpis.survey_progress %}{% if not p.expected %}
-    <strong class="committee-kpi-value">&mdash;</strong>
-    <div class="committee-kpi-bottom-label">No completed evaluations yet</div>
-    <p class="committee-kpi-detail">Surveys open once an evaluation is complete</p>
-    {% else %}
+    {% with p=kpis.survey_progress %}
     <strong class="committee-kpi-value">{{ kpis.survey_completion_rate }}<span>%</span></strong>
-    <div class="committee-kpi-progress" role="img" aria-label="{{ kpis.survey_completion_rate }} percent survey completion">
+    <div class="committee-kpi-progress" role="img" aria-label="{{ kpis.survey_completion_rate }} percent of sign-ups submitted the observee survey">
       <span style="width: {{ kpis.survey_completion_rate }}%;"></span>
     </div>
-    <p class="committee-kpi-detail"><strong>{{ p.received }} of {{ p.expected }}</strong> expected surveys: observees {{ p.observee_received }}/{{ p.observee_expected }}, observers {{ p.observer_received }}/{{ p.observer_expected }}</p>
+    <p class="committee-kpi-detail">Submitted observee surveys divided by sign-ups</p>
+    {% if not p.expected %}
+    <div class="committee-kpi-bottom-label">No completed evaluations yet</div>
+    {% else %}
+    <p class="committee-kpi-detail">Survey responses outstanding: observees {{ p.observee_received }}/{{ p.observee_expected }}, observers {{ p.observer_received }}/{{ p.observer_expected }}</p>
     {% endif %}{% endwith %}
   </article>
   <article class="committee-kpi-card">
     <div class="committee-kpi-top"><span class="committee-kpi-label">Eligibility accuracy</span><span class="committee-kpi-unit">Rate</span></div>
     {% if kpis.eligibility_accuracy is None %}
     <strong class="committee-kpi-value">&mdash;</strong>
-    <div class="committee-kpi-bottom-label">No confirmed assignments yet</div>
-    <p class="committee-kpi-detail">Confirmed observers re-checked against the department, level, self and timetable rules</p>
+    <div class="committee-kpi-bottom-label">No data yet</div>
+    <p class="committee-kpi-detail">Every offered observer is re-checked. Nothing has been offered yet.</p>
     {% else %}
     <strong class="committee-kpi-value">{{ kpis.eligibility_accuracy }}<span>%</span></strong>
     <div class="committee-kpi-progress" role="img" aria-label="{{ kpis.eligibility_accuracy }} percent eligibility accuracy">
       <span style="width: {{ kpis.eligibility_accuracy }}%;"></span>
     </div>
-    <p class="committee-kpi-detail">Confirmed observers who still satisfy the department, level, self and timetable rules</p>
+    <p class="committee-kpi-detail">Self {{ kpis.eligibility_breakdown.a }}, other department {{ kpis.eligibility_breakdown.b }}, different level {{ kpis.eligibility_breakdown.c }}, no free time {{ kpis.eligibility_breakdown.d }}</p>
     {% endif %}
   </article>
   <article class="committee-kpi-card {% if kpis.unmatched %}committee-kpi-attention{% endif %}">

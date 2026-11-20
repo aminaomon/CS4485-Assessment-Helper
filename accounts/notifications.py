@@ -70,13 +70,18 @@ def notify_faculty(faculty, **kwargs):
     return notify_user(link.account if link else None, **kwargs)
 
 
-def notify_committee(*, key, title, message, action_url="", email=True, cycle=None, audience="", kind="event"):
-    """Notify every active Assessment Committee member (in-app, with optional email)."""
+def notify_committee(*, key, title, message, action_url="", email=True, cycle=None, audience="", kind="event", needs_action=False):
+    """Notify every active Assessment Committee member.
+
+    The in-app notice is always saved. Email goes out only when the committee
+    has to do something (needs_action) and email is still requested.
+    """
     from django.contrib.auth import get_user_model
     from . import roles
     members = get_user_model().objects.filter(groups__name=roles.ASSESSMENT_COMMITTEE, is_active=True).distinct()
+    send_email = bool(email and needs_action)
     return [notify_user(
-        member, key=key, title=title, message=message, action_url=action_url, email=email,
+        member, key=key, title=title, message=message, action_url=action_url, email=send_email,
         cycle=cycle, audience=audience, kind=kind,
     ) for member in members]
 
@@ -109,7 +114,11 @@ def notify_observer(candidate, assessment, *, stage, message, action_url=None):
 
 
 def notify_cycle_started(cycle):
-    """Open the parent row for a new cycle. Each later event is a child notice and still emails."""
+    """Open the parent row for a new cycle.
+
+    The faculty member still gets an email. Committee members get the in-app
+    notice only; a bulk sync sends them one digest instead of one email per cycle.
+    """
     from evaluations.presentation import semester_label
     label = semester_label(cycle.semester)
     name = cycle.faculty.display_name
@@ -123,7 +132,39 @@ def notify_cycle_started(cycle):
         key=f"cycle:{cycle.pk}:started", title="Evaluation cycle started",
         message=f"{name}'s {label} evaluation cycle has started.",
         action_url=f"{reverse('accounts:committee_cycles')}?semester={cycle.semester_id}",
-        cycle=cycle, audience="committee", kind="opener",
+        cycle=cycle, audience="committee", kind="opener", email=False,
+    )
+
+
+def email_cycle_digest(semester, created):
+    """One email per committee member after a bulk sync. No extra in-app notice."""
+    if not created:
+        return 0
+    from django.contrib.auth import get_user_model
+    from evaluations.presentation import semester_label
+    from . import roles
+    label = semester_label(semester)
+    body = f"{created} evaluation cycles started for {label}."
+    subject = "Assessment Helper: Evaluation cycles started"
+    members = get_user_model().objects.filter(groups__name=roles.ASSESSMENT_COMMITTEE, is_active=True).distinct()
+    sent = 0
+    for member in members:
+        if not member.email:
+            continue
+        send_mail(
+            subject=subject, message=body, from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[member.email], fail_silently=False,
+        )
+        sent += 1
+    return sent
+
+
+def notify_candidates_ready(assessment):
+    """Tell the observee their observer list is ready. Safe to call twice."""
+    return notify_observee(
+        assessment, stage="candidates_ready",
+        message="Your observer list is ready. Review your dashboard and choose observers.",
+        action_url=reverse("accounts:faculty_dashboard"),
     )
 
 
@@ -179,7 +220,7 @@ def notify_schedule_needs_confirmation(assessment, observer):
         message=(f"{assessment.faculty.display_name} selected {observer.display_name}.{when} "
                  "Confirm the observation schedule so the evaluation form can open."),
         action_url=f"{reverse('accounts:committee_cycles')}?semester={assessment.cycle.semester_id}",
-        cycle=assessment.cycle, audience="committee",
+        cycle=assessment.cycle, audience="committee", needs_action=True,
     )
 
 
@@ -269,6 +310,43 @@ def _send_observer_form_reminders(semester, *, today, manual):
                                     action_url=reverse("accounts:observer_report", args=[assessment.pk]),
                                     cycle=assessment.cycle, audience="observer", kind="reminder")
             sent += int(notice is not None and timezone.localtime(notice.created_at).date() == today)
+    return sent
+
+
+def send_survey_requests(semester, *, today=None):
+    """Ask every observee and accepted observer who has not submitted the survey.
+
+    The key is one per person, so a second click does not send another notice.
+    """
+    from evaluations.models import Assessment, SurveyResponse
+    today = today or timezone.localdate()
+    suffix = survey_due_suffix(semester)
+    sent = 0
+    rows = Assessment.objects.filter(cycle__semester=semester).exclude(status="cancelled").select_related("faculty", "cycle")
+    for assessment in rows:
+        cycle = assessment.cycle
+        if not SurveyResponse.objects.filter(survey_key=f"observee-{cycle.pk}").exists():
+            notice = notify_faculty(
+                assessment.faculty,
+                key=f"survey-request:{semester.pk}:{cycle.pk}",
+                title="Please take the end-of-process survey",
+                message=f"Please take the end-of-process survey.{suffix}",
+                action_url=reverse("accounts:faculty_my_evaluations"),
+                cycle=cycle, audience="observee", kind="reminder",
+            )
+            sent += int(notice is not None)
+        for request in assessment.observer_requests.filter(status="accepted").select_related("candidate"):
+            if SurveyResponse.objects.filter(survey_key=f"observer-{request.pk}").exists():
+                continue
+            notice = notify_faculty(
+                request.candidate,
+                key=f"survey-request:{semester.pk}:observer:{request.pk}",
+                title="Please take the end-of-process survey",
+                message=f"Please take the end-of-process survey for the observation you accepted.{suffix}",
+                action_url=reverse("accounts:faculty_my_observations"),
+                cycle=cycle, audience="observer", kind="reminder",
+            )
+            sent += int(notice is not None)
     return sent
 
 

@@ -93,6 +93,11 @@
   <a class="management-tool-card" href="{% url 'accounts:committee_deadlines' selected_semester.pk %}"><div class="tool-icon">{% include 'accounts/_nav_icon.html' with icon='cycles' %}</div><div><h2>Evaluation deadlines</h2><ul class="deadline-list">{% for row in deadlines %}<li><span>{{ row.label }}</span><strong>{{ row.value|date:'M j, Y'|default:'Not set' }}</strong>{% if row.passed %}<em class="status-pill tone-rust">Passed</em>{% elif row.due_soon %}<em class="status-pill tone-amber">Due soon</em>{% endif %}</li>{% endfor %}</ul></div><span>Manage deadlines →</span></a>
   <section class="management-tool-card"><div class="tool-icon">{% include 'accounts/_nav_icon.html' with icon='requests' %}</div><div><h2>Notify due faculty</h2><p>Send in-app and optional email reminders with current deadlines and overdue status.</p></div>
     <form method="post" action="{% url 'accounts:committee_send_reminders' selected_semester.pk %}">{% csrf_token %}<button class="primary-button" type="submit">Send reminders</button></form>
+    {% if observation_requests_open %}
+    <form method="post" action="{% url 'accounts:committee_send_survey_requests' selected_semester.pk %}">{% csrf_token %}<button class="secondary-button" type="submit">Request surveys</button></form>
+    {% else %}
+    <button class="secondary-button" type="button" disabled title="{% if selected_semester.observation_deadline %}Opens after {{ selected_semester.observation_deadline|date:'M j, Y' }}{% else %}Set an observation deadline first{% endif %}">Request surveys</button>
+    {% endif %}
   </section>
   {% endif %}
 </div>

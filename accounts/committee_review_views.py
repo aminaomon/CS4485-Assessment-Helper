@@ -11,7 +11,7 @@ from django.utils import timezone
 from courses.models import TeachingAssignment
 from evaluations.cycles import due_state, next_due_date
 from evaluations.deadlines import deadline_state, semester_deadlines
-from evaluations.models import Assessment, EvaluationCycle, ObservationReport, SurveyResponse
+from evaluations.models import Assessment, EvaluationCycle, EvaluationTemplate, ObservationReport, SurveyResponse, default_rating_labels
 from evaluations.presentation import STATUS_COPY, semester_label
 from evaluations.surveys import answer_rows, assessment_survey_responses, survey_assessment
 from faculty.models import Faculty
@@ -162,6 +162,8 @@ def committee_assessment_detail(request, assessment_id):
     semester = assessment.cycle.semester
     report = ObservationReport.objects.select_related("observer", "assessment__cycle__semester").filter(assessment=assessment).first()
     maximum = 5
+    template = EvaluationTemplate.objects.filter(semester=semester).first()
+    rating_labels = template.rating_labels if template and template.rating_labels else default_rating_labels()
     observer = assessment.observer_requests.filter(status=ObserverRequest.Status.ACCEPTED).select_related("candidate").first()
     surveys = [{"response": response, "answers": answer_rows(response)} for response in assessment_survey_responses(assessment)]
     label, description, next_action, tone, _ = STATUS_COPY[assessment.status]
@@ -169,7 +171,7 @@ def committee_assessment_detail(request, assessment_id):
         "assessment": assessment, "semester_label": semester_label(semester), "report": report,
         "ratings": [{"label": key, "value": value, "percent": round(100 * int(value) / maximum) if str(value).isdigit() else 0}
                     for key, value in (report.ratings.items() if report else [])],
-        "maximum_rating": maximum, "observer": observer.candidate if observer else None,
+        "maximum_rating": maximum, "rating_labels": rating_labels, "observer": observer.candidate if observer else None,
         "selected_option": observer.selected_option if observer else None,
         "surveys": surveys, "status_label": label, "status_tone": tone, "next_action": next_action,
         "form_deadline": deadline_state(semester.feedback_deadline), "deadlines": semester_deadlines(semester),

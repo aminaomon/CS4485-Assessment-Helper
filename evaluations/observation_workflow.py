@@ -6,7 +6,7 @@ from django.utils import timezone
 from django.utils.dateformat import format as date_format
 
 from .authorization import WorkflowDenied, require_faculty, require_owner
-from .models import Assessment, EvaluationTemplate, ObservationReport, default_observation_criteria
+from .models import Assessment, EvaluationTemplate, ObservationReport, default_observation_criteria, default_rating_labels
 from .services import _lock_assessment, _transition_locked
 
 
@@ -18,8 +18,8 @@ def _template(assessment):
     template = EvaluationTemplate.objects.filter(semester=assessment.cycle.semester).first()
     # The scale is locked at 5 even if an older row still says something else.
     if template:
-        return template.criteria, 5
-    return default_observation_criteria(), 5
+        return template.criteria, 5, template.rating_labels or default_rating_labels()
+    return default_observation_criteria(), 5, default_rating_labels()
 
 
 def validate_pdf(upload):
@@ -67,7 +67,7 @@ def submit_observation(user, assessment, *, ratings, comments, signature, eviden
         raise ObservationError(
             f"The observation is scheduled for {date_format(confirmed_observation_date(current), 'F j, Y')}. "
             "Submit the evaluation form on or after that date.")
-    labels, maximum = _template(current)
+    labels, maximum, _rating_words = _template(current)
     try:
         values = {label: int(ratings[label]) for label in labels}
     except (TypeError, ValueError, KeyError):

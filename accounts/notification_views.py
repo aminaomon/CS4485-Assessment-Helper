@@ -17,7 +17,9 @@ from .notifications import resolved_action_url
 from .workspace_context import workspace_context
 
 THREAD_AUDIENCES = {"committee", "observee", "observer", "general", "event"}
-PAGE_SIZE = 25
+# Page the grouped cards. Mark all read still covers every page, and the bell
+# counts every unread thread, not just the ones on this page.
+PAGE_SIZE = 50
 SHORT_PILLS = {"Needs action", "Complete", "Closed", "Cancelled"}
 
 

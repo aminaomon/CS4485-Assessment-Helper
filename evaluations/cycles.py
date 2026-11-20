@@ -32,6 +32,37 @@ def next_due_date(faculty):
         return date(year, 2, 28)
 
 
+def _season_year(day):
+    """Jan–May Spring, Jun–Jul Summer, Aug–Dec Fall. Same words as semester_label."""
+    if day.month <= 5:
+        season = "Spring"
+    elif day.month <= 7:
+        season = "Summer"
+    else:
+        season = "Fall"
+    return f"{season} {day.year}"
+
+
+def due_semester_label(faculty):
+    """The semester name of the next evaluation, such as 'Spring 2027'. None with no history."""
+    due = next_due_date(faculty)
+    if due is None:
+        return None
+    semester = Semester.objects.filter(starts_on__lte=due, ends_on__gte=due).order_by("starts_on").first()
+    if semester is not None:
+        from .presentation import semester_label
+        return semester_label(semester)
+    return _season_year(due)
+
+
+def overdue_since_label(faculty):
+    """Semester name when the next due date is already past. None otherwise."""
+    due = next_due_date(faculty)
+    if due is None or due >= timezone.localdate():
+        return None
+    return due_semester_label(faculty)
+
+
 def due_state(faculty, semester):
     """Return ('due'|'overdue'|'not_due', anniversary).
 

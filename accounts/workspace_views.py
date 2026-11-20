@@ -25,7 +25,7 @@ from evaluations.metrics import semester_kpis
 from evaluations.cycles import sync_cycles, due_state
 from evaluations.next_step import load_cycle_steps
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, semester_label
-from evaluations.services import StatusTransitionError, change_assessment_status, signup_deadline_state
+from evaluations.services import SelectionClosed, StatusTransitionError, change_assessment_status, open_observer_selection, signup_deadline_state
 from faculty.models import Faculty
 from observations.models import ObserverRequest, ObserverOffer
 from observations.matching import strict_recommendations
@@ -305,6 +305,20 @@ def _cycle_rows(semester, query="", state="", course=""):
     return rows
 
 
+def _selection_open(semester):
+    """True once the sign-up deadline has passed, or when no deadline is set."""
+    if semester is None or semester.signup_deadline is None:
+        return True
+    return timezone.now() >= semester.signup_deadline
+
+
+def _observation_requests_open(semester):
+    """True once the observation deadline has passed."""
+    if semester is None or semester.observation_deadline is None:
+        return False
+    return timezone.now() >= semester.observation_deadline
+
+
 @role_required(roles.ASSESSMENT_COMMITTEE)
 def committee_overview(request):
     semester, filter_form = _semester(request)
@@ -335,6 +349,8 @@ def committee_overview(request):
                                   key=lambda row: row["report"].submitted_at, reverse=True),
         "survey_count": semester_survey_responses(semester).count() if semester else 0,
         "kpis": kpis, "matching_shortfalls": shortfalls,
+        "selection_open": _selection_open(semester),
+        "observation_requests_open": _observation_requests_open(semester),
     }
     template = "accounts/_cycle_live_results.html" if request.headers.get("X-Live-Search") == "1" else "accounts/committee_dashboard.html"
     return render(request, template, context)
@@ -351,6 +367,7 @@ def committee_cycles(request):
         "cycle_rows": page, "page_obj": page, "match_count": len(rows),
         "total_rows": EvaluationCycle.objects.filter(semester=semester).count() if semester else 0,
         "live_mode": live_search_mode(bool(search["query"] or search["state"] or search["course"]), page),
+        "selection_open": _selection_open(semester),
     }
     template = "accounts/_cycle_live_results.html" if request.headers.get("X-Live-Search") == "1" else "accounts/committee_cycles.html"
     return render(request, template, context)
@@ -382,6 +399,24 @@ def cycle_edit(request, cycle_id=None):
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
 @require_POST
+def committee_open_selection(request, semester_id):
+    semester = get_object_or_404(Semester, pk=semester_id)
+    try:
+        result = open_observer_selection(request.user, semester)
+    except SelectionClosed as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            f"Opened observer selection for {result['opened']} sign-ups. "
+            f"{result['short']} have fewer than five matches. "
+            "Short lists are on the committee overview.",
+        )
+    return redirect(f"{reverse('accounts:committee_cycles')}?semester={semester.pk}")
+
+
+@role_required(roles.ASSESSMENT_COMMITTEE)
+@require_POST
 def committee_transition(request, assessment_id):
     assessment = get_object_or_404(Assessment, pk=assessment_id)
     try:
@@ -390,8 +425,10 @@ def committee_transition(request, assessment_id):
         messages.error(request, str(exc))
     else:
         messages.success(request, "Evaluation status updated.")
-        if request.POST.get("status") in (Assessment.Status.CANDIDATES_READY, Assessment.Status.OBSERVATION_SCHEDULED):
-            from .notifications import notify_observee
+        from .notifications import notify_candidates_ready, notify_observee
+        if request.POST.get("status") == Assessment.Status.CANDIDATES_READY:
+            notify_candidates_ready(assessment)
+        elif request.POST.get("status") == Assessment.Status.OBSERVATION_SCHEDULED:
             notify_observee(
                 assessment, stage=request.POST["status"],
                 message="Your evaluation is ready for the next observation step. Please review your dashboard.",
@@ -808,5 +845,7 @@ def admin_security_unlock(request):
 def committee_sync_cycles(request):
     semester = get_object_or_404(Semester, pk=request.POST.get("semester_id"))
     created = sync_cycles(semester)
+    from .notifications import email_cycle_digest
+    email_cycle_digest(semester, created)
     messages.success(request, f"Cycle records updated: {created} faculty newly marked due.")
     return redirect(f"{reverse('accounts:committee_cycles')}?semester={semester.pk}")

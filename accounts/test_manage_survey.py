@@ -95,7 +95,9 @@ class SurveyCompletionConsistencyTests(WorkflowFixtures, TestCase):
         progress = survey_progress(self.semester)
         self.assertEqual((progress["observee_received"], progress["observee_expected"],
                           progress["observer_received"], progress["observer_expected"], progress["rate"]), (0, 1, 1, 1, 50.0))
-        self.assertEqual(semester_kpis(self.semester)["survey_completion_rate"], 50.0)
+        # Headline is observee surveys / sign-ups (0 of 2). The 50% figure stays on survey_progress.
+        self.assertEqual(semester_kpis(self.semester)["survey_completion_rate"], 0.0)
+        self.assertEqual(semester_kpis(self.semester)["survey_progress"]["rate"], 50.0)
         self.client.force_login(self.committee)
         overview = self.client.get(reverse("accounts:committee_dashboard"), {"semester": self.semester.pk})
         self.assertContains(overview, "observees 0/1, observers 1/1")

@@ -55,7 +55,8 @@ class NotificationThreadTests(WorkflowFixtures, TestCase):
         self.assertEqual(rows.count(), 2)
         self.assertEqual(set(rows.values_list("audience", flat=True)), {"observee", "committee"})
         self.assertTrue(all(row.kind == "opener" for row in rows))
-        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(self.owner.email, mail.outbox[0].to)
 
         lonely = Faculty.objects.create(display_name="No Login", department="Computer Science", school="ECS", rank="Assistant Professor")
         other = EvaluationCycle.objects.create(faculty=lonely, semester=self.semester)
@@ -64,7 +65,7 @@ class NotificationThreadTests(WorkflowFixtures, TestCase):
             notify_cycle_started(other)
         self.assertFalse(WorkflowNotification.objects.filter(dedupe_key=f"cycle:{other.pk}:started", audience="observee").exists())
         self.assertTrue(WorkflowNotification.objects.filter(dedupe_key=f"cycle:{other.pk}:started", audience="committee").exists())
-        self.assertEqual(len(mail.outbox), before + 1)
+        self.assertEqual(len(mail.outbox), before)
 
     def test_backfill_places_old_keys_and_skips_missing_targets(self):
         assessment = Assessment.objects.create(faculty=self.taylor, cycle=self.cycle, status="signed_up")
@@ -107,7 +108,7 @@ class NotificationThreadTests(WorkflowFixtures, TestCase):
 
     def test_bell_counts_cycles_and_the_inbox_lists_each_notice(self):
         cycles = []
-        for index in range(50):
+        for index in range(60):
             faculty = Faculty.objects.create(
                 display_name=f"Faculty {index}", department="Computer Science", school="ECS", rank="Assistant Professor",
             )
@@ -125,11 +126,11 @@ class NotificationThreadTests(WorkflowFixtures, TestCase):
         )
         self.client.force_login(self.committee)
         home = self.client.get(reverse("accounts:committee_dashboard"))
-        self.assertContains(home, 'class="notif-count">50<')
+        self.assertContains(home, 'class="notif-count">60<')
         with CaptureQueriesContext(connection) as ctx:
             page = self.client.get(reverse("accounts:notifications"))
         self.assertLessEqual(len(ctx), 40)
-        self.assertEqual(page.content.count(b"inbox-card"), 25)
+        self.assertEqual(page.content.count(b"inbox-card"), 50)
         self.assertContains(page, "Page 1 of 2")
         self.assertContains(page, "Step 0")
         self.assertContains(page, "Also new")
@@ -143,3 +144,47 @@ class NotificationThreadTests(WorkflowFixtures, TestCase):
         self.client.force_login(self.committee)
         self.client.post(reverse("accounts:notification_thread_read", args=[cycles[0].pk, "committee"]))
         self.assertFalse(WorkflowNotification.objects.filter(recipient=self.committee, cycle=cycles[0], read_at__isnull=True).exists())
+
+    def test_inbox_pages_keep_the_bell_count_and_mark_all_read(self):
+        for index in range(120):
+            faculty = Faculty.objects.create(
+                display_name=f"Paged {index}", department="Computer Science", school="ECS", rank="Assistant Professor",
+            )
+            row = EvaluationCycle.objects.create(faculty=faculty, semester=self.semester)
+            WorkflowNotification.objects.create(
+                recipient=self.committee, title="Update", message=f"Row {index}",
+                dedupe_key=f"page-{index}", cycle=row, audience="committee", kind="event",
+            )
+        self.client.force_login(self.committee)
+        page1 = self.client.get(reverse("accounts:notifications"))
+        self.assertEqual(page1.content.count(b"inbox-card"), 50)
+        self.assertContains(page1, "Page 1 of 3")
+        page3 = self.client.get(reverse("accounts:notifications"), {"page": 3})
+        self.assertEqual(page3.content.count(b"inbox-card"), 20)
+        self.assertContains(page3, 'class="notif-count">120<')
+        self.client.post(reverse("accounts:notification_read_all"))
+        self.assertFalse(WorkflowNotification.objects.filter(recipient=self.committee, read_at__isnull=True).exists())
+
+    def test_bulk_sync_sends_one_digest_instead_of_one_email_per_cycle(self):
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.models import Group
+        from accounts import roles
+        second = get_user_model().objects.create_user("committee-two", email="c2@example.edu")
+        second.groups.add(Group.objects.get_or_create(name=roles.ASSESSMENT_COMMITTEE)[0])
+        self.committee.email = "c1@example.edu"
+        self.committee.save(update_fields=["email"])
+        for person in (self.taylor, self.jordan, self.other):
+            person.last_completed_evaluation = self.semester.ends_on
+            person.save(update_fields=["last_completed_evaluation"])
+        for index in range(5):
+            Faculty.objects.create(
+                display_name=f"Due {index}", department="Computer Science", school="ECS", rank="Assistant Professor",
+            )
+        self.client.force_login(self.committee)
+        self.client.post(reverse("accounts:committee_sync_cycles"), {"semester_id": self.semester.pk})
+        self.assertEqual(WorkflowNotification.objects.filter(recipient=self.committee, audience="committee", kind="opener").count(), 5)
+        self.assertEqual(WorkflowNotification.objects.filter(recipient=second, audience="committee", kind="opener").count(), 5)
+        digest = [item for item in mail.outbox if item.subject == "Assessment Helper: Evaluation cycles started"]
+        self.assertEqual(sorted(item.to[0] for item in digest), ["c1@example.edu", "c2@example.edu"])
+        self.assertEqual(digest[0].body, "5 evaluation cycles started for Current term.")
+        self.assertEqual(len(mail.outbox), 2)

@@ -218,3 +218,52 @@ class EnrollmentTests(WorkflowFixtures, TestCase):
         self.assertEqual(edited.preferred_date, self.preferred_date)
         self.assertEqual(list(edited.teaching_assignments.all()), [self.assignment])
         self.assertEqual(Assessment.objects.count(), 1)
+
+
+class ObservationDeadlineSignupTests(WorkflowFixtures, TestCase):
+    def test_the_deadline_day_is_allowed_and_the_next_class_is_not(self):
+        from datetime import datetime, time
+        from django.utils import timezone
+        deadline = self.preferred_date
+        self.semester.observation_deadline = timezone.make_aware(datetime.combine(deadline, time(18)))
+        self.semester.save(update_fields=["observation_deadline"])
+        options = course_signup_options(self.taylor, self.cycle, at=self.now)
+        self.assertIn(deadline.isoformat(), options[0]["dates"])
+        self.assertNotIn((deadline + timedelta(days=7)).isoformat(), options[0]["dates"])
+        saved = enroll(self.owner, self.course.pk, deadline, at=self.now)
+        self.assertEqual(saved.preferred_date, deadline)
+        with self.assertRaisesMessage(EnrollmentError, "observation deadline"):
+            enroll(self.owner, self.course.pk, deadline + timedelta(days=7), at=self.now, assessment_id=saved.pk)
+
+    def test_no_observation_deadline_uses_the_semester_end(self):
+        from evaluations.services import last_observation_day
+        self.assertIsNone(self.semester.observation_deadline)
+        self.assertEqual(last_observation_day(self.semester), self.semester.ends_on)
+
+    def test_calendar_max_date_is_the_deadline_day(self):
+        from datetime import datetime, time
+        from django.utils import timezone
+        self.semester.observation_deadline = timezone.make_aware(datetime.combine(self.preferred_date, time(18)))
+        self.semester.save(update_fields=["observation_deadline"])
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("accounts:faculty_evaluation_signup"))
+        self.assertEqual(page.context["signup_calendar"]["max_date"], self.preferred_date.isoformat())
+        self.assertContains(page, "Observations close")
+
+    def test_a_slot_after_the_deadline_is_not_offered(self):
+        from datetime import datetime, time
+        from django.utils import timezone
+        from courses.models import SectionMeeting
+        from observations.matching import available_options
+        SectionMeeting.objects.filter(section=self.jordans.section).update(
+            weekday=self.preferred_date.strftime("%A").lower(), start_time=time(15), end_time=time(16),
+        )
+        self.semester.observation_deadline = timezone.make_aware(
+            datetime.combine(self.preferred_date - timedelta(days=1), time(18)),
+        )
+        self.semester.save(update_fields=["observation_deadline"])
+        assessment = Assessment.objects.create(
+            faculty=self.taylor, cycle=self.cycle, course=self.course, status=Assessment.Status.CANDIDATES_READY,
+            availability_options=[{"date": self.preferred_date.isoformat(), "time": "10:00 AM – 11:00 AM"}],
+        )
+        self.assertEqual(available_options(assessment, self.jordan), [])

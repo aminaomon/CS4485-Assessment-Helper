@@ -1,12 +1,14 @@
 """Rank-based due rules: overdue only when an anniversary or the sign-up deadline was missed."""
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from evaluations.cycles import due_semester_label, overdue_since_label
 from evaluations.models import Assessment, EvaluationCycle
 from evaluations.testing import WorkflowFixtures
+from faculty.models import Faculty
 
 
 class DueRuleDisplayTests(WorkflowFixtures, TestCase):
@@ -49,3 +51,46 @@ class DueRuleDisplayTests(WorkflowFixtures, TestCase):
         EvaluationCycle.objects.create(faculty=self.jordan, semester=self.semester)
         self.assertEqual(self.rows("accounts:committee_cycles")["Jordan Lee"]["label"], "Sign-up overdue")
         self.assertEqual(self.rows("accounts:committee_faculty")["Jordan Lee"]["label"], "Overdue · not signed up")
+
+
+class DueSemesterLabelTests(WorkflowFixtures, TestCase):
+    def test_associate_after_spring_2025_is_due_spring_2027(self):
+        self.taylor.last_completed_evaluation = date(2025, 3, 15)
+        self.taylor.rank = "Associate Professor"
+        self.taylor.save()
+        self.assertEqual(due_semester_label(self.taylor), "Spring 2027")
+        self.assertIsNone(overdue_since_label(self.taylor))
+        self.client.force_login(self.owner)
+        home = self.client.get(reverse("accounts:faculty_dashboard"))
+        profile = self.client.get(reverse("accounts:faculty_profile"))
+        self.assertContains(home, "Spring 2027")
+        self.assertContains(profile, "Spring 2027")
+        self.assertNotContains(home, "Overdue since")
+
+    def test_assistant_after_spring_2025_is_due_spring_2026(self):
+        self.taylor.last_completed_evaluation = date(2025, 3, 15)
+        self.taylor.rank = "Assistant Professor"
+        self.taylor.save()
+        self.assertEqual(due_semester_label(self.taylor), "Spring 2026")
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(reverse("accounts:faculty_dashboard")), "Spring 2026")
+        self.assertContains(self.client.get(reverse("accounts:faculty_profile")), "Spring 2026")
+
+    def test_overdue_faculty_shows_the_missed_semester(self):
+        self.taylor.last_completed_evaluation = date(2020, 4, 1)
+        self.taylor.rank = "Assistant Professor"
+        self.taylor.save()
+        self.assertEqual(overdue_since_label(self.taylor), "Spring 2021")
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(reverse("accounts:faculty_dashboard")), "Overdue since Spring 2021")
+
+    def test_no_history_has_no_card(self):
+        person = Faculty.objects.create(display_name="New Hire", department="Computer Science", school="ECS", rank="Assistant Professor")
+        self.assertIsNone(due_semester_label(person))
+        self.assertIsNone(overdue_since_label(person))
+        self.taylor.last_completed_evaluation = None
+        self.taylor.save(update_fields=["last_completed_evaluation"])
+        self.client.force_login(self.owner)
+        home = self.client.get(reverse("accounts:faculty_dashboard"))
+        self.assertNotContains(home, "NEXT EVALUATION DUE")
+        self.assertEqual(home.status_code, 200)

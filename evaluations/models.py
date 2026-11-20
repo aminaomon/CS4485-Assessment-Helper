@@ -154,6 +154,7 @@ class SurveyResponse(models.Model):
     survey_key = models.CharField(max_length=100)
     role = models.CharField(max_length=16, choices=[("observee", "Observee"), ("observer", "Observer")])
     answers = models.JSONField(default=dict)
+    attachment = models.FileField(upload_to="survey_attachments/%Y/%m/", null=True, blank=True)
     submitted_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -176,10 +177,16 @@ def default_observation_criteria():
     ]
 
 
+def default_rating_labels():
+    """The five words on a 1–5 observation scale. Committee can rename them per semester."""
+    return {"1": "Very poor", "2": "Poor", "3": "Fair", "4": "Good", "5": "Excellent"}
+
+
 class EvaluationTemplate(models.Model):
     semester = models.OneToOneField("courses.Semester", on_delete=models.PROTECT, related_name="evaluation_template")
     criteria = models.JSONField(default=default_observation_criteria)
     maximum_rating = models.PositiveSmallIntegerField(default=5)
+    rating_labels = models.JSONField(default=default_rating_labels)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -194,6 +201,14 @@ class EvaluationTemplate(models.Model):
             raise ValidationError({"criteria": "Enter 1–20 distinct, nonempty evaluation criteria."})
         if self.maximum_rating != 5:
             raise ValidationError({"maximum_rating": "Ratings run from 1 (Very poor) to 5 (Excellent)."})
+        labels = self.rating_labels if isinstance(self.rating_labels, dict) else {}
+        cleaned = {}
+        for number in range(1, 6):
+            word = labels.get(str(number), "")
+            if not isinstance(word, str) or not word.strip() or len(word.strip()) > 40:
+                raise ValidationError({"rating_labels": "Enter a word for each rating from 1 to 5, at most 40 characters."})
+            cleaned[str(number)] = word.strip()
+        self.rating_labels = cleaned
 
 
 class ObservationReport(models.Model):

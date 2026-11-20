@@ -11,6 +11,7 @@ from django.views.decorators.http import require_POST
 from courses.models import TeachingAssignment
 from evaluations.authorization import require_request_actor, WorkflowDenied
 from evaluations.models import Assessment, EvaluationCycle
+from evaluations.cycles import due_semester_label, overdue_since_label
 from evaluations.presentation import STATUS_COPY, candidate_observation_offers, faculty_evaluation_summary, incoming_observer_requests, semester_label as _semester_label
 from evaluations.services import EnrollmentError, StatusTransitionError, course_signup_options, enroll, evaluation_eligibility, signup_deadline_state
 from observations.models import ObserverRequest, ObserverOffer
@@ -291,6 +292,8 @@ def faculty_profile(request):
             status=403,
         )
     context["faculty_page"] = "profile"
+    context["due_semester"] = due_semester_label(context["faculty"])
+    context["overdue_since"] = overdue_since_label(context["faculty"])
     return render(request, "accounts/faculty_profile.html", context)
 
 

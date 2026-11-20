@@ -35,7 +35,7 @@
     {% if report and report.submitted_late %}<span class="status-pill tone-rust">Submitted late · {{ report.submitted_at|date:'M j, Y' }}</span>{% elif report %}<span class="status-pill tone-green">Submitted {{ report.submitted_at|date:'M j, Y' }}</span>{% else %}<span class="status-pill tone-neutral">Not submitted</span>{% endif %}</div>
   {% if report %}
   <div class="rating-list">{% for row in ratings %}
-    <div class="rating-row"><span>{{ row.label }}</span><div class="committee-kpi-progress" role="img" aria-label="{{ row.value|rating_text:maximum_rating }}"><span style="width: {{ row.percent }}%;"></span></div><strong>{{ row.value|rating_text:maximum_rating }}</strong></div>
+    <div class="rating-row"><span>{{ row.label }}</span><div class="committee-kpi-progress" role="img" aria-label="{{ row.value|rating_text:rating_labels }}"><span style="width: {{ row.percent }}%;"></span></div><strong>{{ row.value|rating_text:rating_labels }}</strong></div>
   {% endfor %}</div>
   <div class="record-block"><h3>Observer notes</h3><p class="record-text">{{ report.comments|linebreaksbr }}</p></div>
   <div class="signature-grid">

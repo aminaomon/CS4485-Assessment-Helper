@@ -24,6 +24,7 @@
               </div>
               <div class="cycle-summary-grid">
                 <div class="summary-box"><p>DUE DATE</p><strong>{% if profile_current_cycle.due_date %}{{ profile_current_cycle.due_date|date:"F j, Y" }}{% else %}Not set{% endif %}</strong></div>
+                {% if due_semester %}<div class="summary-box"><p>NEXT DUE SEMESTER</p><strong>{{ due_semester }}</strong>{% if overdue_since %}<small>Overdue since {{ overdue_since }}</small>{% endif %}</div>{% endif %}
                 <div class="summary-box"><p>NEXT ACTION</p><strong>{{ profile_current_cycle.next_action }}</strong></div>
               </div>
               <p class="cycle-copy">Your current evaluation cycle and next required action are shown here so you can quickly understand what needs attention.</p>
