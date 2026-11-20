@@ -266,7 +266,11 @@ def _cycle_rows(semester, query="", state="", course=""):
         else:
             label, tone, next_action = "Not signed up", "neutral", "Complete evaluation sign-up"
         rank_state, _ = due_state(cycle.faculty, cycle.semester)
-        overdue = signup_deadline_state(cycle, signed_up=assessment is not None) == "overdue" or (rank_state == "overdue" and cycle.status != EvaluationCycle.Status.COMPLETE)
+        overdue = cycle.status != EvaluationCycle.Status.COMPLETE and (
+            signup_deadline_state(cycle, signed_up=assessment is not None) == "overdue"
+            or rank_state == "overdue"
+            or (cycle.due_date is not None and cycle.due_date < timezone.localdate())
+        )
         if overdue:
             label, tone, next_action = ("Sign-up overdue", "rust", "Follow up on missed sign-up") if assessment is None else ("Evaluation overdue", "rust", "Complete or resolve outstanding observation")
         step = steps.get(cycle.pk)

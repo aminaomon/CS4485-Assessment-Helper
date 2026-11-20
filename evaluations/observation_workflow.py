@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateformat import format as date_format
 
 from .authorization import WorkflowDenied, require_faculty, require_owner
 from .models import Assessment, EvaluationTemplate, ObservationReport, default_observation_criteria
@@ -64,7 +65,7 @@ def submit_observation(user, assessment, *, ratings, comments, signature, eviden
         raise ObservationError("An observation report was already submitted.")
     if observation_not_yet_held(current):
         raise ObservationError(
-            f"The observation is scheduled for {confirmed_observation_date(current):%B %-d, %Y}. "
+            f"The observation is scheduled for {date_format(confirmed_observation_date(current), 'F j, Y')}. "
             "Submit the evaluation form on or after that date.")
     labels, maximum = _template(current)
     try:

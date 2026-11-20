@@ -120,7 +120,7 @@ def semester_kpis(semester):
         "recommendation_sufficiency_rate": sufficiency,
         # Per-assessment verified match counts, reused by the overview's matching alerts.
         "recommendation_counts": recommendation_counts,
-        "overdue": cycles.filter(status="due", due_date__lt=timezone.localdate()).count() if semester else 0,
+        "overdue": cycles.exclude(status=EvaluationCycle.Status.COMPLETE).filter(due_date__lt=timezone.localdate()).count() if semester else 0,
         # Live self-consistency proxy; see eligibility_accuracy() for the spec caveat.
         "eligibility_accuracy": eligibility_accuracy(assessments, cache=cache, assigned=assigned_observers),
     }
