@@ -185,8 +185,10 @@ def _finish_request(row, assessment, new_status, instant, option=None):
     target = Assessment.Status.OBSERVER_ASSIGNED if new_status == ObserverRequest.Status.ACCEPTED else Assessment.Status.CANDIDATES_READY
     _transition_locked(assessment, target, observer_request=row)
     if new_status == ObserverRequest.Status.ACCEPTED:
-        from accounts.notifications import notify_observer, notify_schedule_needs_confirmation
-        notify_schedule_needs_confirmation(assessment, row.candidate)
+        # Same auto-schedule as offer selection: the doc has no committee confirm step.
+        _transition_locked(assessment, Assessment.Status.OBSERVATION_SCHEDULED, observer_request=row)
+        from accounts.notifications import notify_observer, notify_observation_scheduled
+        notify_observation_scheduled(assessment, row.candidate)
         # Offer selection closes invites itself and does not come through here.
         # Same stage key as that path, so a candidate is told only once.
         open_offers = list(ObserverOffer.objects.filter(

@@ -38,18 +38,18 @@ def reference_time(at=None):
 
 def _no_cycle_reason(today):
     """Say which semester is (or isn't) in session, so the page never looks empty between terms."""
-    from courses.models import Semester
+    from courses.models import Semester, semester_display
     current = Semester.objects.filter(starts_on__lte=today, ends_on__gte=today).order_by("-starts_on").first()
     if current is not None:
-        return (f"You don't have an evaluation cycle in {current.code}. If you expected one, "
+        return (f"You don't have an evaluation cycle in {semester_display(current.code)}. If you expected one, "
                 "contact the Assessment Committee.")
     previous = Semester.objects.filter(ends_on__lt=today).order_by("-ends_on").first()
     upcoming = Semester.objects.filter(starts_on__gt=today).order_by("starts_on").first()
     parts = ["No semester is in session today."]
     if previous is not None:
-        parts.append(f"{previous.code} ended on {date_format(previous.ends_on, 'F j, Y')}.")
+        parts.append(f"{semester_display(previous.code)} ended on {date_format(previous.ends_on, 'F j, Y')}.")
     if upcoming is not None:
-        parts.append(f"{upcoming.code} starts on {date_format(upcoming.starts_on, 'F j, Y')}; sign-up opens once your cycle is created.")
+        parts.append(f"{semester_display(upcoming.code)} starts on {date_format(upcoming.starts_on, 'F j, Y')}; sign-up opens once your cycle is created.")
     return " ".join(parts)
 
 
@@ -89,6 +89,54 @@ def evaluation_eligibility(faculty, *, at=None):
     if cycle.semester.signup_deadline is not None and instant > cycle.semester.signup_deadline:
         return EligibilityDecision(False, "The sign-up deadline for this semester has passed.", cycle)
     return EligibilityDecision(True, "", cycle)
+
+
+def clear_semester_signup(cycle):
+    """Remove this semester's signup, report, and observer rows so another request can start.
+
+    One person still has one cycle per semester. The last completed date is left alone.
+    """
+    assessment = Assessment.objects.filter(cycle=cycle).first()
+    if assessment is None:
+        cycle.status = EvaluationCycle.Status.DUE
+        return False
+    from accounts.models import CommitteeAlert
+    from observations.models import ObserverOffer, ObserverRequest
+    from .models import ObservationReport, SurveyResponse
+    request_ids = list(ObserverRequest.objects.filter(assessment=assessment).values_list("pk", flat=True))
+    survey_keys = [f"observee-{cycle.pk}", *[f"observer-{pk}" for pk in request_ids]]
+    SurveyResponse.objects.filter(survey_key__in=survey_keys).delete()
+    CommitteeAlert.objects.filter(assessment=assessment).update(assessment=None)
+    ObservationReport.objects.filter(assessment=assessment).delete()
+    ObserverOffer.objects.filter(assessment=assessment).delete()
+    ObserverRequest.objects.filter(assessment=assessment).delete()
+    assessment.teaching_assignments.clear()
+    assessment.delete()
+    cycle.status = EvaluationCycle.Status.DUE
+    return True
+
+
+def reopen_completed_evaluation(cycle):
+    """Clear a finished evaluation so this same semester can be done again."""
+    assessment = Assessment.objects.filter(cycle=cycle).first()
+    finished = cycle.status == EvaluationCycle.Status.COMPLETE or (
+        assessment is not None and assessment.status == Assessment.Status.COMPLETE
+    )
+    if not finished:
+        return False
+    clear_semester_signup(cycle)
+    return True
+
+
+def send_another_evaluation_request(cycle, actor):
+    """Open another sign-up request for this semester, even if one was already sent or finished."""
+    clear_semester_signup(cycle)
+    cycle.status = EvaluationCycle.Status.DUE
+    if cycle.early_approved_at is None:
+        cycle.early_approved_at = timezone.now()
+        cycle.early_approved_by = actor
+    cycle.save(update_fields=["status", "early_approved_at", "early_approved_by"])
+    return cycle
 
 
 SIGNUP_DUE_SOON_DAYS = 3
@@ -154,8 +202,12 @@ def last_observation_day(semester):
     return semester.ends_on
 
 
-def course_signup_options(faculty, cycle, *, at=None):
-    """Owned current-term courses and upcoming dates from their recurring meetings."""
+def course_signup_options(faculty, cycle, *, at=None, include_past=False):
+    """Owned current-term courses and the class dates that can be observed.
+
+    Past meetings stay hidden unless include_past is set for a demo. The list
+    still stops at the observation close, and it still only includes real meetings.
+    """
     today = timezone.localdate(reference_time(at))
     assignments = (
         TeachingAssignment.objects.filter(faculty=faculty, section__semester=cycle.semester)
@@ -173,14 +225,18 @@ def course_signup_options(faculty, cycle, *, at=None):
             "id": course.pk, "label": str(course), "title": course.title, "dates": set(), "meetings": {},
         })
         for meeting in assignment.section.meetings.all():
-            first = max(today, cycle.semester.starts_on, meeting.starts_on or cycle.semester.starts_on)
+            semester_start = meeting.starts_on or cycle.semester.starts_on
+            if include_past:
+                first = max(cycle.semester.starts_on, semester_start)
+            else:
+                first = max(today, cycle.semester.starts_on, semester_start)
             last = min(
                 last_observation_day(cycle.semester),
                 cycle.semester.ends_on,
                 meeting.ends_on or cycle.semester.ends_on,
             )
             first += timedelta(days=(weekdays[meeting.weekday] - first.weekday()) % 7)
-            if first == today and _meeting_started(meeting, reference_time(at)):
+            if not include_past and first == today and _meeting_started(meeting, reference_time(at)):
                 first += timedelta(days=7)  # Today's class already began; it can't be observed any more.
             while first <= last:
                 key = first.isoformat()
@@ -197,9 +253,9 @@ def course_signup_options(faculty, cycle, *, at=None):
     return [{**option, "dates": sorted(option["dates"])} for option in courses.values()]
 
 
-def _selected_course_date(faculty, cycle, course_id, preferred_date, *, at=None):
+def _selected_course_date(faculty, cycle, course_id, preferred_date, *, at=None, allow_past=False):
     course_id = positive_id(course_id, "Please select a course for observation.")
-    options = course_signup_options(faculty, cycle, at=at)
+    options = course_signup_options(faculty, cycle, at=at, include_past=allow_past)
     selected = next((option for option in options if option["id"] == course_id), None)
     if selected is None:
         raise EnrollmentError("This course is not available for your current evaluation semester.")
@@ -212,7 +268,7 @@ def _selected_course_date(faculty, cycle, course_id, preferred_date, *, at=None)
             raise EnrollmentError("Please choose a valid preferred day from the calendar.") from None
     if not isinstance(preferred_date, date) or isinstance(preferred_date, datetime):
         raise EnrollmentError("Please choose a preferred day from the calendar.")
-    if preferred_date < timezone.localdate(reference_time(at)):
+    if not allow_past and preferred_date < timezone.localdate(reference_time(at)):
         raise EnrollmentError("Choose today or a future observation day.")
     if not cycle.semester.starts_on <= preferred_date <= cycle.semester.ends_on:
         raise EnrollmentError("Choose an observation day within the current evaluation semester.")
@@ -225,7 +281,7 @@ def _selected_course_date(faculty, cycle, course_id, preferred_date, *, at=None)
 
 
 @transaction.atomic
-def enroll(user, course_id, preferred_date, *, assessment_id=None, at=None):
+def enroll(user, course_id, preferred_date, *, assessment_id=None, at=None, allow_past=False):
     """Create once; an explicit assessment ID edits that same signup.
 
     Serialize creates on the cycle (including when no assessment exists yet).
@@ -244,7 +300,9 @@ def enroll(user, course_id, preferred_date, *, assessment_id=None, at=None):
     decision = evaluation_eligibility(faculty, at=at)
     if not decision.allowed or decision.cycle.pk != cycle.pk:
         raise EnrollmentError(decision.reason or "The evaluation cycle changed. Please reload the form.")
-    course_id, preferred_date = _selected_course_date(faculty, cycle, course_id, preferred_date, at=at)
+    course_id, preferred_date = _selected_course_date(
+        faculty, cycle, course_id, preferred_date, at=at, allow_past=allow_past,
+    )
     if assessment_id is not None:
         assessment = Assessment.objects.select_for_update().filter(pk=assessment_id).first()
         if assessment is None:
@@ -269,6 +327,9 @@ def enroll(user, course_id, preferred_date, *, assessment_id=None, at=None):
     assessment.course_id = course_id
     assessment.preferred_date = preferred_date
     assessment.save(update_fields=["course", "preferred_date", "updated_at"])
+    if assessment_id is None:
+        from accounts.notifications import notify_times_proposed
+        notify_times_proposed(assessment)
     return assessment
 
 
@@ -397,3 +458,79 @@ def open_observer_selection(user, semester, *, force=False):
         if count < 5:
             short += 1
     return {"opened": opened, "skipped": skipped, "short": short}
+
+
+def observer_selection_preview(user, semester):
+    """Each observee sign-up, its top-five eligible observers, and shortfall alerts."""
+    from accounts.models import FacultyAccountLink
+    from courses.models import TeachingAssignment
+    from observations.matching import strict_recommendations
+
+    from .authorization import own_faculty_id
+
+    own = own_faculty_id(user)
+    assessments = list(
+        Assessment.objects.filter(
+            cycle__semester=semester,
+            status__in=[
+                Assessment.Status.SIGNED_UP,
+                Assessment.Status.CANDIDATES_READY,
+                Assessment.Status.NEEDS_AC,
+            ],
+        ).select_related("faculty", "cycle", "course").order_by("faculty__display_name", "pk")
+    )
+    faculty_ids = [row.faculty_id for row in assessments]
+    emails = {
+        link.faculty_id: link.account.email
+        for link in FacultyAccountLink.objects.filter(faculty_id__in=faculty_ids).select_related("account")
+    }
+    taught = {}
+    course_ids = [row.course_id for row in assessments if row.course_id]
+    if faculty_ids and course_ids:
+        for item in TeachingAssignment.objects.filter(
+            faculty_id__in=faculty_ids, section__semester=semester, section__course_id__in=course_ids,
+        ).select_related("section").prefetch_related("section__meetings"):
+            taught.setdefault((item.faculty_id, item.section.course_id), []).append(item)
+
+    rows = []
+    pending_open = alert_none = alert_short = notified = 0
+    for assessment in assessments:
+        matches, count = strict_recommendations(assessment)
+        is_own = own is not None and assessment.faculty_id == own
+        none = count == 0
+        insufficient = 0 < count < 5
+        if none:
+            alert_none += 1
+        elif count < 5:
+            alert_short += 1
+        if assessment.status == Assessment.Status.SIGNED_UP and not is_own:
+            pending_open += 1
+        if assessment.status == Assessment.Status.CANDIDATES_READY and not is_own:
+            notified += 1
+        sections = []
+        if assessment.course_id:
+            sections = [
+                {"number": item.section.number, "meetings": list(item.section.meetings.all())}
+                for item in taught.get((assessment.faculty_id, assessment.course_id), [])
+            ]
+        rows.append({
+            "assessment": assessment,
+            "email": emails.get(assessment.faculty_id, ""),
+            "sections": sections,
+            "options": assessment.availability_options or [],
+            "observers": list(matches)[:5],
+            "match_count": count,
+            "is_own": is_own,
+            "alert_none": none,
+            "alert_insufficient": insufficient,
+            "notified": assessment.status == Assessment.Status.CANDIDATES_READY,
+        })
+    return {
+        "selection_rows": rows,
+        "pending_open": pending_open,
+        "alert_count": alert_none + alert_short,
+        "alert_none": alert_none,
+        "alert_short": alert_short,
+        "notified_count": notified,
+        "signup_count": len(rows),
+    }

@@ -14,11 +14,11 @@ from .services import evaluation_eligibility, signup_deadline_state
 STATUS_COPY = {
     Assessment.Status.SIGNED_UP: (
         "Sign-up complete", "Your course and preferred day have been saved.",
-        "Await observer coordination", "blue", 1,
+        "Await observer selection", "blue", 1,
     ),
     Assessment.Status.CANDIDATES_READY: (
-        "Candidates ready", "Observer candidates have been prepared for your evaluation.",
-        "Await an observer request", "blue", 2,
+        "Candidates ready", "Your observer list is ready. Choose who to invite.",
+        "Choose observers", "blue", 2,
     ),
     Assessment.Status.REQUESTED: (
         "Observer requested", "An observer has been invited for your evaluation.",
@@ -59,12 +59,8 @@ STATUS_COPY = {
 
 
 def semester_label(semester):
-    code = (semester.code or "").strip()
-    if len(code) == 3 and code[:2].isdigit():
-        season = {"f": "Fall", "s": "Spring", "u": "Summer"}.get(code[2].lower())
-        if season:
-            return f"{season} 20{code[:2]}"
-    return code
+    from courses.models import semester_display
+    return semester_display(getattr(semester, "code", None))
 
 
 def faculty_evaluation_summary(faculty):
@@ -144,7 +140,7 @@ def incoming_observer_requests(faculty):
     now = timezone.now()
     rows = ObserverRequest.objects.filter(
         candidate=faculty, status__in=[ObserverRequest.Status.PENDING, ObserverRequest.Status.ACCEPTED],
-        assessment__status__in=[Assessment.Status.REQUESTED, Assessment.Status.OBSERVER_ASSIGNED],
+        assessment__status__in=[Assessment.Status.REQUESTED, Assessment.Status.OBSERVER_ASSIGNED, Assessment.Status.OBSERVATION_SCHEDULED],
     ).select_related("assessment__faculty", "assessment__course")
     return [
         {

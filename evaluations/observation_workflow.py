@@ -52,8 +52,12 @@ def observation_not_yet_held(assessment, *, today=None):
     return held_on is not None and held_on > (today or timezone.localdate())
 
 
+def demo_unlock_session_key(assessment_id):
+    return f"demo_unlock_observation_{assessment_id}"
+
+
 @transaction.atomic
-def submit_observation(user, assessment, *, ratings, comments, signature, evidence=None):
+def submit_observation(user, assessment, *, ratings, comments, signature, evidence=None, skip_date_lock=False):
     faculty = require_faculty(user)
     current = _lock_assessment(assessment)
     if current.status != Assessment.Status.OBSERVATION_SCHEDULED:
@@ -63,7 +67,7 @@ def submit_observation(user, assessment, *, ratings, comments, signature, eviden
         raise WorkflowDenied("Only the confirmed observer can submit this evaluation.")
     if ObservationReport.objects.filter(assessment=current).exists():
         raise ObservationError("An observation report was already submitted.")
-    if observation_not_yet_held(current):
+    if observation_not_yet_held(current) and not skip_date_lock:
         raise ObservationError(
             f"The observation is scheduled for {date_format(confirmed_observation_date(current), 'F j, Y')}. "
             "Submit the evaluation form on or after that date.")

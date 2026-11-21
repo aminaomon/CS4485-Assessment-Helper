@@ -1,4 +1,4 @@
-"""QA M1/M2: proposed observation times are 1-3 unique, real, not-yet-started class meetings."""
+"""QA M1/M2: proposed observation times are unique, real, not-yet-started class meetings."""
 import json
 from datetime import datetime, time, timedelta
 from pathlib import Path
@@ -31,9 +31,34 @@ class SignupSlotTests(WorkflowFixtures, TestCase):
         return self.client.post(reverse("accounts:faculty_evaluation_signup"),
                                 {"course": str(self.course.pk), "availability_options": json.dumps(options)})
 
-    def test_four_times_are_rejected_and_nothing_is_saved(self):
-        response = self.post(self.slots[:4])
-        self.assertContains(response, "Select between one and three proposed observation dates and times.")
+    def test_demo_toggle_opens_class_days_that_already_happened(self):
+        url = reverse("accounts:faculty_evaluation_signup")
+        page = self.client.get(url)
+        self.assertContains(page, "Demo: show earlier class days")
+        self.assertContains(page, "Only upcoming class days")
+        past = course_signup_options(self.taylor, self.cycle, include_past=True)[0]
+        upcoming = set(course_signup_options(self.taylor, self.cycle)[0]["dates"])
+        earlier = [day for day in past["dates"] if day < timezone.localdate().isoformat() and day not in upcoming]
+        self.assertTrue(earlier)
+        day = earlier[-1]
+        slot = {"date": day, "time": past["meetings"][day][0]["time"]}
+        blocked = self.post([slot])
+        self.assertContains(blocked, "available class dates")
+        self.assertFalse(Assessment.objects.exists())
+        opened = self.client.post(url, {"demo_past_days": "1"})
+        self.assertRedirects(opened, url)
+        again = self.client.get(url)
+        self.assertContains(again, "Demo: earlier class days are open")
+        self.post([slot])
+        self.assertEqual(Assessment.objects.get().availability_options[0]["date"], day)
+
+    def test_four_times_are_saved(self):
+        self.post(self.slots[:4])
+        self.assertEqual(len(Assessment.objects.get().availability_options), 4)
+
+    def test_an_empty_list_is_rejected(self):
+        response = self.post([])
+        self.assertContains(response, "Select at least one proposed observation date and time.")
         self.assertFalse(Assessment.objects.exists())
 
     def test_duplicates_are_rejected_explicitly_whatever_the_count(self):
@@ -70,14 +95,15 @@ class SignupSlotTests(WorkflowFixtures, TestCase):
 
 
 class SignupCalendarStylingTests(TestCase):
-    """The day being viewed is not styled as chosen; disabled times explain the 3-time limit."""
+    """The day being viewed is not styled as chosen, and there is no three-time cap."""
 
     def test_script_separates_focus_from_choice_and_explains_the_limit(self):
         script = (Path(settings.BASE_DIR) / "accounts/static/accounts/evaluation_signup.js").read_text()
         self.assertNotIn("'is-selected'", script)
         self.assertIn("'is-focused'", script)
         self.assertIn("'has-choice'", script)
-        self.assertIn("You have chosen 3 of 3 times", script)
+        self.assertIn("You can add as many times as you want", script)
+        self.assertNotIn("of 3", script)
         self.assertNotIn("Choose one or more available class times", script)
         css = (Path(settings.BASE_DIR) / "accounts/static/accounts/mvp_ui_polish.css").read_text()
         self.assertIn(".calendar-day.is-focused", css)

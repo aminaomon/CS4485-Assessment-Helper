@@ -52,7 +52,8 @@ def invite_candidates(user, assessment, candidate_ids):
         offers.append(offer)
     if not offers:
         raise InvitationError("Everyone you selected already has an open invitation. Choose someone else.")
-    from accounts.notifications import notify_observer
+    from accounts.notifications import notify_invitations_sent, notify_observer
+    notify_invitations_sent(current, offers)
     for offer in offers:
         notify_observer(
             offer.candidate, current, stage=f"offer-{offer.pk}-sent-{int(instant.timestamp() * 1_000_000)}",
@@ -91,9 +92,10 @@ def respond_to_offer(user, offer, response, option_index=None):
     row.status = response
     row.answered_at = timezone.now()
     row.save(update_fields=["status", "answered_at", "selected_option"])
-    from accounts.notifications import notify_observee
+    from accounts.notifications import notify_observee, notify_offer_answered
     article = "an" if response == "accepted" else "a"
     notify_observee(row.assessment, stage=f"offer-{row.pk}-{response}", message=f"An observer invitation for your evaluation received {article} {response} response. Review the available observers.")
+    notify_offer_answered(row)
     return row
 
 
@@ -125,8 +127,11 @@ def choose_confirmed_observer(user, offer):
     ObserverOffer.objects.filter(assessment=assessment).exclude(pk=offer.pk).filter(
         status__in=[ObserverOffer.Status.PENDING, ObserverOffer.Status.ACCEPTED],
     ).update(status=ObserverOffer.Status.WITHDRAWN, answered_at=instant)
-    from accounts.notifications import notify_observer, notify_schedule_needs_confirmation
-    notify_schedule_needs_confirmation(assessment, offer.candidate)
+    # The project doc has no committee "confirm schedule" step. Once the
+    # observee accepts an observer, the observation is scheduled automatically.
+    _transition_locked(assessment, Assessment.Status.OBSERVATION_SCHEDULED, observer_request=request)
+    from accounts.notifications import notify_observer, notify_observation_scheduled
+    notify_observation_scheduled(assessment, offer.candidate)
     for alternative in ObserverOffer.objects.filter(assessment=assessment).exclude(pk=offer.pk).select_related("candidate"):
         notify_observer(alternative.candidate, assessment, stage=f"offer-{alternative.pk}-closed-{request.pk}", message="Another observer was selected. Thank you for responding.")
     return request
@@ -175,7 +180,7 @@ def release_observer(user, assessment, *, reason=""):
     current.status = Assessment.Status.CANDIDATES_READY
     current.save(update_fields=["status", "observation_missed", "observation_missed_reason", "updated_at"])
     reason = (reason or "").strip()[:500]
-    from accounts.notifications import notify_observee, notify_observer
+    from accounts.notifications import notify_observee, notify_observer, notify_observer_released
     note = f" Reason: {reason}" if reason else ""
     note = f"{note}{missed_note}"
     stamp = int(instant.timestamp() * 1_000_000)
@@ -184,4 +189,5 @@ def release_observer(user, assessment, *, reason=""):
                     action_url=reverse("accounts:faculty_my_observations"))
     notify_observee(current, stage=f"observer-released-{request.pk}-{stamp}",
                     message=f"The Assessment Committee released {request.candidate.display_name} as your observer and will help arrange a replacement.{note}")
+    notify_observer_released(current, request.candidate)
     return request

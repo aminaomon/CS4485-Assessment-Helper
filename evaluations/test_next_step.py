@@ -53,7 +53,7 @@ class NextStepTests(SimpleTestCase):
         self.assertEqual((overdue_signup.code, overdue_signup.actor), ("signup_overdue", "committee"))
 
         self.assertEqual(self.step(assessment=assessment("signed_up")).code, "mark_candidates_ready")
-        self.assertEqual(self.step(assessment=assessment("candidates_ready")).code, "coordinate_observer")
+        self.assertEqual(self.step(assessment=assessment("candidates_ready")).code, "choose_observers")
         pending = self.step(assessment=assessment("candidates_ready"), offers=[offer("pending"), offer("pending", "Sam Ray", 9)])
         self.assertEqual(pending.code, "confirm_availability")
         self.assertEqual(pending.waiting_text, "Waiting on 2 observers")

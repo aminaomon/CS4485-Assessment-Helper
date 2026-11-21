@@ -76,5 +76,5 @@ class WorkflowConcurrencyTests(WorkflowFixtures, TransactionTestCase):
         self.assertCountEqual(self.race(action), ["answered", "ObserverRequestError"])
         row.refresh_from_db()
         assessment.refresh_from_db()
-        expected = "observer_assigned" if row.status == "accepted" else "candidates_ready"
+        expected = "observation_scheduled" if row.status == "accepted" else "candidates_ready"
         self.assertEqual(assessment.status, expected)

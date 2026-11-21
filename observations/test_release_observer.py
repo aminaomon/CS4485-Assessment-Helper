@@ -5,7 +5,6 @@ from django.urls import reverse
 from accounts.models import WorkflowNotification
 from evaluations.authorization import WorkflowDenied
 from evaluations.models import Assessment, ObservationReport
-from evaluations.services import change_assessment_status
 
 from .invitations import InvitationError, choose_confirmed_observer, invite_candidates, release_observer, respond_to_offer
 from .models import ObserverOffer, ObserverRequest
@@ -49,7 +48,6 @@ class ReleaseObserverTests(CoordinateFixtures, TestCase):
 
     def test_release_clears_the_missed_observation_flag_and_keeps_the_reason_in_the_notice(self):
         self.assign()
-        change_assessment_status(self.committee, self.assessment, "observation_scheduled")
         Assessment.objects.filter(pk=self.assessment.pk).update(
             status="overdue", observation_missed=True, observation_missed_reason="Class was moved online that day.")
         release_observer(self.committee, Assessment.objects.get(pk=self.assessment.pk), reason="Observer is ill")
@@ -61,7 +59,6 @@ class ReleaseObserverTests(CoordinateFixtures, TestCase):
 
     def test_release_also_works_once_scheduled_or_overdue(self):
         self.assign()
-        change_assessment_status(self.committee, self.assessment, "observation_scheduled")
         release_observer(self.committee, Assessment.objects.get(pk=self.assessment.pk))
         self.assertEqual(Assessment.objects.get(pk=self.assessment.pk).status, "candidates_ready")
 
@@ -69,7 +66,6 @@ class ReleaseObserverTests(CoordinateFixtures, TestCase):
         with self.assertRaises(InvitationError):
             release_observer(self.committee, self.assessment)
         self.assign()
-        change_assessment_status(self.committee, self.assessment, "observation_scheduled")
         ObservationReport.objects.create(assessment=self.assessment, observer=self.jordan, ratings={}, comments="x", observer_signature="Jordan Lee", observer_signed_at=self.now)
         Assessment.objects.filter(pk=self.assessment.pk).update(status="overdue")
         with self.assertRaises(InvitationError):

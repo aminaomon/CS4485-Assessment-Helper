@@ -56,9 +56,9 @@ class EvaluationUITests(WorkflowFixtures, TestCase):
         self.assertNotContains(page, self.jordan.display_name)
         update_observer_request(self.observer, row, "accepted", at=self.now)
         page = self.client.get(self.home)
-        self.assertContains(page, "Observer confirmed")
+        self.assertContains(page, "Observation scheduled")
         self.assertContains(page, self.jordan.display_name)
-        self.assertContains(page, "scheduling confirmation")
+        self.assertNotContains(page, "scheduling confirmation")
 
     def test_cycle_complete_remains_authoritative_when_an_assessment_exists(self):
         self.enrollment()
@@ -142,7 +142,7 @@ class EvaluationUITests(WorkflowFixtures, TestCase):
         row.refresh_from_db()
         row.assessment.refresh_from_db()
         self.assertEqual(row.status, "accepted")
-        self.assertEqual(row.assessment.status, "observer_assigned")
+        self.assertEqual(row.assessment.status, "observation_scheduled")
         self.assertNotContains(response, 'value="declined"')
 
     def test_decline_form_revokes_details_and_redacts_owner_history(self):

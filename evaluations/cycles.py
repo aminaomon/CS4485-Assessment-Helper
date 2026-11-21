@@ -40,11 +40,11 @@ def _season_year(day):
         season = "Summer"
     else:
         season = "Fall"
-    return f"{season} {day.year}"
+    return f"{day.year} {season}"
 
 
 def due_semester_label(faculty):
-    """The semester name of the next evaluation, such as 'Spring 2027'. None with no history."""
+    """The semester name of the next evaluation, such as '2027 Spring'. None with no history."""
     due = next_due_date(faculty)
     if due is None:
         return None

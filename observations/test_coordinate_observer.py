@@ -86,7 +86,7 @@ class CoordinateObserverTests(CoordinateFixtures, TestCase):
         self.client.force_login(self.owner)
         self.client.post(reverse("accounts:faculty_select_observer", args=[offers[0].pk]))
         self.assessment.refresh_from_db()
-        self.assertEqual(self.assessment.status, "observer_assigned")
+        self.assertEqual(self.assessment.status, "observation_scheduled")
         self.assertEqual(ObserverRequest.objects.get(assessment=self.assessment).candidate, self.jordan)
         self.assertEqual(ObserverRequest.objects.get().selected_option, self.options[1])
         offers[0].refresh_from_db()

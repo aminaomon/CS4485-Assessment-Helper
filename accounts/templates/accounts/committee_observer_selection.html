@@ -1,0 +1,97 @@
+{% extends 'accounts/management_base.html' %}
+{% block title %}Observer selection{% endblock %}
+{% block faculty_content %}
+<div class="workflow-section-heading">
+  <div class="page-intro">
+    <p class="breadcrumb">Assessment Committee / Evaluation cycles / Observer selection</p>
+    <h1>Observer selection</h1>
+    <p>After the sign-up deadline, review each observee sign-up and the corresponding list of five eligible observers, then notify observees that their lists are ready.</p>
+  </div>
+  <div class="dialog-actions">
+    <a class="text-link" href="{% url 'accounts:committee_cycles' %}?semester={{ selected_semester.pk }}">← Evaluation cycles</a>
+    {% if not selection_open %}
+      <button class="primary-button" type="button" disabled>Notify observees their lists are ready</button>
+    {% elif pending_open %}
+      <form method="post">{% csrf_token %}<button class="primary-button" type="submit">Notify observees their lists are ready</button></form>
+    {% else %}
+      <button class="primary-button" type="button" disabled>All ready observees have been notified</button>
+    {% endif %}
+  </div>
+</div>
+
+{% if not selection_open %}
+<p class="workflow-note">Observer selection notifications open after the sign-up deadline{% if selected_semester.signup_deadline %} ({{ selected_semester.signup_deadline|date:'M j, Y' }}){% endif %}. You can review the lists below, but observees cannot be notified yet.</p>
+{% endif %}
+
+{% if alert_count %}
+<p class="workflow-note tone-rust-text"><strong>ALERT:</strong> {{ alert_count }} observee{{ alert_count|pluralize }} ha{{ alert_count|pluralize:"s,ve" }} no or insufficient observers.{% if alert_none %} {{ alert_none }} with no eligible observers.{% endif %}{% if alert_short %} {{ alert_short }} with fewer than five.{% endif %} Complete any remaining observer selection manually if needed.</p>
+{% endif %}
+
+{% if notified_count %}
+<p>{{ notified_count }} observee{{ notified_count|pluralize }} ha{{ notified_count|pluralize:"s,ve" }} already been notified that their list is ready.</p>
+{% endif %}
+
+<section class="table-card">
+  <div class="data-table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Observee sign-up</th>
+          <th>Course, class &amp; proposed times</th>
+          <th>Eligible observers (up to 5)</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for row in selection_rows %}
+        <tr>
+          <td>
+            <strong>{{ row.assessment.faculty.display_name }}</strong>
+            {% if row.email %}<small>{{ row.email }}</small>{% endif %}
+            {% if row.is_own %}<small class="record-flag own-record-note">Your own evaluation · skipped</small>{% endif %}
+          </td>
+          <td>
+            {% if row.assessment.course %}
+              <strong>{{ row.assessment.course }}</strong>
+              <small>{{ row.assessment.course.title }}</small>
+            {% else %}
+              <small>Course not selected</small>
+            {% endif %}
+            {% for section in row.sections %}
+              <small>Section {{ section.number }}:
+              {% for meeting in section.meetings %}
+                {{ meeting.get_weekday_display }} {{ meeting.start_time|time:'g:i A'|default:'TBA' }}–{{ meeting.end_time|time:'g:i A'|default:'TBA' }}{% if not forloop.last %}, {% endif %}
+              {% endfor %}</small>
+            {% endfor %}
+            {% for option in row.options %}
+              <small>{{ option.date }} {{ option.time }}{% if option.location %} · {{ option.location }}{% endif %}</small>
+            {% endfor %}
+          </td>
+          <td>
+            {% if row.observers %}
+              <ol>
+                {% for person in row.observers %}
+                  <li>{{ person.display_name }}{% if person.rank %} · {{ person.rank }}{% endif %}</li>
+                {% endfor %}
+              </ol>
+              <small>{{ row.match_count }} eligible</small>
+            {% else %}
+              <small>No eligible observers</small>
+            {% endif %}
+          </td>
+          <td>
+            {% if row.alert_none %}<span class="status-pill tone-rust">ALERT: No observers</span>
+            {% elif row.alert_insufficient %}<span class="status-pill tone-rust">ALERT: Insufficient observers ({{ row.match_count }} / 5)</span>
+            {% else %}<span class="status-pill tone-green">5 observers ready</span>
+            {% endif %}
+            {% if row.notified %}<small class="record-flag">List notified</small>{% elif row.assessment.status == 'signed_up' %}<small>Waiting to notify</small>{% elif row.assessment.status == 'needs_ac' %}<small>Flagged for review</small>{% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="4" class="table-empty">No observee sign-ups for {{ semester_label }}.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

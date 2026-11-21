@@ -66,7 +66,7 @@
 
       <div class="observation-record-action">
         {% if record.form_opens_on %}
-          {% include 'accounts/_form_lock_card.html' with form_opens_on=record.form_opens_on observation_date=record.observation_date days_until_open=record.days_until_open %}
+          {% include 'accounts/_form_lock_card.html' with form_opens_on=record.form_opens_on observation_date=record.observation_date days_until_open=record.days_until_open demo_assessment_id=record.assessment.pk %}
         {% elif record.show_submit %}
           <div class="form-open-row">
             <svg class="form-lock-icon form-open-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
@@ -75,6 +75,7 @@
             </svg>
             <a class="primary-button" href="{% url 'accounts:observer_report' record.assessment.pk %}">Submit observer evaluation</a>
           </div>
+          {% if record.demo_unlocked %}<p class="observation-survey-note">Demo: this form would normally stay locked until {{ record.observation_date|date:'M j, Y' }}. It is open today so you can continue.</p>{% endif %}
           {% if record.form_deadline.value %}<p class="observation-survey-note {% if record.form_deadline.passed %}is-late{% endif %}">{% if record.form_deadline.passed %}Evaluation form past due ({{ record.form_deadline.value|date:'M j, Y' }}){% else %}Evaluation form due {{ record.form_deadline.value|date:'M j, Y' }}{% endif %}</p>{% endif %}
         {% elif record.waiting_for_committee %}
           {% include 'accounts/_form_lock_card.html' with waiting_for_committee=record.waiting_for_committee observation_date=record.observation_date %}

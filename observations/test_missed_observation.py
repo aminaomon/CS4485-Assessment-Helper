@@ -4,7 +4,6 @@ from django.urls import reverse
 
 from accounts.models import CommitteeAlert
 from evaluations.models import Assessment
-from evaluations.services import change_assessment_status
 
 from .invitations import choose_confirmed_observer, invite_candidates, respond_to_offer
 from .test_coordinate_observer import CoordinateFixtures
@@ -16,7 +15,6 @@ class MissedObservationTests(CoordinateFixtures, TestCase):
         offers = invite_candidates(self.committee, self.assessment, [self.jordan.pk])
         respond_to_offer(self.observer, offers[0], "accepted", "0")
         choose_confirmed_observer(self.owner, offers[0])
-        change_assessment_status(self.committee, Assessment.objects.get(pk=self.assessment.pk), "observation_scheduled")
         self.missed_url = reverse("accounts:report_missed", args=[self.assessment.pk])
 
     def status(self):

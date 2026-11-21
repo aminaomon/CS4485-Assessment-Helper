@@ -90,8 +90,14 @@ class CourseRecordForm(forms.ModelForm):
 
 class CycleRecordForm(forms.ModelForm):
     approve_early = forms.BooleanField(
-        required=False, label="Approve early evaluation",
-        help_text="Lets this faculty member sign up this semester even though their rank-based due date is later.",
+        required=False, label="Override and evaluate again",
+        help_text=(
+            "Check this when this person is not due yet and you still want them evaluated this semester. "
+            "After a request was already sent or finished, use Send another request. "
+            "You can send another one as many times as you need. "
+            "Assistant professors are normally due once a year. "
+            "Associate and full professors are normally due every two years."
+        ),
     )
 
     class Meta:
@@ -102,11 +108,27 @@ class CycleRecordForm(forms.ModelForm):
     def __init__(self, *args, actor=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.actor = actor
-        self.fields["approve_early"].initial = bool(self.instance.pk and self.instance.early_approved_at)
+        # A finished evaluation leaves the box off. Checking it on save is what starts that one over.
+        if self._finished_evaluation():
+            self.fields["approve_early"].initial = False
+        else:
+            self.fields["approve_early"].initial = bool(self.instance.pk and self.instance.early_approved_at)
+
+    def _finished_evaluation(self):
+        from evaluations.models import Assessment
+        if not self.instance.pk:
+            return False
+        # Read the saved row. Validation may already have copied the posted status onto this instance.
+        original = EvaluationCycle.objects.filter(pk=self.instance.pk).values_list("status", flat=True).first()
+        if original == EvaluationCycle.Status.COMPLETE:
+            return True
+        return Assessment.objects.filter(cycle_id=self.instance.pk, status=Assessment.Status.COMPLETE).exists()
 
     def clean(self):
         cleaned = super().clean()
         faculty, semester = cleaned.get("faculty"), cleaned.get("semester")
+        if self._finished_evaluation():
+            return cleaned
         if faculty is not None and semester is not None and not cleaned.get("approve_early"):
             from evaluations.cycles import due_state
             from evaluations.models import Assessment
@@ -121,19 +143,34 @@ class CycleRecordForm(forms.ModelForm):
                     )
                 else:
                     self.add_error("approve_early", f"{faculty.display_name} is not due until {date_format(anniversary, 'F j, Y')}, so they "
-                                   "could not sign up. Tick \u201cApprove early evaluation\u201d to allow it this semester.")
+                                   "could not sign up. Tick \u201cOverride and evaluate again\u201d to allow it this semester.")
         return cleaned
 
     def save(self, commit=True):
+        from django.db import transaction
         from django.utils import timezone
-        cycle = super().save(commit=False)
-        if self.cleaned_data.get("approve_early"):
-            if cycle.early_approved_at is None:
-                cycle.early_approved_at, cycle.early_approved_by = timezone.now(), self.actor
-        else:
-            cycle.early_approved_at, cycle.early_approved_by = None, None
-        if commit:
-            cycle.save()
+        from evaluations.services import reopen_completed_evaluation
+        self.restarted = False
+        finished = self._finished_evaluation()
+        with transaction.atomic():
+            cycle = super().save(commit=False)
+            if finished:
+                if self.cleaned_data.get("approve_early") and commit:
+                    if cycle.early_approved_at is None:
+                        cycle.early_approved_at, cycle.early_approved_by = timezone.now(), self.actor
+                    self.restarted = reopen_completed_evaluation(cycle)
+                else:
+                    cycle.status = EvaluationCycle.Status.COMPLETE
+            elif self.cleaned_data.get("approve_early"):
+                if cycle.early_approved_at is None:
+                    cycle.early_approved_at, cycle.early_approved_by = timezone.now(), self.actor
+            else:
+                cycle.early_approved_at, cycle.early_approved_by = None, None
+            if commit:
+                cycle.save()
+                if self.restarted:
+                    from .notifications import notify_evaluation_reopened
+                    notify_evaluation_reopened(cycle)
         return cycle
 
 

@@ -32,9 +32,10 @@ class WorkflowCompletionTests(WorkflowFixtures, TestCase):
         row = create_observer_request(self.owner, assessment, self.jordan.pk, at=self.now)
         update_observer_request(self.observer, row, "accepted", at=self.now)
         assessment = Assessment.objects.get(pk=assessment.pk)
+        self.assertEqual(assessment.status, "observation_scheduled")
         with self.assertRaises(StatusTransitionError):
             change_assessment_status(self.committee, assessment, "complete")
-        for actor, status in ((self.committee, "observation_scheduled"), (self.committee, "overdue"),
+        for actor, status in ((self.committee, "overdue"),
                               (self.committee, "form_pending"), (self.owner, "signature_pending"), (self.owner, "complete")):
             assessment = change_assessment_status(actor, assessment, status)
         self.assertEqual(Assessment.objects.get(pk=assessment.pk).status, "complete")

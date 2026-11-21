@@ -164,7 +164,7 @@ class WorkflowEndpointTests(WorkflowFixtures, TestCase):
         self.assertEqual(accepted.status_code, 200)
         self.assertEqual(accepted.json()["status"], "accepted")
         assessment.refresh_from_db()
-        self.assertEqual(assessment.status, "observer_assigned")
+        self.assertEqual(assessment.status, "observation_scheduled")
 
     def test_committee_without_faculty_link_can_cancel_a_pending_request(self):
         assessment, row = self.request_observer()

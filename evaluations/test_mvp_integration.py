@@ -23,7 +23,7 @@ class SponsorMVPTests(WorkflowFixtures, TestCase):
         request = create_observer_request(self.owner, assessment, self.jordan.pk, at=self.now)
         update_observer_request(self.observer, request, "accepted", at=self.now)
         assessment.refresh_from_db()
-        return change_assessment_status(self.committee, assessment, Assessment.Status.OBSERVATION_SCHEDULED)
+        return assessment
 
     def test_rank_aware_cycle_generation_is_idempotent(self):
         last = self.semester.starts_on - timedelta(days=365)

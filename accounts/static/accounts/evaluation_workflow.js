@@ -100,3 +100,18 @@
     });
   }, true);
 })();
+
+// The signature line redraws the typed profile name in script. The posted value stays the name.
+(() => {
+  document.querySelectorAll("[data-ink-for]").forEach(line => {
+    const field = document.getElementById(line.dataset.inkFor);
+    if (!field) return;
+    const paint = () => {
+      const name = field.value.trim();
+      line.textContent = name;
+      line.classList.toggle("is-blank", name.length === 0);
+    };
+    paint();
+    field.addEventListener("input", paint);
+  });
+})();

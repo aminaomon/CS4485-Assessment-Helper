@@ -58,31 +58,31 @@ class DueSemesterLabelTests(WorkflowFixtures, TestCase):
         self.taylor.last_completed_evaluation = date(2025, 3, 15)
         self.taylor.rank = "Associate Professor"
         self.taylor.save()
-        self.assertEqual(due_semester_label(self.taylor), "Spring 2027")
+        self.assertEqual(due_semester_label(self.taylor), "2027 Spring")
         self.assertIsNone(overdue_since_label(self.taylor))
         self.client.force_login(self.owner)
         home = self.client.get(reverse("accounts:faculty_dashboard"))
         profile = self.client.get(reverse("accounts:faculty_profile"))
-        self.assertContains(home, "Spring 2027")
-        self.assertContains(profile, "Spring 2027")
+        self.assertContains(home, "2027 Spring")
+        self.assertContains(profile, "2027 Spring")
         self.assertNotContains(home, "Overdue since")
 
     def test_assistant_after_spring_2025_is_due_spring_2026(self):
         self.taylor.last_completed_evaluation = date(2025, 3, 15)
         self.taylor.rank = "Assistant Professor"
         self.taylor.save()
-        self.assertEqual(due_semester_label(self.taylor), "Spring 2026")
+        self.assertEqual(due_semester_label(self.taylor), "2026 Spring")
         self.client.force_login(self.owner)
-        self.assertContains(self.client.get(reverse("accounts:faculty_dashboard")), "Spring 2026")
-        self.assertContains(self.client.get(reverse("accounts:faculty_profile")), "Spring 2026")
+        self.assertContains(self.client.get(reverse("accounts:faculty_dashboard")), "2026 Spring")
+        self.assertContains(self.client.get(reverse("accounts:faculty_profile")), "2026 Spring")
 
     def test_overdue_faculty_shows_the_missed_semester(self):
         self.taylor.last_completed_evaluation = date(2020, 4, 1)
         self.taylor.rank = "Assistant Professor"
         self.taylor.save()
-        self.assertEqual(overdue_since_label(self.taylor), "Spring 2021")
+        self.assertEqual(overdue_since_label(self.taylor), "2021 Spring")
         self.client.force_login(self.owner)
-        self.assertContains(self.client.get(reverse("accounts:faculty_dashboard")), "Overdue since Spring 2021")
+        self.assertContains(self.client.get(reverse("accounts:faculty_dashboard")), "Overdue since 2021 Spring")
 
     def test_no_history_has_no_card(self):
         person = Faculty.objects.create(display_name="New Hire", department="Computer Science", school="ECS", rank="Assistant Professor")

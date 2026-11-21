@@ -25,7 +25,7 @@ from evaluations.metrics import semester_kpis
 from evaluations.cycles import sync_cycles, due_state
 from evaluations.next_step import load_cycle_steps
 from evaluations.presentation import STATUS_COPY, faculty_evaluation_summary, semester_label
-from evaluations.services import SelectionClosed, StatusTransitionError, change_assessment_status, open_observer_selection, signup_deadline_state
+from evaluations.services import SelectionClosed, StatusTransitionError, change_assessment_status, observer_selection_preview, open_observer_selection, signup_deadline_state
 from faculty.models import Faculty
 from observations.models import ObserverRequest, ObserverOffer
 from observations.matching import strict_recommendations
@@ -58,11 +58,23 @@ def _table_page(request, rows):
 
 
 def _semester(request):
+    """The semester the committee is looking at.
+
+    A chosen semester sticks for this browser. Opening the page with no
+    semester in the address no longer jumps back to the semester happening today.
+    """
     form = SemesterFilterForm(request.GET)
     selected = form.cleaned_data.get("semester") if form.is_valid() else None
-    today = timezone.localdate()
-    selected = selected or Semester.objects.filter(starts_on__lte=today, ends_on__gte=today).order_by("-starts_on").first()
-    selected = selected or Semester.objects.order_by("-starts_on").first()
+    if selected is None and not request.GET.get("semester"):
+        remembered = request.session.get("committee_semester_id")
+        if remembered:
+            selected = Semester.objects.filter(pk=remembered).first()
+    if selected is None:
+        today = timezone.localdate()
+        selected = Semester.objects.filter(starts_on__lte=today, ends_on__gte=today).order_by("-starts_on").first()
+        selected = selected or Semester.objects.order_by("-starts_on").first()
+    if selected is not None:
+        request.session["committee_semester_id"] = selected.pk
     if not request.GET.get("semester"):
         form = SemesterFilterForm(initial={"semester": selected})
     return selected, form
@@ -381,8 +393,17 @@ def cycle_edit(request, cycle_id=None):
     if cycle is not None and own is not None and cycle.faculty_id == own:
         raise WorkflowDenied("You can't edit your own evaluation cycle. Another committee member will handle it.")
     initial = {key: request.GET[key] for key in ("faculty", "semester") if cycle is None and request.GET.get(key, "").isdigit()}
+    if cycle is None and "semester" not in initial and request.session.get("committee_semester_id"):
+        initial["semester"] = request.session["committee_semester_id"]
     if initial.get("faculty") or request.GET.get("approve_early") == "1":
         initial["approve_early"] = True  # Arrived from "Approve early evaluation" on the Faculty members page.
+    if request.method == "POST" and request.POST.get("send_another") == "1" and cycle is not None:
+        from evaluations.services import send_another_evaluation_request
+        from .notifications import notify_evaluation_reopened
+        send_another_evaluation_request(cycle, request.user)
+        notify_evaluation_reopened(cycle)
+        messages.success(request, "Another evaluation request was sent. They can sign up again for this semester.")
+        return redirect(f"{reverse('accounts:committee_cycles')}?semester={cycle.semester_id}")
     form = CycleRecordForm(request.POST or None, instance=cycle, actor=request.user, initial=initial)
     if request.method == "POST" and form.is_valid() and own is not None and form.cleaned_data["faculty"].pk == own:
         form.add_error("faculty", "You can't create or move an evaluation cycle onto your own faculty record.")
@@ -392,27 +413,42 @@ def cycle_edit(request, cycle_id=None):
         if creating:
             from .notifications import notify_cycle_started
             notify_cycle_started(saved)
-        messages.success(request, "Evaluation cycle saved.")
-        return redirect("accounts:committee_cycles")
-    return render(request, "accounts/management_form.html", {"heading": "Edit evaluation cycle" if cycle else "Create evaluation cycle", "form": form, "back_route": "accounts:committee_cycles"})
+        if getattr(form, "restarted", False):
+            messages.success(request, "Finished evaluation cleared. They can sign up again for this semester.")
+        else:
+            messages.success(request, "Evaluation cycle saved.")
+        return redirect(f"{reverse('accounts:committee_cycles')}?semester={saved.semester_id}")
+    return render(request, "accounts/management_form.html", {
+        "heading": "Edit evaluation cycle" if cycle else "Create evaluation cycle",
+        "form": form, "back_route": "accounts:committee_cycles", "send_another": cycle is not None,
+    })
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
-@require_POST
 def committee_open_selection(request, semester_id):
+    """Requirement 9: show each signup, its top-5 observers, alerts, and one notify button."""
     semester = get_object_or_404(Semester, pk=semester_id)
-    try:
-        result = open_observer_selection(request.user, semester)
-    except SelectionClosed as exc:
-        messages.error(request, str(exc))
-    else:
-        messages.success(
-            request,
-            f"Opened observer selection for {result['opened']} sign-ups. "
-            f"{result['short']} have fewer than five matches. "
-            "Short lists are on the committee overview.",
-        )
-    return redirect(f"{reverse('accounts:committee_cycles')}?semester={semester.pk}")
+    selection_open = _selection_open(semester)
+    if request.method == "POST":
+        try:
+            result = open_observer_selection(request.user, semester)
+        except SelectionClosed as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(
+                request,
+                f"Opened observer selection for {result['opened']} sign-ups. "
+                f"{result['short']} have fewer than five matches. "
+                "Short lists are on this page and the committee overview.",
+            )
+        return redirect("accounts:committee_open_selection", semester.pk)
+    preview = observer_selection_preview(request.user, semester)
+    return render(request, "accounts/committee_observer_selection.html", {
+        "selected_semester": semester,
+        "semester_label": semester_label(semester),
+        "selection_open": selection_open,
+        **preview,
+    })
 
 
 @role_required(roles.ASSESSMENT_COMMITTEE)
@@ -444,6 +480,12 @@ def committee_coordinate_observer(request, assessment_id):
     require_not_own(request.user, assessment)
     if request.method == "POST":
         try:
+            if assessment.status == Assessment.Status.SIGNED_UP:
+                change_assessment_status(
+                    request.user, assessment, Assessment.Status.CANDIDATES_READY,
+                    expected_status=Assessment.Status.SIGNED_UP,
+                )
+                assessment.refresh_from_db()
             chosen = request.POST.getlist("candidate_ids") or [request.POST.get("candidate_id")]
             offers = invite_candidates(request.user, assessment, chosen)
         except (ObserverRequestError, StatusTransitionError, WorkflowDenied, InvitationError) as exc:
@@ -466,7 +508,7 @@ def _render_recommendations(request, assessment, *, read_only):
         person.invite_open = person.offer is not None and person.offer.status not in REOPENABLE_OFFER_STATUSES
     return render(request, "accounts/committee_coordinate_observer.html", {
         "assessment": assessment, "eligible": eligible, "eligible_count": eligible_count,
-        "can_send": not read_only and assessment.status == Assessment.Status.CANDIDATES_READY,
+        "can_send": not read_only and assessment.status in (Assessment.Status.SIGNED_UP, Assessment.Status.CANDIDATES_READY),
         "read_only": read_only,
         "options": assessment.availability_options or [],
     })

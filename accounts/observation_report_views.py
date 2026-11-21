@@ -14,7 +14,10 @@ from evaluations.authorization import require_owner
 from evaluations.deadlines import deadline_state
 from evaluations.models import Assessment, EvaluationTemplate, ObservationReport, default_observation_criteria, default_rating_labels
 from evaluations.rating_scale import rating_options
-from evaluations.observation_workflow import confirmed_observation_date, observation_not_yet_held, submit_observation, validate_pdf, ObservationError
+from evaluations.observation_workflow import (
+    ObservationError, confirmed_observation_date, demo_unlock_session_key,
+    observation_not_yet_held, submit_observation, validate_pdf,
+)
 from observations.models import ObserverRequest
 
 
@@ -33,6 +36,18 @@ def observer_report(request, assessment_id):
     rating_labels = template.rating_labels if template and template.rating_labels else default_rating_labels()
     maximum = 5
     error = ""
+    demo_key = demo_unlock_session_key(assessment.pk)
+    if request.method == "POST" and request.POST.get("demo_unlock") in {"0", "1"}:
+        # Demo only. The real form stays closed until the observation date unless this session asks to skip it.
+        scheduled = assessment.status == Assessment.Status.OBSERVATION_SCHEDULED and existing is None
+        if request.POST.get("demo_unlock") == "1" and scheduled and observation_not_yet_held(assessment):
+            request.session[demo_key] = True
+            messages.info(request, "Demo: the evaluation form would normally stay locked until the observation date. It is open today so you can continue.")
+        else:
+            request.session.pop(demo_key, None)
+            messages.info(request, "The date lock is back. The form stays closed until the observation date.")
+        return redirect("accounts:observer_report", assessment_id)
+    demo_unlocked = bool(request.session.get(demo_key))
     if request.method == "POST":
         if request.POST.get("sign") != "on":
             error = "Confirm that you are signing your observation report."
@@ -44,6 +59,7 @@ def observer_report(request, assessment_id):
                     comments=request.POST.get("comments"),
                     signature=request.POST.get("signature"),
                     evidence=request.FILES.get("evidence"),
+                    skip_date_lock=demo_unlocked,
                 )
             except ObservationError as exc:
                 error = str(exc)
@@ -53,7 +69,10 @@ def observer_report(request, assessment_id):
     rows = [{"index": index, "label": label} for index, label in enumerate(labels)]
     held_on = confirmed_observation_date(assessment)
     today = timezone.localdate()
-    date_locked = existing is None and assessment.status == Assessment.Status.OBSERVATION_SCHEDULED and observation_not_yet_held(assessment, today=today)
+    date_locked = (
+        existing is None and assessment.status == Assessment.Status.OBSERVATION_SCHEDULED
+        and observation_not_yet_held(assessment, today=today) and not demo_unlocked
+    )
     waiting = existing is None and assessment.status == Assessment.Status.OBSERVER_ASSIGNED
     return render(request, "accounts/observer_report.html", {
         "faculty": faculty,
@@ -68,6 +87,8 @@ def observer_report(request, assessment_id):
         "waiting_for_committee": waiting,
         "show_lock": existing is None and (date_locked or waiting or assessment.status != Assessment.Status.OBSERVATION_SCHEDULED),
         "form_opens_on": held_on if date_locked else None,
+        "demo_assessment_id": assessment.pk if date_locked else None,
+        "demo_unlocked": demo_unlocked and existing is None and assessment.status == Assessment.Status.OBSERVATION_SCHEDULED,
         "days_until_open": (held_on - today).days if date_locked and held_on else None,
         "observation_date": held_on,
         "form_deadline": deadline_state(assessment.cycle.semester.feedback_deadline),

@@ -25,7 +25,7 @@ SHORT_PILLS = {"Needs action", "Complete", "Closed", "Cancelled"}
 
 @login_required
 def inbox(request):
-    """One card per cycle. The card is the latest update. Earlier updates open underneath it."""
+    """One card per person and cycle. The card shows who they are and the latest update. Earlier updates open in the panel under it."""
     notices = list(
         WorkflowNotification.objects.filter(recipient=request.user).select_related(
             "cycle__faculty", "cycle__semester", "cycle__assessment__course",

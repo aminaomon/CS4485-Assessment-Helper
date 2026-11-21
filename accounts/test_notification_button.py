@@ -70,7 +70,7 @@ class NotificationButtonTests(WorkflowFixtures, TestCase):
         self.client.force_login(self.observer)
         page = self.client.get(reverse("accounts:notifications"))
         self.assertEqual(page.content.count(b'class="thread-card'), 1)
-        self.assertContains(page, "4 earlier")
+        self.assertContains(page, "Earlier updates (4)")
         self.assertEqual(page.content.count(b'class="notice-row'), 5)
         home = self.client.get(reverse("accounts:faculty_dashboard"))
         self.assertContains(home, 'class="notif-count">1<')

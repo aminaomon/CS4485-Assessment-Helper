@@ -11,6 +11,7 @@ from django.utils import timezone
 from evaluations.authorization import WorkflowDenied
 from evaluations.deadlines import deadline_state, survey_closed
 from evaluations.models import Assessment, EvaluationCycle, SurveyConfiguration, SurveyResponse
+from evaluations.observation_workflow import demo_unlock_session_key
 from evaluations.presentation import STATUS_COPY, semester_label as _semester_label
 from evaluations.services import (
     EnrollmentError,
@@ -115,7 +116,7 @@ def _validate_availability_options(course_options, course_id, raw_value, last_da
     except json.JSONDecodeError:
         raise EnrollmentError("Your observation options could not be read. Please select them again.") from None
     if not isinstance(options, list) or not options:
-        raise EnrollmentError("Select between one and three proposed observation dates and times.")
+        raise EnrollmentError("Select at least one proposed observation date and time.")
 
     validated = []
     seen = set()
@@ -136,8 +137,8 @@ def _validate_availability_options(course_options, course_id, raw_value, last_da
             raise EnrollmentError("Each proposed observation time can be chosen only once. Remove the duplicate and try again.")
         seen.add(key)
         validated.append({"date": date_value, "time": time_value, "location": match["location"]})
-    if not 1 <= len(validated) <= 3:
-        raise EnrollmentError("Select between one and three proposed observation dates and times.")
+    if not validated:
+        raise EnrollmentError("Select at least one proposed observation date and time.")
     return validated
 
 
@@ -185,6 +186,10 @@ def _option_keys(options):
     return sorted((row.get("date"), row.get("time"), row.get("location")) for row in options)
 
 
+def _demo_past_days_key(cycle_id):
+    return f"demo_past_class_days_{cycle_id}"
+
+
 @role_required(roles.FACULTY)
 def faculty_evaluation_signup(request):
     context = _base_context(request, "signup")
@@ -194,11 +199,26 @@ def faculty_evaluation_signup(request):
     context.update(signup_submitted=False, signup_updated=False, signup_error="")
     decision = evaluation_eligibility(context["faculty"])
     cycle = decision.cycle
+    if cycle is not None and request.method == "POST" and request.POST.get("demo_past_days") in {"0", "1"}:
+        # Demo only. Class days that already happened stay hidden unless this session asks to show them.
+        demo_key = _demo_past_days_key(cycle.pk)
+        if request.POST.get("demo_past_days") == "1":
+            request.session[demo_key] = True
+            messages.info(request, "Demo: earlier class days in this semester are open. They would normally stay hidden.")
+        else:
+            request.session.pop(demo_key, None)
+            messages.info(request, "The date limit is back. Only class times that have not happened yet can be chosen.")
+        target = reverse("accounts:faculty_evaluation_signup")
+        if request.GET.get("edit") == "1":
+            target = f"{target}?edit=1"
+        return redirect(target)
+    demo_past = bool(cycle and request.session.get(_demo_past_days_key(cycle.pk)))
     context["signup_cycle"] = cycle
+    context["demo_past_days"] = demo_past
     context["signup_deadline"] = cycle.semester.signup_deadline if cycle else None
     context["signup_deadline_state"] = signup_deadline_state(cycle)
     context["signup_semester"] = _semester_label(cycle.semester) if cycle else ""
-    context["signup_courses"] = course_signup_options(context["faculty"], cycle) if cycle else []
+    context["signup_courses"] = course_signup_options(context["faculty"], cycle, include_past=demo_past) if cycle else []
     context["signup_eligible"] = decision.allowed
     if not decision.allowed:
         context["signup_error"] = decision.reason
@@ -261,6 +281,7 @@ def faculty_evaluation_signup(request):
                     selected_course,
                     first_date,
                     assessment_id=assessment_id or None,
+                    allow_past=demo_past,
                 )
         except EnrollmentError as exc:
             context["signup_error"] = str(exc)
@@ -291,7 +312,7 @@ def faculty_evaluation_signup(request):
     context["observation_closes"] = observation_closes
     context["signup_calendar"] = {
         "today": today.isoformat(),
-        "min_date": max(today, cycle.semester.starts_on).isoformat() if cycle else today.isoformat(),
+        "min_date": (cycle.semester.starts_on if demo_past else max(today, cycle.semester.starts_on)).isoformat() if cycle else today.isoformat(),
         "max_date": observation_closes.isoformat() if observation_closes else today.isoformat(),
         "courses": context["signup_courses"],
         "original_course": str(existing.course_id) if existing and existing.course_id else "",
@@ -392,10 +413,15 @@ def faculty_my_observations(request):
                 held_on = None
         today = timezone.localdate()
         accepted = invitation.status == ObserverRequest.Status.ACCEPTED
-        date_locked = accepted and assessment.status == Assessment.Status.OBSERVATION_SCHEDULED and held_on is not None and held_on > today
+        demo_unlocked = bool(request.session.get(demo_unlock_session_key(assessment.pk)))
+        date_locked = (
+            accepted and assessment.status == Assessment.Status.OBSERVATION_SCHEDULED
+            and held_on is not None and held_on > today and not demo_unlocked
+        )
         records.append({
             "form_opens_on": held_on if date_locked else None,
             "days_until_open": (held_on - today).days if date_locked else None,
+            "demo_unlocked": demo_unlocked and accepted and assessment.status == Assessment.Status.OBSERVATION_SCHEDULED,
             "show_submit": accepted and assessment.status == Assessment.Status.OBSERVATION_SCHEDULED and not date_locked,
             "waiting_for_committee": accepted and assessment.status == Assessment.Status.OBSERVER_ASSIGNED,
             "observation_date": held_on,

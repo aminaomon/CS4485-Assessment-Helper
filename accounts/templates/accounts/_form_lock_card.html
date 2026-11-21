@@ -11,6 +11,15 @@
     {% elif form_opens_on %}
       <p>Opens {{ form_opens_on|date:'l, M j, Y' }}</p>
       {% if days_until_open %}<p>in {{ days_until_open }} day{{ days_until_open|pluralize }}</p>{% endif %}
+      <p>This step normally stays locked until that date, because the form says the observation already happened.</p>
+      {% if demo_assessment_id %}
+      <form method="post" action="{% url 'accounts:observer_report' demo_assessment_id %}" class="demo-unlock-form">
+        {% csrf_token %}
+        <input type="hidden" name="demo_unlock" value="1">
+        <button type="submit" class="secondary-button">Demo: continue today</button>
+      </form>
+      <p>Because this is a demo, you can skip that date and fill out the form today.</p>
+      {% endif %}
     {% else %}
       <p>This report can be submitted when the Assessment Committee confirms the observation is scheduled.</p>
     {% endif %}

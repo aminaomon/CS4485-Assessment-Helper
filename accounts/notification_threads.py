@@ -3,11 +3,37 @@
 The parent row is the cycle (name plus CYC id). Each event stays its own
 notice underneath it, and still sends its own email.
 """
+from datetime import timedelta
+
 from django.core.exceptions import ObjectDoesNotExist
 from django.urls import reverse
+from django.utils import timezone
 
 from evaluations.next_step import load_cycle_steps, viewer_needs_action
 from evaluations.presentation import semester_label
+
+
+def history_label(moment, today=None):
+    """Today, yesterday, then the rest of the week, last week, and this month."""
+    today = today or timezone.localdate()
+    day = timezone.localtime(moment).date()
+    age = (today - day).days
+    if age <= 0:
+        return "Today"
+    if age == 1:
+        return "Yesterday"
+    if age == 2:
+        return "Day before yesterday"
+    week_start = today - timedelta(days=today.weekday())
+    if day >= week_start:
+        return "Earlier this week"
+    if day >= week_start - timedelta(days=7):
+        return "Last week"
+    if day.year == today.year and day.month == today.month:
+        return "This month"
+    if day.year == today.year:
+        return day.strftime("%B")
+    return day.strftime("%B %Y")
 
 
 def parse_dedupe_key(key):
@@ -136,12 +162,14 @@ def _saved_assessment(cycle):
         return None
 
 
-def build_threads(notices, packed, *, viewer_faculty_id):
+def build_threads(notices, packed, *, viewer_faculty_id, emails=None):
     """One thread per (cycle, audience). Notices with no cycle sit in General."""
+    today = timezone.localdate()
     groups = {}
     order = []
     for notice in notices:
         notice.is_new = notice.read_at is None
+        notice.when = history_label(notice.created_at, today)
         if notice.cycle_id:
             key = (notice.cycle_id, notice.audience or "")
         else:
@@ -152,6 +180,7 @@ def build_threads(notices, packed, *, viewer_faculty_id):
         groups[key].append(notice)
 
     steps = packed["steps"]
+    emails = emails or {}
     threads = []
     for cycle_id, audience in order:
         rows = groups[(cycle_id, audience)]
@@ -159,11 +188,12 @@ def build_threads(notices, packed, *, viewer_faculty_id):
         unread_count = sum(1 for row in rows if row.read_at is None)
         if cycle_id is None:
             threads.append({
-                "ref": "General", "title": "General", "detail": "", "pill": "Updates", "tone": "neutral",
+                "ref": "General", "title": "General", "detail": "", "identity": "", "pill": "Updates", "tone": "neutral",
                 "step_text": "Updates that are not tied to one evaluation cycle.",
                 "unread_count": unread_count, "unread": unread_count > 0, "needs_action": False,
                 "action_url": "", "read_url": reverse("accounts:notification_thread_read", args=[0, "general"]),
-                "notices": rows, "latest": latest, "bucket": "waiting" if unread_count else "complete",
+                "notices": rows, "latest": latest, "when": history_label(latest, today),
+                "bucket": "waiting" if unread_count else "complete",
             })
             continue
         cycle = rows[0].cycle
@@ -196,7 +226,9 @@ def build_threads(notices, packed, *, viewer_faculty_id):
         course = _course_text(_saved_assessment(cycle))
         semester = semester_label(cycle.semester) if getattr(cycle, "semester_id", None) else ""
         detail = " · ".join(part for part in (course, semester) if part)
-        title = cycle.faculty.display_name
+        faculty = cycle.faculty
+        identity = " · ".join(part for part in (emails.get(faculty.pk, ""), faculty.rank, faculty.department) if part)
+        title = faculty.display_name
         if audience == "observer":
             title = f"Observing {title}"
         action_url = ""
@@ -204,19 +236,15 @@ def build_threads(notices, packed, *, viewer_faculty_id):
             action_url = step.observer_action_url if audience == "observer" and step.code == "survey" else step.action_url
         slug = audience if audience in ("committee", "observee", "observer") else "event"
         threads.append({
-            "ref": f"CYC-{cycle_id:04d}", "title": title, "detail": detail, "pill": pill, "tone": tone,
-            "step_text": step.step_text if step is not None else "Update",
+            "ref": f"CYC-{cycle_id:04d}", "title": title, "detail": detail, "identity": identity, "pill": pill, "tone": tone,
+            "step_text": step.step_text if step is not None else "",
+            "waiting_text": step.waiting_text if step is not None else "",
             "unread_count": unread_count, "unread": unread_count > 0, "needs_action": needs,
             "action_url": action_url if needs else "",
             "read_url": reverse("accounts:notification_thread_read", args=[cycle_id, slug]),
-            "notices": rows, "latest": latest, "bucket": bucket,
+            "notices": rows, "latest": latest, "when": history_label(latest, today), "bucket": bucket,
         })
-    threads.sort(key=lambda thread: (
-        1 if thread["ref"] == "General" else 0,
-        0 if thread["needs_action"] else 1,
-        0 if thread["unread"] else 1,
-        -thread["latest"].timestamp(),
-    ))
+    threads.sort(key=lambda thread: -thread["latest"].timestamp())
     return threads
 
 
@@ -227,4 +255,13 @@ def threads_for_inbox(user, notices, *, viewer_faculty_id):
         from evaluations.models import EvaluationCycle
         cycles = list(EvaluationCycle.objects.filter(pk__in=cycle_ids).select_related("faculty", "semester", "assessment__course"))
     packed = load_cycle_steps(cycles)
-    return build_threads(notices, packed, viewer_faculty_id=viewer_faculty_id)
+    faculty_ids = {cycle.faculty_id for cycle in cycles}
+    emails = {}
+    if faculty_ids:
+        from accounts.models import FacultyAccountLink
+        emails = {
+            faculty_id: email
+            for faculty_id, email in FacultyAccountLink.objects.filter(faculty_id__in=faculty_ids).values_list("faculty_id", "account__email")
+            if email
+        }
+    return build_threads(notices, packed, viewer_faculty_id=viewer_faculty_id, emails=emails)

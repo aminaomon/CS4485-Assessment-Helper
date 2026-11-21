@@ -70,7 +70,9 @@ def next_step_for_cycle(cycle, assessment, offers, accepted_request, survey_keys
     offers = list(offers or [])
     signup = reverse("accounts:faculty_evaluation_signup")
     cycles_url = f"{reverse('accounts:committee_cycles')}?semester={cycle.semester_id}"
+    selection_url = reverse("accounts:committee_open_selection", args=[cycle.semester_id])
     requests_url = reverse("accounts:faculty_observation_requests")
+    invite_url = reverse("accounts:faculty_invite_observers")
 
     if cycle.status == "complete":
         return _step("done", "Done", "none", "Complete", STEP_COUNT, actionable=False)
@@ -89,7 +91,6 @@ def next_step_for_cycle(cycle, assessment, offers, accepted_request, survey_keys
 
     status = assessment.status
     detail = reverse("accounts:committee_assessment_detail", args=[assessment.pk])
-    coordinate = reverse("accounts:committee_coordinate_observer", args=[assessment.pk])
     report = reverse("accounts:observer_report", args=[assessment.pk])
     late_form = status in ("observation_scheduled", "form_pending", "signature_pending") and form_deadline_passed(cycle.semester)
 
@@ -102,14 +103,14 @@ def next_step_for_cycle(cycle, assessment, offers, accepted_request, survey_keys
         return _step("needs_ac", "Needs committee attention", "committee",
                      "Waiting on the Assessment Committee", 0, detail)
     if status == "signed_up":
-        return _step("mark_candidates_ready", "Mark candidates ready", "committee",
-                     "Waiting on the Assessment Committee to mark candidates ready", 2, cycles_url)
+        return _step("mark_candidates_ready", "Open observer selection", "committee",
+                     "Waiting on the Assessment Committee to open observer selection", 2, selection_url)
     if status == "candidates_ready":
         pending = [offer for offer in offers if offer.status == "pending"]
         accepted = [offer for offer in offers if offer.status == "accepted"]
         if not offers:
-            return _step("coordinate_observer", "Send observer invitations", "committee",
-                         "Waiting on the Assessment Committee to send observer invitations", 3, coordinate)
+            return _step("choose_observers", "Choose observers", "faculty",
+                         f"Waiting on {person} to choose observers", 3, invite_url)
         if pending:
             if len(pending) == 1:
                 waiting = f"Waiting on {pending[0].candidate.display_name} to confirm availability"
@@ -119,8 +120,8 @@ def next_step_for_cycle(cycle, assessment, offers, accepted_request, survey_keys
         if accepted:
             return _step("select_observer", "Select an observer", "faculty",
                          f"Waiting on {person} to select an observer", 5, requests_url)
-        return _step("invite_more", "Invite more observers", "committee",
-                     "Waiting on the Assessment Committee to invite more observers", 3, coordinate)
+        return _step("invite_more", "Invite more observers", "faculty",
+                     f"Waiting on {person} to invite more observers", 3, invite_url)
     if status == "requested":
         return _step("respond_request", "Respond to the observer request", "observer",
                      "Waiting on the observer to respond", 4, requests_url)

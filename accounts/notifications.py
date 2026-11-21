@@ -113,6 +113,26 @@ def notify_observer(candidate, assessment, *, stage, message, action_url=None):
     )
 
 
+def notify_evaluation_reopened(cycle):
+    """Tell the faculty member another sign-up request was sent for this semester."""
+    from evaluations.presentation import semester_label
+    label = semester_label(cycle.semester)
+    name = cycle.faculty.display_name
+    stamp = timezone.now().strftime("%Y%m%d%H%M%S%f")
+    notify_faculty(
+        cycle.faculty, key=f"cycle:{cycle.pk}:reopened:{stamp}", title="Another evaluation request",
+        message=f"Another {label} evaluation request was sent. Propose class times to begin.",
+        action_url=reverse("accounts:faculty_evaluation_signup"),
+        cycle=cycle, audience="observee", kind="opener",
+    )
+    notify_committee(
+        key=f"cycle:{cycle.pk}:reopened:{stamp}", title="Another evaluation request",
+        message=f"Another evaluation request was sent for {name} ({label}).",
+        action_url=f"{reverse('accounts:committee_cycles')}?semester={cycle.semester_id}",
+        cycle=cycle, audience="committee", kind="event", email=False,
+    )
+
+
 def notify_cycle_started(cycle):
     """Open the parent row for a new cycle.
 
@@ -163,13 +183,79 @@ def email_cycle_digest(semester, created):
     return sent
 
 
+def _course_phrase(assessment):
+    course = getattr(assessment, "course", None)
+    if course is None:
+        return ""
+    prefix = getattr(course, "subject_prefix", "") or ""
+    number = getattr(course, "course_number", "") or ""
+    return f"{prefix} {number}".strip()
+
+
+def notify_committee_progress(assessment, *, stage, title, message):
+    """One committee update on this evaluation, grouped under the same cycle card."""
+    return notify_committee(
+        key=f"assessment:{assessment.pk}:committee:{stage}", title=title, message=message,
+        action_url=reverse("accounts:committee_assessment_detail", args=[assessment.pk]),
+        cycle=assessment.cycle, audience="committee", email=False,
+    )
+
+
+def notify_times_proposed(assessment):
+    from evaluations.presentation import semester_label
+    name = assessment.faculty.display_name
+    course = _course_phrase(assessment)
+    where = f" for {course}" if course else ""
+    label = semester_label(assessment.cycle.semester)
+    return notify_committee_progress(
+        assessment, stage="signed-up", title="Class times proposed",
+        message=f"{name} proposed class times{where} ({label}).",
+    )
+
+
+def notify_invitations_sent(assessment, offers):
+    names = [offer.candidate.display_name for offer in offers]
+    if len(names) == 1:
+        who = names[0]
+    else:
+        who = ", ".join(names[:-1]) + " and " + names[-1]
+    stamp = timezone.now().strftime("%Y%m%d%H%M%S%f")
+    return notify_committee_progress(
+        assessment, stage=f"invited-{stamp}", title="Observer invitations sent",
+        message=f"Invitations to observe {assessment.faculty.display_name} were sent to {who}.",
+    )
+
+
+def notify_offer_answered(offer):
+    assessment = offer.assessment
+    verb = "accepted" if offer.status == "accepted" else "declined"
+    stamp = timezone.now().strftime("%Y%m%d%H%M%S%f")
+    return notify_committee_progress(
+        assessment, stage=f"offer-{offer.pk}-{verb}-{stamp}", title="Observer response",
+        message=f"{offer.candidate.display_name} {verb} an invitation to observe {assessment.faculty.display_name}.",
+    )
+
+
+def notify_observer_released(assessment, observer):
+    stamp = timezone.now().strftime("%Y%m%d%H%M%S%f")
+    return notify_committee_progress(
+        assessment, stage=f"released-{stamp}", title="Observer released",
+        message=f"{observer.display_name} was released as the observer for {assessment.faculty.display_name}. A replacement can be invited.",
+    )
+
+
 def notify_candidates_ready(assessment):
     """Tell the observee their observer list is ready. Safe to call twice."""
-    return notify_observee(
+    notice = notify_observee(
         assessment, stage="candidates_ready",
-        message="Your observer list is ready. Review your dashboard and choose observers.",
-        action_url=reverse("accounts:faculty_dashboard"),
+        message="Your observer list is ready. Review your list and choose who to invite.",
+        action_url=reverse("accounts:faculty_invite_observers"),
     )
+    notify_committee_progress(
+        assessment, stage="candidates-ready", title="Observer list opened",
+        message=f"{assessment.faculty.display_name}'s observer list is open. Invitations can be sent.",
+    )
+    return notice
 
 
 def _assessment_anchor(notice):
@@ -202,7 +288,7 @@ def resolved_action_url(notice):
 
 
 def notify_schedule_needs_confirmation(assessment, observer):
-    """The observee picked an observer. The form stays locked until the committee confirms the date."""
+    """Leftover path: a pre-automation assignment still needs the committee to confirm the date."""
     from evaluations.observation_workflow import confirmed_observation_date
     from django.utils.dateformat import format as date_format
 
@@ -225,6 +311,32 @@ def notify_schedule_needs_confirmation(assessment, observer):
                  "Confirm the observation schedule so the evaluation form can open."),
         action_url=f"{reverse('accounts:committee_cycles')}?semester={assessment.cycle.semester_id}",
         cycle=assessment.cycle, audience="committee", needs_action=True,
+    )
+
+
+def notify_observation_scheduled(assessment, observer):
+    """FYI: the observee accepted an observer, so the observation is scheduled."""
+    from evaluations.observation_workflow import confirmed_observation_date
+    from django.utils.dateformat import format as date_format
+
+    held = confirmed_observation_date(assessment)
+    when = f" Confirmed observation date: {date_format(held, 'l, M j, Y')}." if held else ""
+    notify_observer(
+        observer, assessment, stage="await-schedule",
+        message=f"You have been selected as the observer for {assessment.faculty.display_name}.{when} The observation is scheduled.",
+        action_url=f"{reverse('accounts:faculty_my_observations')}#assessment-{assessment.pk}",
+    )
+    notify_observee(
+        assessment, stage="await-schedule",
+        message=f"{observer.display_name} is your observer.{when} The observation is scheduled.",
+    )
+    notify_committee(
+        key=f"assessment:{assessment.pk}:committee:observation-scheduled",
+        title="Observation scheduled",
+        message=(f"{assessment.faculty.display_name} selected {observer.display_name}.{when} "
+                 "The observation is scheduled."),
+        action_url=f"{reverse('accounts:committee_cycles')}?semester={assessment.cycle.semester_id}",
+        cycle=assessment.cycle, audience="committee", needs_action=False,
     )
 
 

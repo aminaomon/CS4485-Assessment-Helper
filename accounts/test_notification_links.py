@@ -13,7 +13,6 @@ from evaluations.observation_workflow import acknowledge_observation, submit_obs
 from evaluations.services import enroll
 from evaluations.testing import WorkflowFixtures
 from observations.models import ObserverOffer, ObserverRequest
-from observations.services import create_observer_request, update_observer_request
 
 
 class OpenDestinationTests(WorkflowFixtures, TestCase):
@@ -23,24 +22,16 @@ class OpenDestinationTests(WorkflowFixtures, TestCase):
         self.client.post(reverse("accounts:committee_transition", args=[assessment.pk]), {
             "status": "candidates_ready", "expected_status": "signed_up",
         })
-        assessment.refresh_from_db()
-        request = create_observer_request(self.owner, assessment, self.jordan.pk, at=self.now)
-        update_observer_request(self.observer, request, "accepted", at=self.now)
-        assessment.refresh_from_db()
-        self.client.post(reverse("accounts:committee_transition", args=[assessment.pk]), {
-            "status": "observation_scheduled", "expected_status": "observer_assigned",
-        })
+        ready = WorkflowNotification.objects.get(recipient=self.owner, message__contains="observer list is ready")
+        self.assertEqual(ready.action_url, reverse("accounts:faculty_invite_observers"))
+        # Legacy "review your dashboard" notices still open Home even if they were saved with the requests URL.
         home = reverse("accounts:faculty_dashboard")
-        notices = [
-            row for row in WorkflowNotification.objects.filter(recipient=self.owner)
-            if "review your dashboard" in (row.message or "").casefold()
-        ]
-        self.assertEqual(len(notices), 2)
-        for notice in notices:
-            self.assertEqual(notice.action_url, home)
-        notice = notices[0]
-        notice.action_url = reverse("accounts:faculty_observation_requests")
-        notice.save(update_fields=["action_url"])
+        notice = WorkflowNotification.objects.create(
+            recipient=self.owner, title="Evaluation update",
+            message="Your evaluation is ready for the next observation step. Please review your dashboard.",
+            action_url=reverse("accounts:faculty_observation_requests"),
+            dedupe_key="legacy-review-dashboard",
+        )
         self.client.force_login(self.owner)
         opened = self.client.get(reverse("accounts:notification_open", args=[notice.pk]))
         self.assertEqual(opened.status_code, 302)

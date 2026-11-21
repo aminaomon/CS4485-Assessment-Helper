@@ -11,7 +11,7 @@
 <div class="page-intro">
   <p class="breadcrumb">Assessment Committee / Evaluation cycles / Coordinate observer</p>
   <h1>Coordinate observer</h1>
-  <p>Review eligible observers for {{ assessment.faculty.display_name }}{% if assessment.course %} ({{ assessment.course }}){% endif %}. You may send invitations on their behalf, or let the observee choose from the prepared list.</p>
+  <p>These are the observers who fit the rules for {{ assessment.faculty.display_name }}{% if assessment.course %} ({{ assessment.course }}){% endif %}. Check the ones to invite, then send. Only the people you check are contacted.</p>
 </div>
 {% endif %}
 
@@ -35,7 +35,7 @@
     <p class="eyebrow">RECOMMENDED OBSERVERS ({{ eligible|length }} of {{ eligible_count }} eligible)</p>
     <p class="coordinate-note">Same department, same course level, qualified recent teaching and a verified free time. Only faculty signed up for this cycle are in the observer pool. Unknown timetable information requires review.</p>
     {% if eligible_count and eligible_count < 5 %}<p class="workflow-note">Only {{ eligible_count }} eligible observer{{ eligible_count|pluralize }} found (5 recommended). You may still invite verified matches; AC should review the shortage.</p>{% endif %}
-    {% if not can_send and not read_only %}<p class="workflow-note">Invitations can be sent only while the evaluation is in "Candidates ready" (current status: {{ assessment.get_status_display }}).</p>{% endif %}
+    {% if not can_send and not read_only %}<p class="workflow-note">Invitations can be sent after sign-up, while the observer list is still open (current status: {{ assessment.get_status_display }}).</p>{% endif %}
   </div>
   <form method="post">{% if not read_only %}{% csrf_token %}{% endif %}
     <div class="data-table-wrap">

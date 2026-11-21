@@ -1,3 +1,23 @@
 {% extends 'accounts/management_base.html' %}
 {% block title %}{{ heading }}{% endblock %}
-{% block faculty_content %}<div class="page-intro"><p class="breadcrumb">{{ workspace_label|title }}</p><h1>{{ heading }}</h1>{% if description %}<p>{{ description }}</p>{% endif %}</div><form method="post" class="home-card portal-form">{% csrf_token %}{{ form.non_field_errors }}{% for field in form %}<div class="portal-field">{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<div class="field-help">{{ field.help_text|safe }}</div>{% endif %}</div>{% endfor %}<div class="dialog-actions"><a class="secondary-button" href="{% url back_route %}">Cancel</a><button class="primary-button" type="submit">Save changes</button></div></form>{% endblock %}
+{% block faculty_content %}
+<div class="page-intro"><p class="breadcrumb">{{ workspace_label|title }}</p><h1>{{ heading }}</h1>{% if description %}<p>{{ description }}</p>{% endif %}</div>
+<form method="post" class="home-card portal-form">{% csrf_token %}{{ form.non_field_errors }}
+{% for field in form %}
+  {% if field.field.widget.input_type == 'checkbox' %}
+  <div class="portal-field portal-choice">
+    <label class="portal-checkbox" for="{{ field.id_for_label }}">{{ field }}<span>{{ field.label }}</span></label>
+    {{ field.errors }}
+    {% if field.help_text %}<div class="field-help">{{ field.help_text }}</div>{% endif %}
+  </div>
+  {% else %}
+  <div class="portal-field">{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<div class="field-help">{{ field.help_text|safe }}</div>{% endif %}</div>
+  {% endif %}
+{% endfor %}
+<div class="dialog-actions">
+  <a class="secondary-button" href="{% url back_route %}">Cancel</a>
+  {% if send_another %}<button class="secondary-button" type="submit" name="send_another" value="1">Send another request</button>{% endif %}
+  <button class="primary-button" type="submit">Save changes</button>
+</div>
+</form>
+{% endblock %}

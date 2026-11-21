@@ -74,9 +74,8 @@ class Assessment(models.Model):
         "courses.Course", on_delete=models.PROTECT, related_name="evaluation_signups", null=True, blank=True,
     )
     preferred_date = models.DateField(null=True, blank=True)
-    # The Figma workflow collects up to three concrete date/time options. Keep
-    # preferred_date as the first option for backwards compatibility with the
-    # existing committee and observer coordination services.
+    # Each entry is one real class date and time. preferred_date stays the
+    # first option so older committee and observer code still has a single day.
     availability_options = models.JSONField(default=list, blank=True)
     reflection_strengths = models.TextField(blank=True)
     reflection_growth = models.TextField(blank=True)
@@ -120,8 +119,6 @@ class Assessment(models.Model):
             raise ValidationError({"preferred_date": "Choose a day within the evaluation semester."})
         if not isinstance(self.availability_options, list):
             raise ValidationError({"availability_options": "Availability options must be a list."})
-        if len(self.availability_options) > 3:
-            raise ValidationError({"availability_options": "Choose no more than three observation options."})
 
     @property
     def reflection_late(self):

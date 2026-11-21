@@ -51,7 +51,7 @@ class ObserverRequestTests(WorkflowFixtures, TestCase):
         self.assertEqual(accepted.assessment_id, row.assessment_id)
         self.assertEqual(accepted.answered_at, self.now)
         self.assessment.refresh_from_db()
-        self.assertEqual(self.assessment.status, "observer_assigned")
+        self.assertEqual(self.assessment.status, "observation_scheduled")
         with self.assertRaises(ObserverRequestError):
             self.request_observer(candidate_id=self.other.pk)
 

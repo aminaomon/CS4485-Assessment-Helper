@@ -48,8 +48,8 @@
   function renderSelectionSummary() {
     const course = selectedCourse();
     availabilityInput.value = JSON.stringify(selectedChoices);
-    selectedCount.textContent = `${selectedChoices.length}/3`;
-    inlineCount.textContent = `${selectedChoices.length} of 3 selected`;
+    selectedCount.textContent = String(selectedChoices.length);
+    inlineCount.textContent = selectedChoices.length === 1 ? '1 time selected' : `${selectedChoices.length} times selected`;
     courseSummary.textContent = course ? `${course.label} · ${course.title}` : 'Not selected';
     selectedEmpty.hidden = selectedChoices.length > 0;
     selectedList.replaceChildren();
@@ -91,22 +91,16 @@
     selectedPanel.hidden = false;
     selectedDayHeading.textContent = formatLongDate(selectedDay);
     const meetings = (course.meetings || {})[selectedDay] || [];
-    const remaining = 3 - selectedChoices.length;
-    const full = remaining <= 0;
-    selectedDayCopy.classList.toggle('is-limit', full && meetings.length > 0);
+    selectedDayCopy.classList.remove('is-limit');
     if (!meetings.length) selectedDayCopy.textContent = 'This course is not scheduled to meet on this date.';
-    else if (full) selectedDayCopy.textContent = 'You have chosen 3 of 3 times. Remove one (× in the list) to choose a different time.';
-    else selectedDayCopy.textContent = `Choose up to ${remaining} more class time${remaining === 1 ? '' : 's'}. You can propose up to 3 in total.`;
+    else selectedDayCopy.textContent = 'Choose any class time on this day. You can add as many times as you want.';
     meetings.forEach(meeting => {
       const choice = {date: selectedDay, time: meeting.time, location: meeting.location};
       const selected = selectedChoices.some(item => choiceKey(item) === choiceKey(choice));
-      const disabled = !selected && selectedChoices.length >= 3;
       const button = document.createElement('button');
       button.type = 'button';
       button.className = `meeting-preview meeting-choice${selected ? ' selected' : ''}`;
-      button.disabled = disabled;
       button.setAttribute('aria-pressed', selected ? 'true' : 'false');
-      if (disabled) button.title = 'You already chose 3 times. Remove one to choose this time.';
       const time = document.createElement('strong');
       time.textContent = meeting.time;
       const location = document.createElement('p');
@@ -117,7 +111,7 @@
       button.append(time, location, mark);
       button.addEventListener('click', () => {
         if (selected) selectedChoices = selectedChoices.filter(item => choiceKey(item) !== choiceKey(choice));
-        else if (selectedChoices.length < 3) selectedChoices.push(choice);
+        else selectedChoices.push(choice);
         render();
       });
       meetingPreviews.append(button);

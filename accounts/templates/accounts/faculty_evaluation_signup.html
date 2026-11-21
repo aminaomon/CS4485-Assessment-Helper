@@ -2,7 +2,7 @@
 {% load static tz %}
 {% block title %}Evaluation sign-up{% endblock %}
 {% block faculty_content %}
-<div class="page-intro"><p class="breadcrumb">Faculty / Evaluation sign-up</p><h1>{% if signup_editing %}Edit evaluation sign-up{% elif signup_assessment and not signup_show_form %}Your evaluation sign-up{% else %}Sign up for evaluation{% endif %}</h1><p>{% if signup_assessment and not signup_show_form %}Review your saved course and proposed observation options.{% else %}Choose a course, then use the calendar to submit up to three possible classroom observation dates and times.{% endif %}</p></div>
+<div class="page-intro"><p class="breadcrumb">Faculty / Evaluation sign-up</p><h1>{% if signup_editing %}Edit evaluation sign-up{% elif signup_assessment and not signup_show_form %}Your evaluation sign-up{% else %}Sign up for evaluation{% endif %}</h1><p>{% if signup_assessment and not signup_show_form %}Review your saved course and proposed observation options.{% else %}Choose a course, then use the calendar to submit the classroom observation dates and times you want.{% endif %}</p></div>
 <span class="sr-only">Choose your preferred day</span>
 <span class="sr-only">{% include 'accounts/_signup_deadline.html' %}</span>
 
@@ -10,6 +10,22 @@
 
 <div class="signup-layout reference-signup">
   {% if signup_show_form %}
+  <div class="signup-main">
+  {% if signup_cycle %}
+  <div class="form-lock-card">
+    <div>
+      {% if demo_past_days %}
+      <strong>Demo: earlier class days are open</strong>
+      <p>Normally only a class time that has not happened yet can be chosen{% if observation_closes %}, through {{ observation_closes|date:'M j, Y' }}{% endif %}. Earlier days in this semester are open so the demo can continue.</p>
+      <form method="post">{% csrf_token %}<input type="hidden" name="demo_past_days" value="0"><button type="submit" class="text-link">Put the date limit back</button></form>
+      {% else %}
+      <strong>Only upcoming class days</strong>
+      <p>Days that already happened are left off. A class time has to be one that has not started yet{% if observation_closes %}, through {{ observation_closes|date:'M j, Y' }}{% endif %}.</p>
+      <form method="post" class="demo-unlock-form">{% csrf_token %}<input type="hidden" name="demo_past_days" value="1"><button type="submit" class="secondary-button">Demo: show earlier class days</button></form>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
   <form method="post" class="home-card signup-form signup-card" id="evaluation-signup-form">
     {% csrf_token %}
     {% if signup_assessment_id %}<input type="hidden" name="assessment_id" value="{{ signup_assessment_id }}">{% endif %}
@@ -21,23 +37,24 @@
     <label class="field-label-control">Course<select name="course" id="course-select" required><option value="">Select a course</option>{% for course in signup_courses %}<option value="{{ course.id }}" {% if selected_course == course.id|stringformat:'s' %}selected{% endif %}>{{ course.label }} · {{ course.title }}</option>{% endfor %}</select></label>
     <div class="home-divider"></div>
     <div class="observation-date-picker">
-      <div class="workflow-section-heading"><div><h3>Choose a class day</h3><p>Browse the month and click any date. Dates when the selected course meets are marked “Class”.{% if observation_closes %} Observations close {{ observation_closes|date:'M j, Y' }}.{% endif %}</p></div><span class="semester-pill" id="selected-choice-count">0 of 3 selected</span></div>
+      <div class="workflow-section-heading"><div><h3>Choose a class day</h3><p>Browse the month and click any date. Dates when the selected course meets are marked “Class”.{% if observation_closes %} Observations close {{ observation_closes|date:'M j, Y' }}.{% endif %}</p></div><span class="semester-pill" id="selected-choice-count">0 times selected</span></div>
       <div class="calendar-empty" id="course-calendar-placeholder"><strong>Select a course to open the calendar</strong><p>Available class dates and times will appear after a course is selected.</p></div>
       <div class="observation-calendar reference-calendar" id="observation-calendar" hidden>
         <div class="calendar-toolbar"><button type="button" id="calendar-previous" aria-label="Previous month">‹</button><h4 id="calendar-month" aria-live="polite"></h4><button type="button" id="calendar-next" aria-label="Next month">›</button></div>
         <div class="calendar-weekdays" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div class="calendar-days" id="calendar-days" role="group" aria-labelledby="calendar-month"></div>
       </div>
-      <section class="selected-day-panel" id="selected-day-panel" hidden><h3 id="selected-day-heading"></h3><p id="selected-day-copy">Choose up to 3 class times.</p><div class="meeting-previews" id="meeting-previews"></div></section>
+      <section class="selected-day-panel" id="selected-day-panel" hidden><h3 id="selected-day-heading"></h3><p id="selected-day-copy">Choose any class times. You can add as many as you want.</p><div class="meeting-previews" id="meeting-previews"></div></section>
     </div>
     {% if signup_error %}{% if signup_assessment or signup_eligible %}<p class="form-error" role="alert">{{ signup_error }}</p>{% endif %}{% endif %}
   </form>
+  </div>
   {% else %}
   <section class="home-card signup-card"><div><p class="eyebrow">EVALUATION CYCLE · {{ signup_semester }}</p><h2>You're already signed up</h2><p>Your evaluation availability has been saved.</p></div><span class="status-pill tone-{{ signup_status_tone }}">{{ signup_assessment.get_status_display }}</span><div class="figma-summary"><span>COURSE</span><strong>{{ signup_assessment.course|default:'No course selected' }}{% if signup_assessment.course %} · {{ signup_assessment.course.title }}{% endif %}</strong></div><div><p class="eyebrow">SUBMITTED OBSERVATION OPTIONS</p>{% for option in signup_assessment.availability_options %}<div class="selected-option"><strong>Option {{ forloop.counter }}</strong><p>{{ option.date }} · {{ option.time }} · {{ option.location }}</p></div>{% empty %}<div class="selected-option"><strong>Preferred day</strong><p>{{ signup_assessment.preferred_date|date:'F j, Y'|default:'No preferred day selected' }}</p></div>{% endfor %}</div><div class="workflow-actions">{% if signup_can_edit %}<a class="primary-button" href="{% url 'accounts:faculty_evaluation_signup' %}?edit=1">Edit availability</a><span class="sr-only">Edit course or day</span>{% endif %}<a class="text-link" href="{% url 'accounts:faculty_observation_requests' %}">View evaluation status →</a></div></section>
   {% endif %}
 
   <aside class="signup-aside">
-    {% if signup_show_form %}<section class="home-card selected-option-card"><div class="workflow-section-heading"><h2>Selected options</h2><span class="semester-pill" id="selected-options-count">0/3</span></div><p>Review your proposed dates and times before submitting.</p><div class="figma-summary"><span>SELECTED COURSE</span><strong id="selected-course-summary">Not selected</strong></div><div class="calendar-empty" id="selected-options-empty">No observation times selected yet.</div><div id="selected-options-list"></div><div class="selected-option-footer"><p>{% if signup_deadline %}Deadline {{ signup_deadline|date:'F j, Y' }}{% else %}Complete your availability before the cycle deadline.{% endif %}</p><button class="primary-button" form="evaluation-signup-form" id="signup-submit" data-allowed="{{ signup_eligible|yesno:'true,false' }}" data-editing="{{ signup_editing|yesno:'true,false' }}" type="submit" {% if not signup_eligible %}disabled{% endif %}>{% if signup_editing %}Save changes{% else %}Submit sign-up{% endif %} <span>→</span></button>{% if signup_editing %}<a class="text-link" href="{% url 'accounts:faculty_evaluation_signup' %}">Cancel editing</a>{% endif %}</div></section>{% endif %}
-    <section class="home-card next-card"><h2>What happens next</h2><div class="workflow-list"><div class="workflow-step active"><span>1</span><div><strong>Submit availability</strong><p>Choose a course and up to three proposed observation dates and times.</p></div></div><div class="workflow-step"><span>2</span><div><strong>Coordinate observer</strong><p>The committee uses your options while coordinating an eligible observer.</p></div></div><div class="workflow-step"><span>3</span><div><strong>Complete evaluation</strong><p>The observation, evaluation form, and acknowledgment steps are tracked here.</p></div></div></div></section>
+    {% if signup_show_form %}<section class="home-card selected-option-card"><div class="workflow-section-heading"><h2>Selected options</h2><span class="semester-pill" id="selected-options-count">0</span></div><p>Review your proposed dates and times before submitting.</p><div class="figma-summary"><span>SELECTED COURSE</span><strong id="selected-course-summary">Not selected</strong></div><div class="calendar-empty" id="selected-options-empty">No observation times selected yet.</div><div id="selected-options-list"></div><div class="selected-option-footer"><p>{% if signup_deadline %}Deadline {{ signup_deadline|date:'F j, Y' }}{% else %}Complete your availability before the cycle deadline.{% endif %}</p><button class="primary-button" form="evaluation-signup-form" id="signup-submit" data-allowed="{{ signup_eligible|yesno:'true,false' }}" data-editing="{{ signup_editing|yesno:'true,false' }}" type="submit" {% if not signup_eligible %}disabled{% endif %}>{% if signup_editing %}Save changes{% else %}Submit sign-up{% endif %} <span>→</span></button>{% if signup_editing %}<a class="text-link" href="{% url 'accounts:faculty_evaluation_signup' %}">Cancel editing</a>{% endif %}</div></section>{% endif %}
+    <section class="home-card next-card"><h2>What happens next</h2><div class="workflow-list"><div class="workflow-step active"><span>1</span><div><strong>Submit availability</strong><p>Choose a course and the proposed observation dates and times you want.</p></div></div><div class="workflow-step"><span>2</span><div><strong>Choose observers</strong><p>After the sign-up deadline, the committee opens observer selection and notifies you. Review the eligible list and send requests.</p></div></div><div class="workflow-step"><span>3</span><div><strong>Complete evaluation</strong><p>The observation, evaluation form, and acknowledgment steps are tracked here.</p></div></div></div></section>
   </aside>
 </div>
 

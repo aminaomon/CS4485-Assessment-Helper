@@ -134,7 +134,7 @@ class NotificationThreadTests(WorkflowFixtures, TestCase):
         self.assertContains(page, "Page 1 of 2")
         self.assertContains(page, "Step 0")
         self.assertContains(page, "Also new")
-        self.assertContains(page, "1 earlier")
+        self.assertContains(page, "Earlier updates (1)")
         self.assertContains(page, "Needs action")
         self.assertContains(page, "2 new")
 
@@ -188,3 +188,57 @@ class NotificationThreadTests(WorkflowFixtures, TestCase):
         self.assertEqual(sorted(item.to[0] for item in digest), ["c1@example.edu", "c2@example.edu"])
         self.assertEqual(digest[0].body, "5 evaluation cycles started for Current term.")
         self.assertEqual(len(mail.outbox), 2)
+
+    def test_history_runs_from_today_backward(self):
+        from datetime import datetime, time, timedelta
+
+        from django.utils import timezone
+
+        from accounts.notification_threads import history_label
+
+        today = timezone.localdate()
+        noon = timezone.make_aware(datetime.combine(today, time(15, 0)))
+        self.assertEqual(history_label(noon, today), "Today")
+        self.assertEqual(history_label(noon - timedelta(days=1), today), "Yesterday")
+        self.assertEqual(history_label(noon - timedelta(days=2), today), "Day before yesterday")
+        week_start = today - timedelta(days=today.weekday())
+        if (today - week_start).days > 2:
+            monday = timezone.make_aware(datetime.combine(week_start, time(15, 0)))
+            self.assertEqual(history_label(monday, today), "Earlier this week")
+        last_week_day = week_start - timedelta(days=7)
+        last_week = timezone.make_aware(datetime.combine(last_week_day, time(15, 0)))
+        self.assertEqual(history_label(last_week, today), "Last week")
+        older_in_month = week_start - timedelta(days=8)
+        if older_in_month.year == today.year and older_in_month.month == today.month:
+            month_day = timezone.make_aware(datetime.combine(older_in_month, time(15, 0)))
+            self.assertEqual(history_label(month_day, today), "This month")
+
+        older = self.make_faculty("Older Person")
+        newer = self.make_faculty("Newer Person")
+        old_cycle = EvaluationCycle.objects.create(faculty=older, semester=self.semester)
+        new_cycle = EvaluationCycle.objects.create(faculty=newer, semester=self.semester)
+        old = WorkflowNotification.objects.create(
+            recipient=self.committee, title="Old update", message="From yesterday",
+            dedupe_key="hist-old", cycle=old_cycle, audience="committee", kind="event",
+        )
+        new = WorkflowNotification.objects.create(
+            recipient=self.committee, title="New update", message="From today",
+            dedupe_key="hist-new", cycle=new_cycle, audience="committee", kind="event",
+        )
+        prior = WorkflowNotification.objects.create(
+            recipient=self.committee, title="Prior update", message="From last week",
+            dedupe_key="hist-prior", cycle=new_cycle, audience="committee", kind="event",
+        )
+        old.created_at = noon - timedelta(days=1)
+        new.created_at = noon
+        prior.created_at = last_week
+        old.save(update_fields=["created_at"])
+        new.save(update_fields=["created_at"])
+        prior.save(update_fields=["created_at"])
+
+        self.client.force_login(self.committee)
+        body = self.client.get(reverse("accounts:notifications")).content.decode()
+        self.assertLess(body.index(">Today<"), body.index(">Yesterday<"))
+        self.assertLess(body.index("Newer Person"), body.index("Older Person"))
+        self.assertLess(body.index(">Last week<"), body.index(">Yesterday<"))
+        self.assertIn("From last week", body)

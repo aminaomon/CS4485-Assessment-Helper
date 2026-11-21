@@ -4,13 +4,14 @@
 <div class="page-intro">
   <p class="breadcrumb">{{ workspace_label }} / Notifications</p>
   <h1>Your notifications</h1>
-  <p>Each card is the latest update for one person and cycle. Click the card to open the earlier updates.</p>
+  <p>Each card is one person and cycle. The stage line is where that evaluation is now. Open Earlier updates to see what already happened.</p>
   {% if unread_notice_count %}
   <form method="post" action="{% url 'accounts:notification_read_all' %}">{% csrf_token %}<button class="secondary-button" type="submit">Mark all read</button></form>
   {% endif %}
 </div>
 <section class="notice-list">
   {% for thread in threads %}
+    {% ifchanged thread.when %}<h2 class="notice-day">{{ thread.when }}</h2>{% endifchanged %}
     {% with latest=thread.notices.0 %}
     {% if thread.notices|length > 1 %}
     <details class="thread-card inbox-card{% if thread.needs_action %} needs-action{% endif %}" {% if thread.unread %}data-unread="1" data-read-url="{{ thread.read_url }}"{% endif %}>
@@ -18,28 +19,32 @@
         <span class="notice-dot" aria-hidden="true"></span>
         <div class="notice-copy">
           <div class="notice-heading">
-            <strong>{{ latest.title }}</strong>
+            <strong>{{ thread.title }}</strong>
             {% if latest.is_new %}<span class="status-pill notice-new-pill">New</span>
             {% elif latest.read_at %}<span class="status-pill tone-neutral">Read</span>{% endif %}
             {% if thread.show_pill %}<span class="status-pill tone-{{ thread.tone }}">{{ thread.pill }}</span>{% endif %}
             {% if thread.unread_count %}<span class="notif-count thread-new-count">{{ thread.unread_count }} new</span>{% endif %}
           </div>
-          <p>{{ latest.message }}</p>
-          <small>
-            {{ latest.created_at|date:'M j, Y, g:i A T' }}
-            {% if thread.ref != "General" %} · {{ thread.ref }} · {{ thread.title }}{% if thread.detail %} · {{ thread.detail }}{% endif %}{% endif %}
-          </small>
+          {% if thread.identity %}<small>{{ thread.identity }}</small>{% endif %}
+          {% if thread.ref != "General" %}<small>{{ thread.ref }}{% if thread.detail %} · {{ thread.detail }}{% endif %}</small>{% endif %}
+          {% if thread.ref != "General" and thread.step_text %}<p class="thread-stage">{{ thread.step_text }}{% if thread.waiting_text %} · {{ thread.waiting_text }}{% endif %}</p>{% endif %}
+          <p class="thread-latest"><span>{{ latest.title }}.</span> {{ latest.message }}</p>
+          <small>{{ latest.created_at|date:'M j, Y, g:i A T' }}</small>
         </div>
         <span class="thread-side">
-          {% if latest.action_url %}<a class="notice-open" href="{% url 'accounts:notification_open' latest.pk %}">Open</a>
+          {% if latest.action_url %}<form class="notice-open-form" method="get" action="{% url 'accounts:notification_open' latest.pk %}"><button class="primary-button" type="submit">Open</button></form>
           {% elif latest.is_new %}<button class="secondary-button" type="submit" form="mark-{{ latest.pk }}">Mark read</button>{% endif %}
-          <span class="thread-more"><span class="thread-caret" aria-hidden="true"></span>{{ thread.notices|length|add:"-1" }} earlier</span>
+        </span>
+        <span class="thread-toggle">
+          <svg class="thread-caret" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M3.5 5.25 L7 8.75 L10.5 5.25" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Earlier updates ({{ thread.notices|length|add:"-1" }})
         </span>
       </summary>
-      <div class="thread-drop">
+      <div class="thread-drop" role="group" aria-label="Earlier updates">
         {% for notice in thread.notices %}
           {% if not forloop.first %}
-          <article class="notice-row request-history-row{% if notice.is_new %} notice-new{% endif %}">
+          {% ifchanged notice.when %}{% if notice.when != thread.when %}<p class="thread-drop-label">{{ notice.when }}</p>{% endif %}{% endifchanged %}
+          <article class="notice-row thread-past request-history-row{% if notice.is_new %} notice-new{% endif %}">
             <span class="notice-dot" aria-hidden="true"></span>
             <div class="notice-copy">
               <div class="notice-heading">
@@ -51,7 +56,7 @@
               <small>{{ notice.created_at|date:'M j, Y, g:i A T' }}</small>
             </div>
             {% if notice.action_url %}
-              <a class="notice-open" href="{% url 'accounts:notification_open' notice.pk %}">Open</a>
+              <form class="notice-open-form" method="get" action="{% url 'accounts:notification_open' notice.pk %}"><button class="primary-button" type="submit">Open</button></form>
             {% elif notice.is_new %}
               <button class="secondary-button" type="submit" form="mark-{{ notice.pk }}">Mark read</button>
             {% endif %}
@@ -65,19 +70,23 @@
       <span class="notice-dot" aria-hidden="true"></span>
       <div class="notice-copy">
         <div class="notice-heading">
-          <strong>{{ latest.title }}</strong>
+          <strong>{% if thread.ref != "General" %}{{ thread.title }}{% else %}{{ latest.title }}{% endif %}</strong>
           {% if latest.is_new %}<span class="status-pill notice-new-pill">New</span>
           {% elif latest.read_at %}<span class="status-pill tone-neutral">Read</span>{% endif %}
           {% if thread.show_pill %}<span class="status-pill tone-{{ thread.tone }}">{{ thread.pill }}</span>{% endif %}
         </div>
-        <p>{{ latest.message }}</p>
-        <small>
-          {{ latest.created_at|date:'M j, Y, g:i A T' }}
-          {% if thread.ref != "General" %} · {{ thread.ref }} · {{ thread.title }}{% if thread.detail %} · {{ thread.detail }}{% endif %}{% endif %}
-        </small>
+        {% if thread.ref != "General" %}
+          {% if thread.identity %}<small>{{ thread.identity }}</small>{% endif %}
+          <small>{{ thread.ref }}{% if thread.detail %} · {{ thread.detail }}{% endif %}</small>
+          {% if thread.step_text %}<p class="thread-stage">{{ thread.step_text }}{% if thread.waiting_text %} · {{ thread.waiting_text }}{% endif %}</p>{% endif %}
+          <p class="thread-latest"><span>{{ latest.title }}.</span> {{ latest.message }}</p>
+        {% else %}
+          <p>{{ latest.message }}</p>
+        {% endif %}
+        <small>{{ latest.created_at|date:'M j, Y, g:i A T' }}</small>
       </div>
       {% if latest.action_url %}
-        <a class="notice-open" href="{% url 'accounts:notification_open' latest.pk %}">Open</a>
+        <form class="notice-open-form" method="get" action="{% url 'accounts:notification_open' latest.pk %}"><button class="primary-button" type="submit">Open</button></form>
       {% elif latest.is_new %}
         <button class="secondary-button" type="submit" form="mark-{{ latest.pk }}">Mark read</button>
       {% endif %}

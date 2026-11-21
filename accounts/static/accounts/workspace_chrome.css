@@ -24,10 +24,12 @@
   .notif-button { padding: 0 10px; }
 }
 
-/* Inbox rows. New ones keep the green until the next load, then they match the read rows. */
-.notice-list { display: flex; flex-direction: column; gap: 12px; }
-.notice-day { margin: 12px 0 0; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+/* Inbox rows. New ones keep the green until the next load, then they match the read rows.
+   Expanded history sits in a nested well under the parent card, not as a continuation of the list. */
+.notice-list { display: flex; flex-direction: column; gap: 16px; }
+.notice-day { margin: 22px 0 0; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .06em; line-height: 1.2; text-transform: uppercase; }
 .notice-list > .notice-day:first-child { margin-top: 0; }
+.notice-list > :is(.thread-card, .inbox-card, .notice-row) + .notice-day { margin-top: 28px; }
 .notice-list .notice-row {
   display: grid;
   grid-template-columns: 10px minmax(0, 1fr) auto;
@@ -47,18 +49,14 @@
 .notice-list .notice-copy strong { font-size: 15px; font-weight: 600; }
 .notice-list .notice-copy p { margin: 0; color: var(--text); font-size: 14px; line-height: 1.45; }
 .notice-list .notice-copy small { color: var(--muted); font-size: 12px; }
-.notice-open {
-  display: inline-flex;
-  height: 34px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: #fff;
+.notice-open-form { margin: 0; }
+.notice-list .notice-open-form .primary-button {
+  min-height: 34px;
   padding: 0 14px;
-  color: var(--text);
+  border-radius: 6px;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
 }
 .notice-list .notice-row.notice-new {
   border-color: #65a30d;
@@ -70,41 +68,152 @@
 .notice-list .notice-row.notice-new .notice-copy p,
 .notice-list .notice-row.notice-new .notice-copy small,
 .notice-list .notice-row.notice-new .notice-copy strong { color: #1a2e05; }
-.notice-list .notice-row.notice-new .notice-open { border-color: #3f6212; background: #3f6212; color: #fff; }
+.notice-list .notice-row.notice-new .notice-open-form .primary-button { border-color: #3f6212; background: #3f6212; color: #fff; }
 .notice-new-pill { background: #3f6212; color: #fff; }
-.thread-card { margin: 0; }
+
+/* Parent card wraps its children. Only the summary is tinted when unread, so the drawer stays distinct. */
+.thread-card {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(35, 53, 45, .05);
+}
+.thread-card[open] { box-shadow: 0 2px 10px rgba(35, 53, 45, .08); }
+.thread-card:has(> summary.notice-new) { border-color: #65a30d; }
+.thread-card.needs-action { box-shadow: inset 4px 0 0 #d97706; }
+.thread-card[open].needs-action { box-shadow: inset 4px 0 0 #d97706, 0 2px 10px rgba(35, 53, 45, .08); }
 .thread-card > summary { cursor: pointer; list-style: none; }
 .thread-card > summary::-webkit-details-marker { display: none; }
 .thread-card > summary::marker { content: ""; }
-.thread-card[open] > summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.thread-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.thread-more { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
-.thread-caret { width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
-.thread-card[open] .thread-caret { transform: rotate(-135deg) translateY(-2px); }
-/* Earlier updates sit one step in, under the latest card, instead of looking like more main cards. */
-.thread-drop {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border: 1px solid var(--border);
-  border-top: 0;
-  border-radius: 0 0 10px 10px;
-  background: #eef1ee;
-  padding: 12px 14px 14px 36px;
-}
-.thread-drop .notice-row {
-  padding: 12px 14px;
+.thread-card > summary:focus { outline: none; }
+.thread-card > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.thread-card > summary.notice-row {
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "dot copy side"
+    "toggle toggle toggle";
+  align-items: start;
+  gap: 12px 14px;
+  padding: 16px 18px 0;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
   box-shadow: none;
 }
-.thread-card.needs-action > summary { box-shadow: inset 4px 0 0 #d97706; }
+.thread-card > summary.notice-row.notice-new { background: #d9f99d; box-shadow: none; }
+.thread-card > summary .notice-dot { grid-area: dot; margin-top: 5px; }
+.thread-card > summary .notice-copy { grid-area: copy; padding-bottom: 14px; }
+.thread-card > summary .thread-side { grid-area: side; padding-bottom: 14px; }
+.thread-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.thread-toggle {
+  grid-area: toggle;
+  grid-column: 1 / -1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -18px 0;
+  border-top: 1px solid var(--border);
+  background: var(--muted-bg);
+  padding: 9px 18px 9px 22px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.thread-card:has(> summary.notice-new) > summary .thread-toggle { border-top-color: #c6de9a; }
+.thread-caret { display: block; width: 14px; height: 14px; max-width: 14px; max-height: 14px; flex: 0 0 14px; }
+.thread-card[open] .thread-caret { transform: rotate(180deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .thread-caret { transition: transform .15s ease; }
+}
+.thread-stage { margin: 6px 0 0; color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.thread-latest { margin: 2px 0 0; }
+.thread-latest span { font-weight: 600; }
+
+/* Nested well: indented timeline, lighter child rows, background distinct from the parent. */
+.thread-drop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 0;
+  background: var(--muted-bg);
+  padding: 6px 12px 14px 0;
+}
+.thread-drop::before {
+  content: "";
+  position: absolute;
+  left: 22px;
+  top: 0;
+  bottom: 16px;
+  width: 2px;
+  border-radius: 2px;
+  background: #8b9a91;
+}
+.thread-drop-label {
+  margin: 8px 12px 2px 40px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.notice-list .thread-drop .thread-past,
+.notice-list .thread-drop .thread-past.notice-new,
+.notice-list .thread-drop .request-history-row {
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  margin: 0 12px 0 40px;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: none;
+  padding: 8px 12px;
+  color: var(--text);
+}
+.notice-list .thread-drop .thread-past .notice-dot {
+  position: absolute;
+  left: -23px;
+  top: 14px;
+  width: 9px;
+  height: 9px;
+  background: #fff;
+  box-shadow: 0 0 0 2px #8b9a91;
+}
+.notice-list .thread-drop .thread-past.notice-new .notice-dot {
+  background: #3f6212;
+  box-shadow: 0 0 0 2px #3f6212;
+}
+.notice-list .thread-drop .notice-copy strong { font-size: 13px; font-weight: 600; color: var(--text); }
+.notice-list .thread-drop .notice-copy p,
+.notice-list .thread-drop .notice-copy small,
+.notice-list .thread-drop .thread-past.notice-new .notice-copy p,
+.notice-list .thread-drop .thread-past.notice-new .notice-copy small { color: var(--muted); }
+.notice-list .thread-drop .thread-past.notice-new .notice-copy strong { color: var(--text); }
+.notice-list .thread-drop .notice-open-form { justify-self: end; align-self: center; }
 .notice-list .notice-row.needs-action { box-shadow: inset 4px 0 0 #d97706; }
 .notice-pages { display: flex; gap: 16px; align-items: center; }
 @media (max-width: 480px) {
   .notice-list .notice-row { grid-template-columns: 10px minmax(0, 1fr); }
-  .notice-list .notice-open,
+  .notice-list .notice-open-form,
   .notice-list .notice-row form,
   .thread-side { grid-column: 1 / -1; }
-  .notice-list .notice-open { width: 100%; }
+  .notice-list .notice-open-form .primary-button { width: 100%; }
+  .thread-card > summary.notice-row {
+    grid-template-columns: 10px minmax(0, 1fr);
+    grid-template-areas:
+      "dot copy"
+      "side side"
+      "toggle toggle";
+    padding: 14px 14px 0;
+  }
+  .thread-card > summary .thread-side { justify-self: stretch; align-items: stretch; padding-bottom: 12px; }
   .thread-side { align-items: flex-start; }
-  .thread-drop { padding-left: 16px; }
+  .thread-toggle { margin-left: -14px; margin-right: -14px; padding-left: 18px; }
 }

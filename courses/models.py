@@ -52,6 +52,16 @@ def _aware_instant(value, field):
 DEADLINE_SLACK_DAYS = 120
 
 
+def semester_display(code):
+    """Turn a short code such as 26f into '2026 Fall'. Other text is left as stored."""
+    text = (code or "").strip()
+    if len(text) == 3 and text[:2].isdigit():
+        season = {"f": "Fall", "s": "Spring", "u": "Summer"}.get(text[2].lower())
+        if season:
+            return f"20{text[:2]} {season}"
+    return text
+
+
 class Semester(models.Model):
     semester_id = models.BigAutoField(primary_key=True)
     code = models.CharField(max_length=20, unique=True)
@@ -118,7 +128,7 @@ class Semester(models.Model):
             raise ValidationError(errors)
 
     def __str__(self):
-        return self.code
+        return semester_display(self.code)
 
 
 class Course(models.Model):
